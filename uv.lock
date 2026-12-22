@@ -21,7 +21,7 @@ wheels = [
 ]
 
 [[package]]
-name = "keyhac"
+name = "keyrein"
 source = { editable = "." }
 dependencies = [
     { name = "pillow" },
@@ -41,7 +41,7 @@ dev = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "keyhac", extra = ["dev"] },
+    { name = "keyrein", extra = ["dev"] },
     { name = "ruff" },
     { name = "ty" },
 ]
@@ -62,7 +62,7 @@ provides-extras = ["dev"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "keyhac", extras = ["dev"] },
+    { name = "keyrein", extras = ["dev"] },
     { name = "ruff", specifier = ">=0.14" },
     { name = "ty" },
 ]

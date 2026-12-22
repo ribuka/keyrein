@@ -6,7 +6,7 @@
 
 # Development trees and build byproducts — kept out of the sdist.
 prune tests
-prune doc
+prune docs
 prune art
 prune tools
 prune macos_app
