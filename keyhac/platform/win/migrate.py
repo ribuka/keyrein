@@ -11,7 +11,7 @@ copy is deliberately *not* silent, because the two configs are not
 interchangeable: 1.x's camelCase API has no compatibility shim in Keyhac 2, so
 the copied file needs a translation pass before it loads (the console shows
 the error until it gets one, and the previous keymap - none, on a first run -
-stays active).  ``doc/migration-from-keyhac-win.md`` prescribes exactly this
+stays active).  ``docs/migration-from-keyhac-win.md`` prescribes exactly this
 move, "copy your config there before translating"; the dialog names it and
 declining leaves the stock template in place.
 
@@ -53,7 +53,7 @@ Copy it there now?
 
 Note: Keyhac 2 uses a different (snake_case) configuration API, so the copied
 file will need a translation pass before it loads - see
-doc/migration-from-keyhac-win.md. Choosing No keeps the stock template, which
+docs/migration-from-keyhac-win.md. Choosing No keeps the stock template, which
 works as-is."""
 
 
@@ -96,5 +96,5 @@ def offer_config_migration(target_config_path: str) -> bool:
         return False
 
     logger.info(f"Copied the Keyhac 1.x config from {source}. It uses the 1.x "
-                "API and needs migrating - see doc/migration-from-keyhac-win.md.")
+                "API and needs migrating - see docs/migration-from-keyhac-win.md.")
     return True

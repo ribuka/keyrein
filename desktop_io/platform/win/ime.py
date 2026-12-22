@@ -20,7 +20,7 @@ Two things make that message send worth care:
   get_status() returning None means, and why it is not folded into False.
 
 Live-verified on Windows 11 with Microsoft IME (Japanese), 2026-08-23 - see
-doc/dev/testing.md for what the pass measured, including the two things it
+docs/dev/testing.md for what the pass measured, including the two things it
 corrected here: the *focused* window, not the foreground one, is what
 ImmGetDefaultIMEWnd has to be asked about, and an open status read under a
 non-IME layout is a flag nobody consumes.

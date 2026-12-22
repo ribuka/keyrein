@@ -2,7 +2,7 @@
 
 The read side of an action is a search; the write side is three mechanisms that
 are not interchangeable, and choosing wrong fails in ways that look like
-success (doc/dev/ai-integration.md §7.3).
+success (docs/dev/ai-integration.md §7.3).
 
     paste      clipboard + Cmd/Ctrl-V.  Fast, bypasses the IME, fires the
                input events a web framework listens for.  Costs the clipboard,

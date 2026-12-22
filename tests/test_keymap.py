@@ -172,7 +172,7 @@ class TestOneShot:
 
     def test_oneshot_with_modifier_held_before_the_tap(self, engine):
         """A modifier already down when the one-shot key is pressed is part
-        of the condition, not an interruption (doc/configuration.md)."""
+        of the condition, not an interruption (docs/configuration.md)."""
         e = engine(self._configure_with_modifier)
         e.down("LShift")
         e.down("RCmd")

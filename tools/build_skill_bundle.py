@@ -56,7 +56,7 @@ LICENSE = ROOT / "LICENSE"
 #: silently. It also makes the pointer true: practice.md used to cite a path
 #: the uploaded skill did not carry.
 #: The skill also carries the *guide* rather than restating it:
-#: doc/configuration.md is the authoritative description of key expressions
+#: docs/configuration.md is the authoritative description of key expressions
 #: and table conditions, already written and already maintained, and a skill
 #: that paraphrased it would be a second copy to drift - which is how
 #: references/quirks.md came to ship a false rule. All three travel in the
@@ -67,9 +67,9 @@ LICENSE = ROOT / "LICENSE"
 #: conversation cannot be fetched.
 GENERATED = {
     "keyhac": [
-        (ROOT / "doc" / "action-api.md", "references/action-api.md"),
-        (ROOT / "doc" / "config-api.md", "references/config-api.md"),
-        (ROOT / "doc" / "configuration.md", "references/configuration.md"),
+        (ROOT / "docs" / "action-api.md", "references/action-api.md"),
+        (ROOT / "docs" / "config-api.md", "references/config-api.md"),
+        (ROOT / "docs" / "configuration.md", "references/configuration.md"),
     ],
 }
 

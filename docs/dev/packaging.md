@@ -58,7 +58,7 @@ shipped PuiKit app, the standard to follow for build infra.
 ### Microsoft Store (MSIX)
 
 Ported from XeFM's pipeline (`../xefm/windows_app/build_msix.ps1`,
-`doc/dev/WINDOWS_STORE_MSIX_PLAN.md` there has the full background). The Store
+`docs/dev/WINDOWS_STORE_MSIX_PLAN.md` there has the full background). The Store
 route exists because it makes Windows code signing free: the package is uploaded
 **unsigned** and Microsoft re-signs it during certification — no certificate to
 buy, no SmartScreen warning, and a `winget install --source msstore` line for free.
@@ -262,7 +262,7 @@ built.
 **`release-skill` is not optional the way it looks.** The bundles are the
 only way a user can obtain the skills — `make skill-bundle` needs the
 Makefile and `tools/`, and neither ships — so a release without it leaves
-[doc/ai-integration.md](../ai-integration.md) pointing at an asset that is not
+[docs/ai-integration.md](../ai-integration.md) pointing at an asset that is not
 there, and leaves anyone who connects the MCP endpoint in the half-installed
 state that fails *quietly*: the tools work and the actions come back full of
 `sleep` and screen coordinates.
@@ -311,7 +311,7 @@ keep the two in step.
   where `keyhac` is a command: the launchers hand Python a fixed argv). pip
   runs with `--target` into staging, the host's distributions as exact-version
   constraints, then those are pruned and the directory is swapped in. This is
-  the only code in Keyhac that reaches the network, and doc/installation.md
+  the only code in Keyhac that reaches the network, and docs/installation.md
   says so.
 - **Reload model**: a reload after a sync sees new packages (the directory is
   already on sys.path and import caches are invalidated). A package that was

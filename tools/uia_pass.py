@@ -21,7 +21,7 @@ exercises are:
     IUIAutomationTextRange        ExpandToEnclosingUnit 6 (TextUnit_Line = 3)
     IUIAutomation                 ElementFromPoint 7
 
-It also answers the measurement doc/dev/ai-integration.md §10 asks for - does
+It also answers the measurement docs/dev/ai-integration.md §10 asks for - does
 `set_value` work on the target systems - by timing all three write mechanisms
 against a real control.
 

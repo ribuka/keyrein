@@ -570,7 +570,7 @@ def main():
         # -- the cases that decide it --------------------------------------
         section("E. a foreground application that never pumps (a hung app)")
         # Behind a watchdog, because the answer may be that there is no
-        # answer: doc/dev/testing.md records every UIA call into a
+        # answer: docs/dev/testing.md records every UIA call into a
         # non-pumping window blocking for over 20 s.  If GetFocusedElement
         # does the same, a hung foreground application stops the hook.
         hung = Probe("KEYHAC-PROBE-COST-HUNG", 900, self_activate=True, hang=True)

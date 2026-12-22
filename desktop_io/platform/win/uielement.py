@@ -1134,14 +1134,14 @@ class UIElement:
     # The counterpart of the macOS accessors, for the same reason: the control
     # tree does not reach into text.  A terminal or an editor is one element
     # holding an undifferentiated blob, so "the error line" is unreachable by
-    # traversal and has to be asked for as text (doc/dev/ai-integration.md §6).
+    # traversal and has to be asked for as text (docs/dev/ai-integration.md §6).
     #
     # STATUS: written against UIAutomationClient.h and cross-checked for
     # internal consistency with the slots already verified live in this file
     # (GetEnclosingElement=11, GetText=12 pin the IUIAutomationTextRange
     # ordering that puts ExpandToEnclosingUnit at 6).  Not yet run on Windows -
     # a wrong slot calls a different method silently, so treat these three as
-    # unverified until doc/dev/testing.md records otherwise.
+    # unverified until docs/dev/testing.md records otherwise.
 
     def get_selection(self) -> str | None:
         """The selected text inside this element, or None."""
@@ -1176,7 +1176,7 @@ class UIElement:
             # line endings, which differ between EDIT and RichEdit - stays
             # exactly what it was. (A RichEdit past it reads with "\r\n"
             # where its Value used "\r"; it was cut before, so nothing that
-            # worked changes - doc/dev/next-major.md has the separators.)
+            # worked changes - docs/dev/next-major.md has the separators.)
             whole = self._window_text()
             if whole is not None and len(whole) > len(value):
                 return whole

@@ -135,7 +135,7 @@ class Condition:
     zero-argument callable, or one of these - and that is the point: the
     values compose in every slot, so the only thing an author decides is
     *which slot*, which is the question of who causes the thing being waited
-    for. See `doc/dev/design-notes.md`.
+    for. See `docs/dev/design-notes.md`.
 
     A subclass answers `check(ui)` with something truthy - the node it found,
     where there is one, so waiting for a thing and receiving it are one
@@ -954,7 +954,7 @@ class UI:
         here.** There the menu bar is an OS-level part, one per application,
         readable in full *while it is closed* - so this finds the leaf in the
         closed tree and presses that, opening nothing on the way. Windows has
-        no menu bar in this sense (`doc/dev/design-notes.md`), and this says
+        no menu bar in this sense (`docs/dev/design-notes.md`), and this says
         so rather than pretending.
 
         Args:

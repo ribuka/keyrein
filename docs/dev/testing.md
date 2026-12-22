@@ -87,7 +87,7 @@ live on each OS.
 
 A packaged skill is a snapshot with no repository behind it, and this
 repository is full of the answers. So "is the skill self-contained?" cannot be
-asked from a session that has read `doc/`, `examples/actions/` or the source.
+asked from a session that has read `docs/`, `examples/actions/` or the source.
 That session cannot unsee them. `make qa` asks it properly, through
 [quality-loop](https://github.com/crftwr/quality-loop) (a dev dependency; the
 design is #205):
@@ -596,7 +596,7 @@ macOS 15 on this machine). Highlights and the bugs the passes caught:
   Still not covered on this machine: a **TSF-only IME** that answers nothing, which
   is the only path to `None` (none installed to test against).
 - **macOS element tree and text layer** (2026-08-06, Safari 18 / Chrome on a page
-  built to the shape in `doc/dev/ai-integration.md` §2): `children()`,
+  built to the shape in `docs/dev/ai-integration.md` §2): `children()`,
   `describe()`, `get_ui_tree`, `find_element` by DOM id / label / role / text,
   table extraction row by row, `get_text()` on a container whose own value is
   empty, `get_line_at_caret()` at three caret positions, `get_selection()`,
@@ -1286,7 +1286,7 @@ found.
   and a **short** `--user-data-dir` — its IPC socket path has a 103-character
   limit, which a scratchpad path silently exceeds. Both instances then need
   closing; a stray one keeps the profile and the window.
-  The measurement itself is in `doc/dev/ai-integration.md` §10; the
+  The measurement itself is in `docs/dev/ai-integration.md` §10; the
   reproduction that mattered was a local server that withheld a page body for
   six seconds, which turned a 50 ms race into a state that could be read at
   leisure.

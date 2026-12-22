@@ -5,10 +5,10 @@ them, and the alternatives that were rejected and should not be re-proposed
 without new evidence.
 
 **Audience:** coding agent (Claude Code) working in `crftwr/keyhac`
-**Related:** [`doc/ai-integration.md`](../ai-integration.md) is the user-facing
+**Related:** [`docs/ai-integration.md`](../ai-integration.md) is the user-facing
 half — turning the endpoint on, what it reaches, the security posture.
 `keyhac/mcp/tools.py` is the tool surface itself. `CLAUDE.md`,
-`doc/configuration.md`, `doc/dev/`.
+`docs/configuration.md`, `docs/dev/`.
 
 **Open work** is tracked in the GitHub issues under the `ai-integration` label,
 not in this file.

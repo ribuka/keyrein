@@ -1,16 +1,16 @@
 # Translations of README and the user docs
 
-README.md and the user docs in `doc/*.md` are also published in Japanese
+README.md and the user docs in `docs/*.md` are also published in Japanese
 (#283). English is the source of truth; a Japanese page is a translation of
 it, never a page of its own with extra or different content. Same scheme as
 XeFM's.
 
 These stay English only:
 
-- `doc/dev/` — this directory
-- `doc/config-api.md` and `doc/action-api.md` — generated from the docstrings
+- `docs/dev/` — this directory
+- `docs/config-api.md` and `docs/action-api.md` — generated from the docstrings
   by `make api-reference`; a translation would drift on every regeneration
-- `doc/config-py-template.md` — the Pages-only page that renders
+- `docs/config-py-template.md` — the Pages-only page that renders
   `keyhac/_config.py`
 
 `tools/check_translations.py` lists the doc pages it skips in `UNTRANSLATED`.
@@ -21,9 +21,9 @@ Each translation sits next to its source with `.ja` before the extension:
 
 ```
 README.md                  README.ja.md
-doc/installation.md        doc/installation.ja.md
-doc/configuration.md       doc/configuration.ja.md
-doc/dev/...                (not translated)
+docs/installation.md        docs/installation.ja.md
+docs/configuration.md       docs/configuration.ja.md
+docs/dev/...                (not translated)
 ```
 
 Images are shared: `images/...` links are copied unchanged. The `.<lang>.md`
@@ -79,7 +79,7 @@ A page with no translation gets none of this and stays English.
 
 ## Keeping translations current
 
-- **Change both in one commit.** When README.md or a `doc/*.md` with a
+- **Change both in one commit.** When README.md or a `docs/*.md` with a
   translation changes, update its `.ja.md` in the same commit (CLAUDE.md has
   the rule).
 - **Links go to translations.** A link in a `.ja.md` points to the other page's

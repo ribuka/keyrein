@@ -1,7 +1,7 @@
 """Which public names go where, derived from `keyhac.__all__`.
 
 `__all__` is the list of what a config or an extension can import. It is in the
-order doc/config-api.md presents them. What cannot be derived from it is here:
+order docs/config-api.md presents them. What cannot be derived from it is here:
 the objects that are public but reached rather than imported, and which imported
 names belong to the action API.
 
@@ -24,7 +24,7 @@ REACHED_BY_CONFIG = ["Window"]
 #: its verbs take, as `ui.Locator(...)`.
 REACHED_BY_ACTION = ["UI", "Locator", "Appears", "Front", "Gone", "Reads", "Stable"]
 
-#: What doc/action-api.md documents, in reading order.
+#: What docs/action-api.md documents, in reading order.
 ACTION_API_NAMES = [
     # The class every action *is*. It lived only in config-api.md, on the
     # grounds that a config author binds one to a key - but the action's own
@@ -60,7 +60,7 @@ NOT_DOCUMENTED = ["__version__", "PREVIEW_APIS", "DEPRECATED_APIS"]
 
 
 def _config_api_names() -> list[str]:
-    """What doc/config-api.md documents: `__all__`, less the action API."""
+    """What docs/config-api.md documents: `__all__`, less the action API."""
     action_only = set(ACTION_API_NAMES) - {"ThreadedAction"}
     names = [name for name in keyhac.__all__
              if name not in action_only and name not in NOT_DOCUMENTED]

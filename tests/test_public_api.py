@@ -55,7 +55,7 @@ def test_the_skill_teaches_exactly_the_action_import_list(reference):
 
 
 def test_the_guide_can_use_candidate_preview_through_the_star_import():
-    """doc/configuration.md's preview example has no import of its own."""
+    """docs/configuration.md's preview example has no import of its own."""
     namespace = {}
     exec("from keyhac import *", namespace)
     assert "CandidatePreview" in namespace

@@ -146,12 +146,12 @@ help:
 	@echo "                     throwaway window and posts Tab/F13 into it for ~2 min."
 	@echo "  make icons       - regenerate the committed icon assets from art/*.svg"
 	@echo "  make icons-check - verify the committed icon assets match the SVG masters"
-	@echo "  make banner      - render doc/images/banner.svg to the GitHub Pages JPEGs (needs Chrome)"
+	@echo "  make banner      - render docs/images/banner.svg to the GitHub Pages JPEGs (needs Chrome)"
 	@echo "  make skill-bundle        - package the authoring skill for Claude Desktop upload"
 	@echo "  make qa                  - quality-loop: every scenario in qa/scenarios against the"
 	@echo "                             skill bundle, reported by an operator agent (CASE=n);"
 	@echo "                             quit your own Keyhac first"
-	@echo "  make api-reference       - regenerate doc/config-api.md + doc/action-api.md"
+	@echo "  make api-reference       - regenerate docs/config-api.md + docs/action-api.md"
 	@echo "  make api-reference-check - verify both match the docstrings"
 	@echo "  make api-snapshot        - regenerate tests/data/api_snapshot.txt (refuses a"
 	@echo "                             breaking change within a major version)"
@@ -256,7 +256,7 @@ install-puikit: check-venv
 test: $(VENV_STAMP)
 	$(VENV_PYTHON) -m pytest
 
-# The VMs (tools/vm.py, doc/dev/testing.md "In a VM"): GUEST= names one in
+# The VMs (tools/vm.py, docs/dev/testing.md "In a VM"): GUEST= names one in
 # ~/.config/quality-loop/guests.toml (qa-win, qa-mac, shared with XeFM).
 # test-vm runs the suite with --desktop, ARGS= for pytest; PACKAGES=local (the
 # default) stages this checkout's PuiKit and quality-loop, pypi installs them
@@ -324,7 +324,7 @@ mac-focus-pass: $(VENV_STAMP)
 mac-focus-push-pass: $(VENV_STAMP)
 	$(VENV_PYTHON) tools/mac_focus_push_pass.py $(ARGS)
 
-# GitHub Pages banner.  doc/images/banner.svg is the source; link previews
+# GitHub Pages banner.  docs/images/banner.svg is the source; link previews
 # ignore SVG in og:image, so the site serves JPEGs rendered from it (headless
 # Chrome + sips, macOS).  The JPEGs are committed.
 banner:
@@ -338,7 +338,7 @@ icons: $(VENV_STAMP)
 icons-check: $(VENV_STAMP)
 	$(VENV_PYTHON) tools/make_icons.py --check
 
-# doc/config-api.md is generated from the docstrings and committed, on the
+# docs/config-api.md is generated from the docstrings and committed, on the
 # same terms as the icon assets above: `api-reference` regenerates it,
 # `api-reference-check` fails if the committed file and the source have drifted.
 #
@@ -386,9 +386,9 @@ release-review: $(VENV_STAMP)
 	git fetch -q origin
 	$(VENV_PYTHON) tools/release_review.py $(ARGS)
 
-# The Japanese translations of README.md and doc/*.md (#283): missing, stale,
+# The Japanese translations of README.md and docs/*.md (#283): missing, stale,
 # or linking to an English page that has a translation. See
-# doc/dev/TRANSLATION.md.
+# docs/dev/TRANSLATION.md.
 check-docs: $(VENV_STAMP)
 	$(VENV_PYTHON) tools/check_translations.py
 
@@ -605,7 +605,7 @@ release-whl: $(PYPI_SDIST)
 # `make skill-bundle` needs the Makefile and tools/, and neither ships: the
 # sdist prunes tools and the wheel names its packages explicitly. So without
 # this target the only people who can obtain the bundle are the people who
-# already have the repository, and doc/ai-integration.md would be describing a
+# already have the repository, and docs/ai-integration.md would be describing a
 # developer step as if it were the user's download.
 release-skill: skill-bundle
 	@$(call check_release_exists)
@@ -915,7 +915,7 @@ uninstall-windows-msix:
 # creates a new submission carrying the listing metadata of the previous one,
 # and commits it -- certification proceeds exactly as for a browser submission.
 #
-# One-time setup, both outside this Makefile (doc/dev/packaging.md):
+# One-time setup, both outside this Makefile (docs/dev/packaging.md):
 #   - the msstore CLI, configured once with the Partner Center API credentials
 #     ('msstore reconfigure'; they persist in Windows Credential Manager)
 #   - KEYHAC_STORE_PRODUCT_ID in windows_app/store.env: the listing's 9N...

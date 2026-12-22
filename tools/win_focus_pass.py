@@ -28,7 +28,7 @@ work moves the foreground around and injects an Alt tap, which is not
 something to do to somebody's editor.
 
 WHAT IT FOUND (2026-09-04, Windows 11 Home 10.0.26200; the long version is in
-doc/dev/testing.md).  Every HWND-backed case lands - foreground, background,
+docs/dev/testing.md).  Every HWND-backed case lands - foreground, background,
 asked without foreground rights, disabled, clipped, minimized, a label, a tab
 item.  The old `== S_OK` answer was nevertheless wrong, but only where the
 provider is not the HWND proxy: in an Edge page a `<div>` and a `<p>` accepted

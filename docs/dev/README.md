@@ -1,6 +1,6 @@
 # Developer documentation
 
-End-user documentation lives one level up in [doc/](../); this directory is for
+End-user documentation lives one level up in [docs/](../); this directory is for
 people working on Keyhac itself.
 
 - [overview.md](overview.md) — why Keyhac 2 exists; the founding design decisions.

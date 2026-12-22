@@ -70,7 +70,7 @@ The running Keymap, so an action need not import and look it up.
 
 #### <kbd>property</kbd> ThreadedAction.ui
 
-The action-facing UI API (`keymap.ui`) - see doc/action-api.md. 
+The action-facing UI API (`keymap.ui`) - see docs/action-api.md. 
 
 An action's most-used object, so it is one attribute away rather than two lines of lookup at the top of every run(). 
 
@@ -420,7 +420,7 @@ ui.menu("File", "Export", "As PDF…")
 
 **Named for what it is.** An earlier name for this was `choose`, which reads as "pick an option out of a list" - a dropdown, a combo box, a picker - and that is a different verb this does not provide. This one walks the menu bar. 
 
-**macOS only, and that is a fact about the platform rather than a gap here.** There the menu bar is an OS-level part, one per application, readable in full *while it is closed* - so this finds the leaf in the closed tree and presses that, opening nothing on the way. Windows has no menu bar in this sense (`doc/dev/design-notes.md`), and this says so rather than pretending. 
+**macOS only, and that is a fact about the platform rather than a gap here.** There the menu bar is an OS-level part, one per application, readable in full *while it is closed* - so this finds the leaf in the closed tree and presses that, opening nothing on the way. Windows has no menu bar in this sense (`docs/dev/design-notes.md`), and this says so rather than pretending. 
 
 
 

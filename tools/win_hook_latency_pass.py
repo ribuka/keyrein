@@ -77,7 +77,7 @@ kernel32.IsWow64Process2.restype = wintypes.BOOL
 VK_F13 = 0x7C
 
 #: Windows' default for a low-level hook's deadline. What it does past this is
-#: not certain - doc/dev/testing.md records a build that survived a single
+#: not certain - docs/dev/testing.md records a build that survived a single
 #: 0.6 s stall - so this is the line to stay away from, not a cliff.
 HOOK_TIMEOUT_MS = 300.0
 #: WinInputHook's own warning threshold.

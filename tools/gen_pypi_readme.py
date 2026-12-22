@@ -6,9 +6,9 @@ renders the description baked into the wheel/sdist metadata at build time,
 with no repository to resolve against. This script bridges the two by
 rewriting every relative target to an absolute, version-tagged GitHub URL:
 
-    ![...](doc/images/x.jpg)
+    ![...](docs/images/x.jpg)
         -> https://raw.githubusercontent.com/crftwr/keyhac/v2.0.0/doc/images/x.jpg
-    [...](doc/installation.md)
+    [...](docs/installation.md)
         -> https://github.com/crftwr/keyhac/blob/v2.0.0/doc/installation.md
 
 Tag URLs, not ``main``, so the PyPI page for a release keeps showing that

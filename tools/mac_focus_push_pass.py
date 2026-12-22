@@ -114,7 +114,7 @@ KEY_NEXT = 105
 #: stamped: `time.monotonic()` is mach_absolute_time on macOS, one clock for
 #: every process, so the parent can subtract the child's stamps from its own.
 #: `finishLaunching()` is not optional - without it the AX server never
-#: registers (doc/dev/testing.md).
+#: registers (docs/dev/testing.md).
 CHILD_SOURCE = r"""
 import sys, threading, time
 from AppKit import (NSAllRomanInputSourcesLocaleIdentifier, NSApplication,

@@ -59,7 +59,7 @@ rather than porting it.
 **What tells public from internal, without a layer:**
 
 - **`keyhac.__all__` is the list of what can be imported.** Its order is
-  `doc/config-api.md`'s. `tools/public_api.py` derives the reference's lists from
+  `docs/config-api.md`'s. `tools/public_api.py` derives the reference's lists from
   it, and `tests/test_public_api.py` fails if they or the skill's import lists
   disagree.
 - **A leading underscore marks a member as not public.** It means the same to a

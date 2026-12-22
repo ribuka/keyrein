@@ -19,7 +19,7 @@ swallowed, since swallowing every Esc would change what the focused
 application sees.
 
 Needs keyboard focus, and skips rather than lies when the desktop refuses it
-(doc/dev/testing.md: guards fire on detected interference, never on a failed
+(docs/dev/testing.md: guards fire on detected interference, never on a failed
 assertion).
 """
 

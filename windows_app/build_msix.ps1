@@ -398,7 +398,7 @@ Copy-Item -Recurse -Force $assetsSrc "$staging\Assets"
 # packaged-desktop-app category, auto-approved during Store certification.
 #
 # windows.startupTask: the MSIX-native replacement for the manual
-# shell:startup shortcut doc/installation.md describes for the zip install.
+# shell:startup shortcut docs/installation.md describes for the zip install.
 # For a packaged desktop app it is enabled by default; the user can toggle it
 # in Settings > Apps > Startup (or Task Manager's Startup tab).
 #

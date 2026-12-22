@@ -30,7 +30,7 @@ What is left here is Keyhac's own:
 
 KEYHAC_QA_GUEST is an SSH host alias; its address, user and key are in
 ~/.ssh/config, and what it means on this machine is its table in
-~/.config/quality-loop/guests.toml (doc/dev/testing.md, "In a VM").
+~/.config/quality-loop/guests.toml (docs/dev/testing.md, "In a VM").
 KEYHAC_QA_SHARE overrides the table's share.
 
 **The image's free-threaded Python** (#369): Keyhac's apps embed 3.15t, so
@@ -172,7 +172,7 @@ class Guest(ql.Guest):
                 f"{self.alias}: {self.python} is not a free-threaded Python with the GIL "
                 f"off, and Keyhac's apps ship one. Name the image's in "
                 f"~/.config/quality-loop/guests.toml as free_threaded_python "
-                f"(doc/dev/testing.md, \"In a VM\").\n{said.stdout}{said.stderr}")
+                f"(docs/dev/testing.md, \"In a VM\").\n{said.stdout}{said.stderr}")
 
     def windowless(self, python: str) -> str:
         """``pythonw.exe`` beside ``python.exe`` (quality-loop's), and

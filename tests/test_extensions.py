@@ -1,6 +1,6 @@
 """``~/.keyhac/extensions`` as an importable, re-importable module directory.
 
-doc/configuration.md promised this from the first release and the code never
+docs/configuration.md promised this from the first release and the code never
 did it: the directory was created and then never referred to again, so every
 config that tried to `import` from it raised ModuleNotFoundError.  Pinned here
 because the promise is a documented one, and because the reload half of it

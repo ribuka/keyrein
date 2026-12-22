@@ -9,7 +9,7 @@ a slower or a faster one, and the faster one fails *silently*, acting on a
 screen that has not arrived yet.
 
 So: `sleep` in a generated action is a defect, and these are what replace it
-(doc/dev/ai-integration.md §7.1).
+(docs/dev/ai-integration.md §7.1).
 
 HOW THE WAIT IS SPENT.  A condition that reads UI elements has to run on the
 thread that owns the event loop, which is not the thread calling wait_for -
@@ -28,7 +28,7 @@ is where this workload lives.  Even for native targets the win was small, and
 in the direction that does not matter: the first poll is 20 ms, so a fast
 transition is caught fast anyway, and a wait long enough to have backed off to
 250 ms is a wait where 250 ms of latency is noise.  See
-doc/dev/ai-integration.md §5 and the skill's references/quirks.md.
+docs/dev/ai-integration.md §5 and the skill's references/quirks.md.
 
 NOT SOLVED HERE: a long wait occupies ThreadedAction's single pool worker for
 its whole duration, so a ten-minute wait stalls every other threaded action in
@@ -144,7 +144,7 @@ def _refuse_to_block_the_loop(name: str) -> None:
         raise RuntimeError(
             f"{name}() was called on the event-loop thread, which would block "
             f"the keyboard hook until it returned. Waiting belongs in "
-            f"ThreadedAction.run(); see doc/configuration.md.")
+            f"ThreadedAction.run(); see docs/configuration.md.")
 
 
 def wait_for(condition: Callable[[], Any],

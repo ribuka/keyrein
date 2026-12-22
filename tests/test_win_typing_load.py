@@ -1,6 +1,6 @@
 """Typing latency and event integrity under fast input and load - live.
 
-This is the in-process app harness doc/dev/testing.md describes: the real
+This is the in-process app harness docs/dev/testing.md describes: the real
 WinInputHook, a real Keymap with a real config, and the real Windows focus
 provider, all hosted in the test process, with the "user" played by *untagged*
 SendInput (dwExtraInfo 0, which the hook classifies as physical). A probe
@@ -100,7 +100,7 @@ class KeyProbe:
 
     Module-scoped on purpose: re-registering the class from a second instance
     leaves lpfnWndProc pointing at the first instance's freed thunk, and the
-    next message faults the interpreter (doc/dev/testing.md).
+    next message faults the interpreter (docs/dev/testing.md).
     """
 
     def __init__(self):

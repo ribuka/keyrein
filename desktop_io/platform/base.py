@@ -557,7 +557,7 @@ class Window(ABC):
         Accessibility calls, and AX into our own process off the main thread
         crashes with SIGTRAP - but AX into another application is safe from a
         worker, which is how the candidate window walks a menu bar
-        (doc/dev/design-notes.md, "Streaming a source") and how an action's
+        (docs/dev/design-notes.md, "Streaming a source") and how an action's
         run() reads and moves windows.  On Windows, reading another
         process's window title does not message it.
     """
@@ -647,7 +647,7 @@ class Window(ABC):
     # back out of all three, lifting one layer the way Windows' SW_RESTORE
     # does.  Every verb returns False when there was nothing to do.  Why it
     # is this model and not "full screen is a bigger maximize":
-    # doc/dev/design-notes.md, "Maximized and full screen".
+    # docs/dev/design-notes.md, "Maximized and full screen".
 
     def is_minimized(self) -> bool:
         """Whether the window is currently minimized."""

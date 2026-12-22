@@ -844,7 +844,7 @@ def _matching(tree: UINode, role=None, name=None, value=None, identifier=None,
     Private, and split out so the MCP `find_elements` tool can search a tree
     it walked itself - keeping the walk's truncation marks, which a no-match
     reply needs (issue #151) - without a second walk and without the public
-    stats parameter doc/dev/next-major.md holds back.
+    stats parameter docs/dev/next-major.md holds back.
     """
     out = []
     for node in tree.walk():

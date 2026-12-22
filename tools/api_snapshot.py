@@ -37,7 +37,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 SNAPSHOT =ROOT / "tests" / "data" / "api_snapshot.txt"
 MAJOR_ROW = "keyhac.major"
 
-#: Public on a Keymap, documented in doc/configuration.md, and assigned by main()
+#: Public on a Keymap, documented in docs/configuration.md, and assigned by main()
 #: because they need the UI, so no class definition shows them.
 ASSIGNED_TO_KEYMAP = ["pop_balloon", "close_balloon", "notify"]
 
@@ -281,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     breaking = [change for change in changes if change[0] == "breaking"]
     if breaking and stored and major(stored) == major(current):
         print("Refusing to write: the public API is additive-only within a major version "
-              "(doc/dev/next-major.md). Undo the breaking change above, or record it there.")
+              "(docs/dev/next-major.md). Undo the breaking change above, or record it there.")
         return 1
     SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
     SNAPSHOT.write_text(render(current), encoding="utf-8", newline="\n")

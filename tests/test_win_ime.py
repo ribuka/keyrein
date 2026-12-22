@@ -4,7 +4,7 @@ The probe is an EDIT control in a frame of its own, which is what makes the
 interesting case testable: the frame and the control resolve to *different*
 default IME windows, and only the focused control's carries the live state.
 Asking the frame - what this module was written against before the first
-Windows pass - reads a flag nothing consumes (doc/dev/testing.md).
+Windows pass - reads a flag nothing consumes (docs/dev/testing.md).
 
 The layout is switched on this thread with ActivateKeyboardLayout, so both
 halves of the contract are reachable without touching the machine's settings:
@@ -136,7 +136,7 @@ class ImeProbe:
     def require_focus(self) -> None:
         """A busy desktop can take the probe's focus mid-run, and the injection
         then lands in somebody else's window.  That is a skip, not a failure -
-        the house rule for the live input tests (doc/dev/testing.md)."""
+        the house rule for the live input tests (docs/dev/testing.md)."""
         if user32.GetFocus() != self.edit:
             pytest.skip("keyboard focus left the probe mid-test")
 
@@ -197,7 +197,7 @@ def ime_layout(probe):
     # the next injection its tail: leaving without the pump made the Japanese
     # case of tests/test_win_send_text.py drop characters about one run in
     # five, which is the "injected input is occasionally lost" hazard in
-    # doc/dev/testing.md arriving through a neighbour.
+    # docs/dev/testing.md arriving through a neighbour.
     WinImeProvider().set_status(False)
     probe.pump(0.3)
 

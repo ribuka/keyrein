@@ -136,7 +136,7 @@ def install_tray(console, keymap, hook) -> None:
         # everyday items share.
         MenuItem("Advanced", submenu=Menu(
             # The one item in Keyhac that reaches the network
-            # (doc/installation.md says so), and only because it was chosen
+            # (docs/installation.md says so), and only because it was chosen
             # here.
             MenuItem("Sync Python Packages", on_select=package_sync.start,
                      enabled=lambda: not package_sync.running),

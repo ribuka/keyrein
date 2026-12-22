@@ -1,6 +1,6 @@
 """Does the UIA Text pattern answer in the editors people actually run?
 
-`doc/dev/ai-integration.md` §6 rests on a cheap path: read the whole buffer,
+`docs/dev/ai-integration.md` §6 rests on a cheap path: read the whole buffer,
 take the last match, and never touch the caret or the pointer. That path was
 measured on macOS (Terminal.app: yes) and on Windows only against Notepad,
 which is a weak proxy for anything - a single document surface with no renderer

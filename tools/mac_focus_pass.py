@@ -34,7 +34,7 @@ Keyhac runs a real `NSApplication`, so the primary read is the one it takes.
 
 **THE SECOND PRECONDITION.**  `NSWorkspace`'s idea of the frontmost
 application is refreshed by run-loop callbacks and by nothing else
-(doc/dev/testing.md), so this pass pumps the run loop between samples instead
+(docs/dev/testing.md), so this pass pumps the run loop between samples instead
 of sleeping.  A sleeping sampler reads the process-start snapshot forever, and
 would report every application switch as a divergence - a bug this pass had
 for one run before its own rule caught it.
@@ -145,7 +145,7 @@ wait(2.0)
 #: an accessory one never becomes frontmost and so switches nothing.
 #: `finishLaunching()` is not optional: without it the child's AX server never
 #: registers and every query into it fails with kAXErrorCannotComplete
-#: (doc/dev/testing.md).
+#: (docs/dev/testing.md).
 CHILD_SOURCE = """
 import sys
 from AppKit import (NSApplication, NSApplicationActivationPolicyRegular,
@@ -370,7 +370,7 @@ class Pass:
             # is refreshed by run-loop callbacks and by nothing else, so a
             # sleeping sampler reads the process-start snapshot forever and
             # every transition after the first looks like a divergence.  The
-            # rule is doc/dev/testing.md's, and this pass walked into it once.
+            # rule is docs/dev/testing.md's, and this pass walked into it once.
             NSRunLoop.currentRunLoop().runUntilDate_(
                 NSDate.dateWithTimeIntervalSinceNow_(interval))
 

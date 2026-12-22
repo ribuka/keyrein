@@ -1,4 +1,4 @@
-"""Generate doc/config-api.md from the docstrings of the public API.
+"""Generate docs/config-api.md from the docstrings of the public API.
 
 Run it with `make api-reference`; `make api-reference-check` verifies that the
 committed file still matches the source, the same way `icons-check` does for
@@ -237,7 +237,7 @@ def main() -> int:
 
 def _one(filename, names, header, check) -> int:
     output_path = os.path.join(
-        os.path.dirname(__file__), "..", "doc", filename)
+        os.path.dirname(__file__), "..", "docs", filename)
     generated = generate(names, header)
 
     if check:

@@ -38,7 +38,7 @@ from keyhac.core.sources import (
     SnippetsSource,
 )
 # The action API is reached through keymap.ui and UINode's own methods (see
-# doc/action-api.md); only the node type and the two exceptions an action has
+# docs/action-api.md); only the node type and the two exceptions an action has
 # to be able to catch are named here.
 from desktop_io.uitree import StaleElement, UINode, Unresponsive
 from desktop_io.wait import WaitTimeout
@@ -66,7 +66,7 @@ from keyhac.actions import (
 from desktop_io.platform.base import Focus, KeyEvent
 
 # The one list of what a config or an extension can import. Its order is
-# doc/config-api.md's, grouped the way doc/configuration.md introduces the API, so
+# docs/config-api.md's, grouped the way docs/configuration.md introduces the API, so
 # someone reading top to bottom meets the keymap first and the leaf actions last.
 # tools/public_api.py derives the rest, and tests/test_public_api.py checks it.
 __all__ = [
@@ -124,7 +124,7 @@ __all__ = [
     "getLogger",
     "Console",
     "ReportCaretAnchor",
-    # The action API, documented in doc/action-api.md
+    # The action API, documented in docs/action-api.md
     "UINode",
     "WaitTimeout",
     "FillFailed",

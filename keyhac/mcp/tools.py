@@ -1,6 +1,6 @@
 """The tools the agent gets, and why these ones.
 
-They follow the escalation ladder in doc/dev/ai-integration.md §8.1: read the
+They follow the escalation ladder in docs/dev/ai-integration.md §8.1: read the
 screen that is already on it, ask the operator to open the state that is not,
 and only then anything more expensive. `describe_screen` is rung 1 and the tool
 everything else depends on - an action written without looking at the tree is

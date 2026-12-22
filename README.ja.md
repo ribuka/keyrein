@@ -14,11 +14,11 @@ Keyhac はシステム全体のキーボードフックを組み込み、キー�
 <!-- pypi-exclude-start -->
 <p>
   <a href="https://apps.microsoft.com/detail/9P8H1PG6PRHH">
-    <img src="doc/images/download-windows.svg" alt="Microsoft Store から Keyhac for Windows をダウンロード" />
+    <img src="docs/images/download-windows.svg" alt="Microsoft Store から Keyhac for Windows をダウンロード" />
   </a>
   &nbsp;
   <a href="https://github.com/crftwr/keyhac/releases/latest">
-    <img src="doc/images/download-macos.svg" alt="GitHub Releases から Keyhac for macOS (.dmg) をダウンロード" />
+    <img src="docs/images/download-macos.svg" alt="GitHub Releases から Keyhac for macOS (.dmg) をダウンロード" />
   </a>
 </p>
 <!-- pypi-exclude-end -->
@@ -75,17 +75,17 @@ def configure(keymap):
 **オンにしない限りオフです。** コンソールウィンドウのチェックボックスで切り替えます。エンドポイントはループバックだけで待ち受け、
 起動時に生成されるトークンで保護され、開いてから 1 時間後に自動で閉じます。
 
-[AI 連携](doc/ai-integration.ja.md)では、セットアップ、試したことのあるクライアント、アクセスできる範囲、セキュリティモデルを説明しています。
+[AI 連携](docs/ai-integration.ja.md)では、セットアップ、試したことのあるクライアント、アクセスできる範囲、セキュリティモデルを説明しています。
 
 ## スクリーンショット
 
 | コンソール (macOS) | コンソール (Windows) |
 |---|---|
-| ![macOS の Keyhac コンソールウィンドウ: キーボードフックの切り替え、ログレベルのセレクター、キーイベントのライブログ、最後のキーとフォーカスパスのインスペクター](doc/images/console-mac.jpg) | ![Windows の Keyhac コンソールウィンドウ: キーボードフックの切り替え、ログレベルのセレクター、キーイベントのライブログ、最後のキーとフォーカスパスのインスペクター](doc/images/console-win.jpg) |
+| ![macOS の Keyhac コンソールウィンドウ: キーボードフックの切り替え、ログレベルのセレクター、キーイベントのライブログ、最後のキーとフォーカスパスのインスペクター](docs/images/console-mac.jpg) | ![Windows の Keyhac コンソールウィンドウ: キーボードフックの切り替え、ログレベルのセレクター、キーイベントのライブログ、最後のキーとフォーカスパスのインスペクター](docs/images/console-win.jpg) |
 
 | メニューバーアイコン (macOS) | タスクトレイ (Windows) |
 |---|---|
-| ![macOS の Keyhac メニューバーアイコンとそのメニュー: Open Console、Edit Config、Reload Config、Keyboard Hook、Quit Keyhac](doc/images/menubar-extra-icon-mac.jpg) | ![Windows の Keyhac タスクトレイアイコンとそのメニュー: Open Console、Edit Config、Reload Config、Keyboard Hook、Quit Keyhac](doc/images/tasktray-icon-win.jpg) |
+| ![macOS の Keyhac メニューバーアイコンとそのメニュー: Open Console、Edit Config、Reload Config、Keyboard Hook、Quit Keyhac](docs/images/menubar-extra-icon-mac.jpg) | ![Windows の Keyhac タスクトレイアイコンとそのメニュー: Open Console、Edit Config、Reload Config、Keyboard Hook、Quit Keyhac](docs/images/tasktray-icon-win.jpg) |
 
 ## インストール
 
@@ -98,7 +98,7 @@ def configure(keymap):
   SmartScreen の警告も出ません。Store はデバイスに合ったビルドを配信します。あるいは [Releases](https://github.com/crftwr/keyhac/releases) から
   `Keyhac-<version>-win-x64.zip`（x64）または `Keyhac-<version>-win-arm64.zip`（Arm）をダウンロードし、任意の場所に展開して `Keyhac.exe` を実行します。
 
-詳細、データの保存場所、プライバシーに関する注意: [doc/installation.ja.md](doc/installation.ja.md)。
+詳細、データの保存場所、プライバシーに関する注意: [docs/installation.ja.md](docs/installation.ja.md)。
 
 ## クイックスタート
 
@@ -125,24 +125,24 @@ def configure(keymap):
     kt_browser["Fn-R"] = "Cmd-R"
 ```
 
-完全なガイドは [doc/configuration.ja.md](doc/configuration.ja.md)、シンボルごとのリファレンスは
-[doc/config-api.md](doc/config-api.md) です。同梱のテンプレート
+完全なガイドは [docs/configuration.ja.md](docs/configuration.ja.md)、シンボルごとのリファレンスは
+[docs/config-api.md](docs/config-api.md) です。同梱のテンプレート
 ([keyhac/_config.py](keyhac/_config.py)) は、すべての機能を実際に動く形で紹介しています。
 
 ## ドキュメント
 
-- [インストール](doc/installation.ja.md): インストール、権限、データファイル、プライバシー。
-- [設定](doc/configuration.ja.md): config.py の完全なガイド。
-- [API リファレンス](doc/config-api.md): config.py から使えるすべてのクラスと関数と、その正確な引数。
-- [AI 連携](doc/ai-integration.ja.md): MCP クライアントの接続、エンドポイントがアクセスできる範囲、セキュリティモデル。
-- [アクション API](doc/action-api.md): アクションが他のアプリケーションを操作するための機能。
+- [インストール](docs/installation.ja.md): インストール、権限、データファイル、プライバシー。
+- [設定](docs/configuration.ja.md): config.py の完全なガイド。
+- [API リファレンス](docs/config-api.md): config.py から使えるすべてのクラスと関数と、その正確な引数。
+- [AI 連携](docs/ai-integration.ja.md): MCP クライアントの接続、エンドポイントがアクセスできる範囲、セキュリティモデル。
+- [アクション API](docs/action-api.md): アクションが他のアプリケーションを操作するための機能。
   ウィンドウの検索、要素ツリーの探索、待機、フィールドへの入力。
-- [Keyhac for macOS からの移行](doc/migration-from-keyhac-mac.ja.md): ほぼそのまま使えます。
-- [Keyhac for Windows からの移行](doc/migration-from-keyhac-win.ja.md): API の名前が変わりました。対応表があります。
+- [Keyhac for macOS からの移行](docs/migration-from-keyhac-mac.ja.md): ほぼそのまま使えます。
+- [Keyhac for Windows からの移行](docs/migration-from-keyhac-win.ja.md): API の名前が変わりました。対応表があります。
 - 旧製品（開発終了、参照用に残しています）:
   [Keyhac for Windows 1.x](https://github.com/crftwr/keyhac-win)、
   [Keyhac for macOS 1.x](https://github.com/crftwr/keyhac-mac)。
-- [開発者向けドキュメント](doc/dev/): アーキテクチャ、プラットフォーム層、パッケージング、テスト。
+- [開発者向けドキュメント](docs/dev/): アーキテクチャ、プラットフォーム層、パッケージング、テスト。
   コーディングエージェント向けのプロジェクトガイド: [CLAUDE.md](CLAUDE.md)。
 
 ## ソースから実行する

@@ -3,7 +3,7 @@
 The agent reaches Keyhac's tools through this: it inspects the screen an action
 will run against, runs the action, reads what went wrong, and tries again.
 That loop - and not runtime inference - is the whole of the AI integration
-(doc/dev/ai-integration.md §3.1).
+(docs/dev/ai-integration.md §3.1).
 
 WHY THE WORK LIVES HERE AND NOT IN A SEPARATE PROCESS (§4.3). Three reasons,
 and each on its own would be enough: accessibility permission is granted per

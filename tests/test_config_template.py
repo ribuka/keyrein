@@ -126,7 +126,7 @@ def test_the_template_types_text_without_going_near_the_ime(shipped):
     The distinction is not cosmetic: a batch is only *queued* for the
     application, so the "turn the IME off, send the keys, turn it back on"
     shape a config reaches for cannot work - the restore lands before the keys
-    and "git status" arrives as "gいt" (doc/configuration.md). InputText
+    and "git status" arrives as "gいt" (docs/configuration.md). InputText
     injects the characters themselves, which the IME does not intercept, so
     there is nothing to turn off.
     """

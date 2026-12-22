@@ -70,7 +70,7 @@ Always the real focus.  While a chooser is open the key tables are matched again
 
 #### <kbd>property</kbd> Keymap.ui
 
-The action-facing UI API - see doc/action-api.md. 
+The action-facing UI API - see docs/action-api.md. 
 
 Reading and driving another application's elements: finding windows, searching trees, waiting for the screen to change, filling fields. Deliberately a separate namespace from the configuration API, and deliberately method-style, so `from keyhac import *` does not acquire a dozen generic verbs that only mean something inside an action. 
 
@@ -838,7 +838,7 @@ The portable half of keyhac-win's pyauto.Window and keyhac-mac's AXWindow elemen
 
 **Note:**
 
-> Usable from any thread, because no Window is ever one of Keyhac's own (issue #173): the lookups skip our process before asking it anything.  That is the whole of the rule.  On macOS these are Accessibility calls, and AX into our own process off the main thread crashes with SIGTRAP - but AX into another application is safe from a worker, which is how the candidate window walks a menu bar (doc/dev/design-notes.md, "Streaming a source") and how an action's run() reads and moves windows.  On Windows, reading another process's window title does not message it. 
+> Usable from any thread, because no Window is ever one of Keyhac's own (issue #173): the lookups skip our process before asking it anything.  That is the whole of the rule.  On macOS these are Accessibility calls, and AX into our own process off the main thread crashes with SIGTRAP - but AX into another application is safe from a worker, which is how the candidate window walks a menu bar (docs/dev/design-notes.md, "Streaming a source") and how an action's run() reads and moves windows.  On Windows, reading another process's window title does not message it. 
 
 
 ---
@@ -1111,7 +1111,7 @@ The running Keymap, so an action need not import and look it up.
 
 #### <kbd>property</kbd> ThreadedAction.ui
 
-The action-facing UI API (`keymap.ui`) - see doc/action-api.md. 
+The action-facing UI API (`keymap.ui`) - see docs/action-api.md. 
 
 An action's most-used object, so it is one attribute away rather than two lines of lookup at the top of every run(). 
 
@@ -1237,7 +1237,7 @@ The running Keymap, so an action need not import and look it up.
 
 #### <kbd>property</kbd> LaunchApplication.ui
 
-The action-facing UI API (`keymap.ui`) - see doc/action-api.md. 
+The action-facing UI API (`keymap.ui`) - see docs/action-api.md. 
 
 An action's most-used object, so it is one attribute away rather than two lines of lookup at the top of every run(). 
 
@@ -1301,7 +1301,7 @@ The running Keymap, so an action need not import and look it up.
 
 #### <kbd>property</kbd> ActivateApplication.ui
 
-The action-facing UI API (`keymap.ui`) - see doc/action-api.md. 
+The action-facing UI API (`keymap.ui`) - see docs/action-api.md. 
 
 An action's most-used object, so it is one attribute away rather than two lines of lookup at the top of every run(). 
 
@@ -1344,7 +1344,7 @@ The running Keymap, so an action need not import and look it up.
 
 #### <kbd>property</kbd> ActivateWindow.ui
 
-The action-facing UI API (`keymap.ui`) - see doc/action-api.md. 
+The action-facing UI API (`keymap.ui`) - see docs/action-api.md. 
 
 An action's most-used object, so it is one attribute away rather than two lines of lookup at the top of every run(). 
 
@@ -1398,7 +1398,7 @@ The running Keymap, so an action need not import and look it up.
 
 #### <kbd>property</kbd> MoveWindow.ui
 
-The action-facing UI API (`keymap.ui`) - see doc/action-api.md. 
+The action-facing UI API (`keymap.ui`) - see docs/action-api.md. 
 
 An action's most-used object, so it is one attribute away rather than two lines of lookup at the top of every run(). 
 

@@ -23,7 +23,7 @@ Problems in Keyhac itself, for example:
 - key events, clipboard contents or screen text reaching somewhere they should
   not: a log, a file, the network, another process;
 - the **MCP server** going beyond what
-  [AI integration › Security](doc/ai-integration.md#security) promises — it is
+  [AI integration › Security](docs/ai-integration.md#security) promises — it is
   off by default, bound to loopback, guarded by a per-start token, closes after
   60 minutes, logs every call, and writes only `config.py` and
   `~/.keyhac/extensions/*.py`, keeping the previous version;

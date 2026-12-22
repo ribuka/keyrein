@@ -10,7 +10,7 @@ it.
 
 Everything here is a working example, not pseudo-code.  Delete what you do
 not want.  Every section has a fuller explanation — including the traps — in
-doc/configuration.md.
+docs/configuration.md.
 """
 
 from keyhac import *
@@ -31,7 +31,7 @@ def configure(keymap):
     # keys are retired: renamed to codes Windows has no meaning for, and the
     # left one becomes User0.  Win+L and Win+G still fire - the OS handles
     # those before any hook runs.  ("Remapping and user modifiers" in
-    # doc/configuration.md.)
+    # docs/configuration.md.)
     if win:
         keymap.replace_key("LWin", 235)     # 235, 255: unassigned key codes
         keymap.replace_key("RWin", 255)
@@ -125,7 +125,7 @@ def configure(keymap):
     #
     # Do not turn the IME off, send keys, and turn it back on: the restore
     # wins the race and the keys compose anyway.  ("IME" in
-    # doc/configuration.md explains why, and what to do instead.)
+    # docs/configuration.md explains why, and what to do instead.)
 
     def toggle_ime():
         status = keymap.get_ime_status()
@@ -174,7 +174,7 @@ def configure(keymap):
     # A key is the scarce thing here, so a *source* is a value you hand to
     # one window instead, and one incremental search runs across the lot.
     # Left and Right move between pages, and the query comes with you.
-    # ("One window over several sources" in doc/configuration.md.)
+    # ("One window over several sources" in docs/configuration.md.)
 
     # --- your own source ------------------------------------------------
     # Anything that returns a list can be one.  This lists the open windows
@@ -414,4 +414,4 @@ def configure(keymap):
     #                           have no action of their own
     # keymap.clipboard_history.items() / set_current(text)
     #
-    # Full reference: doc/configuration.md in the Keyhac 2 source tree.
+    # Full reference: docs/configuration.md in the Keyhac 2 source tree.

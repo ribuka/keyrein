@@ -29,7 +29,7 @@ Two kinds of output, both from the same diff:
   user-facing docstrings (read from the generated API reference) naming
   keyhac-mac / keyhac-win - migration help, or porting history that belongs
   in a comment - core reaching into a platform module, the hooks (whose
-  subtle behaviours doc/dev/design-notes.md lists), UINode's identity and
+  subtle behaviours docs/dev/design-notes.md lists), UINode's identity and
   lifetime (settled until the next major), the MCP tool surface, and the API
   additions and deprecations the release note and the version bump should
   account for. They never set the exit status.
@@ -69,7 +69,7 @@ OS_MODULES = {
 API_SNAPSHOT = "tests/data/api_snapshot.txt"
 
 #: The generated user documentation, one entry per heading.
-API_DOCS = ("doc/config-api.md", "doc/action-api.md")
+API_DOCS = ("docs/config-api.md", "docs/action-api.md")
 API_HEADING = re.compile(r"^#{2,4} <kbd>(\w+)</kbd> `?([\w.]+)`?\s*$")
 
 PORTING_HISTORY = re.compile(
@@ -282,7 +282,7 @@ def snapshot_changes(base: str, head: str, old_text: str,
                 notes.append(Item("api", name, f"{message} - the major version moved"))
             else:
                 findings.append(Item("api", name, f"{message} - the public API is "
-                                     "additive-only (doc/dev/next-major.md)"))
+                                     "additive-only (docs/dev/next-major.md)"))
         elif category == "deprecation" or (added and new[name][0] == "deprecated"):
             # Added as deprecated: a name that worked all along and was left out
             # as internal, now listed because it is on its way out. Not new API.
@@ -309,7 +309,7 @@ def reference_changes(base: str, head: str) -> tuple[list[Item], list[Item]]:
         old, new = api_entries(old_text), api_entries(new_text)
         for name in sorted(set(old) - set(new)):
             findings.append(Item("api", name, f"shipped at {base}, gone at {head} - "
-                                 "the public API is additive-only (doc/dev/next-major.md)"))
+                                 "the public API is additive-only (docs/dev/next-major.md)"))
         for name in sorted(set(new) - set(old)):
             kind = new[name][0]
             if CAMEL.search(name.rsplit(".", 1)[-1]) and kind != "class":
@@ -404,7 +404,7 @@ def review_hints(base: str, head: str, changed: list[tuple[str, str]],
                                   "until the next major (CLAUDE.md)"))
         if path in HOOKS and added.get(path):
             hints.append(Item("hook", path, "the hook changed - check it against "
-                                            "doc/dev/design-notes.md's load-bearing list"))
+                                            "docs/dev/design-notes.md's load-bearing list"))
         if path == MCP_TOOLS and added.get(path):
             hints.append(Item("mcp", path, "the MCP tool surface changed - additive "
                                            "only, like the rest of the public API"))

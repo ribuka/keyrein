@@ -103,8 +103,8 @@ class TestApiEntries:
 class TestApiChanges:
 
     def _changes(self, monkeypatch, head_text):
-        texts = {("base", "doc/config-api.md"): _API_BASE,
-                 ("head", "doc/config-api.md"): head_text}
+        texts = {("base", "docs/config-api.md"): _API_BASE,
+                 ("head", "docs/config-api.md"): head_text}
         monkeypatch.setattr(release_review, "show",
                             lambda ref, path: texts.get((ref, path)))
         return release_review.api_changes("base", "head")
@@ -160,8 +160,8 @@ class TestSnapshotChanges:
     def _changes(self, monkeypatch, base_rows, head_rows, base_doc=None, head_doc=None):
         texts = {("base", release_review.API_SNAPSHOT): _snapshot(*base_rows),
                  ("head", release_review.API_SNAPSHOT): _snapshot(*head_rows),
-                 ("base", "doc/config-api.md"): base_doc,
-                 ("head", "doc/config-api.md"): head_doc}
+                 ("base", "docs/config-api.md"): base_doc,
+                 ("head", "docs/config-api.md"): head_doc}
         monkeypatch.setattr(release_review, "show",
                             lambda ref, path: texts.get((ref, path)))
         return release_review.api_changes("base", "head")

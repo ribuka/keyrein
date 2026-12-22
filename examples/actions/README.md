@@ -4,7 +4,7 @@ Written by hand, against real applications, so that the generalisation
 heuristics in the authoring skill come from real failures instead of first
 principles. Doing this before attempting any generation was deliberate, and the
 reasoning is in
-[`doc/dev/ai-integration.md`](../../doc/dev/ai-integration.md).
+[`docs/dev/ai-integration.md`](../../docs/dev/ai-integration.md).
 
 Five tasks, each written twice: once for macOS in `mac/`, once for Windows in
 `win/`, against the same fixture pages where the task is a web page. **They
@@ -144,7 +144,7 @@ Candidates for the authoring skill, each earned above rather than assumed:
 - **Read the value back** after writing it, and treat a mismatch as a failed
   step. Every write mechanism has a silent-failure mode, and reading back is
   what turns all of them into loud ones
-  ([design doc §7.3](../../doc/dev/ai-integration.md)).
+  ([design doc §7.3](../../docs/dev/ai-integration.md)).
 - **Focus before writing, and check that it landed.** An unfocused write fails
   silently; unfocused keystrokes go to whatever does have focus.
 - **Key your output rows** so a rerun after a partial failure merges instead of

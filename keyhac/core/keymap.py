@@ -189,7 +189,7 @@ class Keymap(Runtime):
     """
 
     # Public only in the naming sense, and renamed in 2.x (#278). The old names stay
-    # until the next major (doc/dev/next-major.md).
+    # until the next major (docs/dev/next-major.md).
     set_main_thread_dispatcher = deprecated_alias("_set_main_thread_dispatcher", _INTERNAL_WIRING)
     on_key_event = deprecated_alias("_on_key_event", _INTERNAL_WIRING)
     on_hook_restored = deprecated_alias("_on_hook_restored", _INTERNAL_WIRING)
@@ -360,7 +360,7 @@ class Keymap(Runtime):
         Three things, and only the first is obvious.
 
         **On sys.path**, so a config can be split into modules -- which is what
-        the directory is created for, and what doc/configuration.md has always
+        the directory is created for, and what docs/configuration.md has always
         promised.  *Appended*, not prepended: an extension is named after what
         it does, and ``queue.py`` beside a queue-handling action or ``copy.py``
         beside a copy one is not a far-fetched name.  Prepending would let one
@@ -1352,7 +1352,7 @@ class Keymap(Runtime):
         **It stops itself after :data:`_AUTHORING_WINDOW`**, and is not
         remembered across restarts. Both follow from what the feature is for:
         an agent is used *while writing* an action, and the action it produces
-        then runs with no model involved (doc/dev/ai-integration.md §1). So an
+        then runs with no model involved (docs/dev/ai-integration.md §1). So an
         endpoint still listening a day later is not serving anything - it is
         only still reading every window you open, which is the larger of the
         two exposures here and the one least worth leaving armed.

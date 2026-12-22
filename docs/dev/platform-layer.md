@@ -123,7 +123,7 @@ house style for raw-ctypes Win32/COM):
   IME windows, and only the focused one carries the live state — the frame's stays
   frozen, so asking it reads a flag nothing consumes and writing to it changes
   nothing the user can see. Measured on Windows 11 with Notepad; it is what the
-  first Windows pass corrected (`doc/dev/testing.md`). Both calls are further gated
+  first Windows pass corrected (`docs/dev/testing.md`). Both calls are further gated
   on `ImmGetProperty(hkl, IGP_CONVERSION)` being non-zero, i.e. the layout the
   focused window types under actually has an IME: IMM32 stores an open status even
   under en-US, where it composes nothing and is dropped at the next layout switch.

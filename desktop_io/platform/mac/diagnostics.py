@@ -2,7 +2,7 @@
 
 They are Apple-signed with the right to inspect another process, so unlike
 py-spy they work on the hardened-runtime bundle. Not every such tool is harmless
-to a process running the keyboard hook: doc/dev/design-notes.md ("Developer
+to a process running the keyboard hook: docs/dev/design-notes.md ("Developer
 reports") has the measurements.
 """
 

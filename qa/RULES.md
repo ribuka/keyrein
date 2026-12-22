@@ -23,7 +23,7 @@ read.
   the operator's file; treat it that way.
 
 **Forbidden**
-- The Keyhac checkout, anywhere on this machine: its source, its `doc/`, its
+- The Keyhac checkout, anywhere on this machine: its source, its `docs/`, its
   `examples/`, its tests, its git history.
 - The installed `keyhac` package's source. Do not read the module you are
   importing, and do not use `help()`, `inspect`, or the REPL to list a

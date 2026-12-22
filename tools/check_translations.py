@@ -1,7 +1,7 @@
-"""Check the Japanese translations of README.md and doc/*.md (#283).
+"""Check the Japanese translations of README.md and docs/*.md (#283).
 
 English is the source of truth; each translation sits next to its source as
-``NAME.ja.md``. doc/dev/ is not translated, and neither are the pages in
+``NAME.ja.md``. docs/dev/ is not translated, and neither are the pages in
 ``UNTRANSLATED``. ``make check-docs`` runs this and
 reports:
 
@@ -27,7 +27,7 @@ The exit status is 1 when anything other than a warning was found.
 in the translations at the other translations, maps their anchors to the
 Japanese headings, and adds missing switcher lines. A translation therefore
 copies its links from the English page as they are.
-doc/dev/TRANSLATION.md holds the conventions and the glossary.
+docs/dev/TRANSLATION.md holds the conventions and the glossary.
 """
 
 import argparse
@@ -58,15 +58,15 @@ SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 STARS = re.compile(r"\*+")
 
 
-#: doc/*.md pages that stay English only: the API references are generated
+#: docs/*.md pages that stay English only: the API references are generated
 #: from the docstrings (`make api-reference`), and the template page is
 #: Liquid that renders keyhac/_config.py on the Pages site.
 UNTRANSLATED = {"config-api.md", "action-api.md", "config-py-template.md"}
 
 
 def sources() -> list[Path]:
-    """README.md and doc/*.md — the pages that get a translation."""
-    pages = [REPO_ROOT / "README.md"] + sorted((REPO_ROOT / "doc").glob("*.md"))
+    """README.md and docs/*.md — the pages that get a translation."""
+    pages = [REPO_ROOT / "README.md"] + sorted((REPO_ROOT / "docs").glob("*.md"))
     return [p for p in pages if not is_translation(p) and p.name not in UNTRANSLATED]
 
 
@@ -201,7 +201,7 @@ def check(strict: bool) -> int:
     def rel(path: Path) -> str:
         return str(path.relative_to(REPO_ROOT))
 
-    translations = [REPO_ROOT / "README.ja.md"] + sorted((REPO_ROOT / "doc").glob("*.ja.md"))
+    translations = [REPO_ROOT / "README.ja.md"] + sorted((REPO_ROOT / "docs").glob("*.ja.md"))
     translations = [t for t in translations if t.exists()]
 
     for source in sources():
@@ -279,7 +279,7 @@ def fix() -> int:
     adds a missing "English | 日本語" line to either page of a pair.
     """
     problems = []
-    for ja in [REPO_ROOT / "README.ja.md"] + sorted((REPO_ROOT / "doc").glob("*.ja.md")):
+    for ja in [REPO_ROOT / "README.ja.md"] + sorted((REPO_ROOT / "docs").glob("*.ja.md")):
         en = source_of(ja)
         if not ja.exists() or not en.exists():
             continue

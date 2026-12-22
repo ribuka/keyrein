@@ -720,7 +720,7 @@ class UIElement:
         """The line the caret is on, without the user selecting anything.
 
         The cheapest read in the text layer: one keystroke in the app that
-        already has focus, no pointer and no selection (doc/dev/
+        already has focus, no pointer and no selection (docs/dev/
         ai-integration.md §6).  None when the element has no caret.
         """
         selection = self.get_attribute_value("AXSelectedTextRange")
@@ -740,7 +740,7 @@ class UIElement:
 
     def parent(self) -> "UIElement | None":
         """The AX parent element (the same shape the Windows UIElement's
-        control-view parent() walk gives - doc/configuration.md)."""
+        control-view parent() walk gives - docs/configuration.md)."""
         parent = self.get_attribute_value("AXParent")
         return parent if isinstance(parent, UIElement) else None
 

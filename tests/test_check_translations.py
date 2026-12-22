@@ -71,11 +71,11 @@ class TestFix:
 
     def make_repo(self, tmp_path, monkeypatch):
         monkeypatch.setattr(ct, "REPO_ROOT", tmp_path)
-        doc = tmp_path / "doc"
+        doc = tmp_path / "docs"
         doc.mkdir()
-        (tmp_path / "README.md").write_text("# Keyhac\n\nSee [A](doc/A.md#setup).\n",
+        (tmp_path / "README.md").write_text("# Keyhac\n\nSee [A](docs/A.md#setup).\n",
                                             encoding="utf-8")
-        (tmp_path / "README.ja.md").write_text("# Keyhac\n\n[A](doc/A.md#setup) を参照。\n",
+        (tmp_path / "README.ja.md").write_text("# Keyhac\n\n[A](docs/A.md#setup) を参照。\n",
                                                encoding="utf-8")
         (doc / "A.md").write_text("# A\n\n## Intro\n\n## Setup\n\n[B](B.md#x)\n",
                                   encoding="utf-8")
@@ -90,8 +90,8 @@ class TestFix:
         assert ct.fix() == 0
         readme = (root / "README.ja.md").read_text(encoding="utf-8")
         assert readme == ("# Keyhac\n\n[English](README.md) \\| 日本語\n\n"
-                          "[A](doc/A.ja.md#準備) を参照。\n")
-        page = (root / "doc" / "A.ja.md").read_text(encoding="utf-8")
+                          "[A](docs/A.ja.md#準備) を参照。\n")
+        page = (root / "docs" / "A.ja.md").read_text(encoding="utf-8")
         assert "[English](A.md) \\| 日本語" in page
         assert "[B](B.md#x)" in page                  # B has no translation
         assert "[準備](#準備)" in page                 # its own anchor, mapped
@@ -102,21 +102,21 @@ class TestFix:
     def test_the_english_page_gets_its_switcher_under_the_title(self, tmp_path, monkeypatch):
         root = self.make_repo(tmp_path, monkeypatch)
         ct.fix()
-        assert (root / "doc" / "A.md").read_text(encoding="utf-8").startswith(
+        assert (root / "docs" / "A.md").read_text(encoding="utf-8").startswith(
             "# A\n\nEnglish \\| [日本語](A.ja.md)\n\n## Intro\n")
 
     def test_a_heading_mismatch_is_reported_not_guessed(self, tmp_path, monkeypatch):
         root = self.make_repo(tmp_path, monkeypatch)
-        (root / "doc" / "A.ja.md").write_text("# A\n\n## 準備\n\n[x](#setup)\n",
+        (root / "docs" / "A.ja.md").write_text("# A\n\n## 準備\n\n[x](#setup)\n",
                                              encoding="utf-8")
         assert ct.fix() == 1
 
 
 def test_generated_pages_are_not_sources(tmp_path, monkeypatch):
     monkeypatch.setattr(ct, "REPO_ROOT", tmp_path)
-    (tmp_path / "doc").mkdir()
-    for name in ("README.md", "doc/installation.md", "doc/installation.ja.md",
-                 "doc/config-api.md", "doc/action-api.md", "doc/config-py-template.md"):
+    (tmp_path / "docs").mkdir()
+    for name in ("README.md", "docs/installation.md", "docs/installation.ja.md",
+                 "docs/config-api.md", "docs/action-api.md", "docs/config-py-template.md"):
         (tmp_path / name).write_text("# x\n", encoding="utf-8")
     assert [p.relative_to(tmp_path).as_posix() for p in ct.sources()] == [
-        "README.md", "doc/installation.md"]
+        "README.md", "docs/installation.md"]

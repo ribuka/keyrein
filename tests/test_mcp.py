@@ -1106,7 +1106,7 @@ def test_enable_content_access_is_reversible(registry):
 #
 # The fence, not the happy path, is what these pin: this is the one tool that
 # puts bytes on disk, and every refusal below is a property the design argument
-# in doc/dev/ai-integration.md depends on holding.
+# in docs/dev/ai-integration.md depends on holding.
 
 def extensions(registry):
     return pathlib.Path(registry.keymap.extensions_dir)

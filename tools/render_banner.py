@@ -1,4 +1,4 @@
-"""Render doc/images/banner.svg to the JPEGs the GitHub Pages site serves.
+"""Render docs/images/banner.svg to the JPEGs the GitHub Pages site serves.
 
 banner.svg is the source kept in git; the site uses rasterized copies because
 SNS / chat link previews (X, Facebook, Slack, Discord, …) ignore SVG in
@@ -27,7 +27,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-IMAGES = ROOT / "doc" / "images"
+IMAGES = ROOT / "docs" / "images"
 SVG = IMAGES / "banner.svg"
 
 CHROME_CANDIDATES = [

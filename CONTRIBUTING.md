@@ -19,9 +19,9 @@ This repository is **Keyhac 2**. Keyhac for Windows 1.x and Keyhac for macOS
 ## Before writing code: could config.py do it?
 
 A lot of what people ask for can be written in `~/.keyhac/config.py` — see
-[Configuration](doc/configuration.md) and the [API reference](doc/config-api.md)
+[Configuration](docs/configuration.md) and the [API reference](docs/config-api.md)
 — or as an action that drives another application through the
-[Action API](doc/action-api.md). With [AI integration](doc/ai-integration.md)
+[Action API](docs/action-api.md). With [AI integration](docs/ai-integration.md)
 turned on, an AI assistant can write that action for you against the real UI.
 
 When config.py or an action cannot do what you need because Keyhac's API is
@@ -47,7 +47,7 @@ make run-debug     # run with debug logging
 
 On macOS the running app needs the Accessibility permission. Live platform
 tests and the test harness are described in
-[doc/dev/testing.md](doc/dev/testing.md).
+[docs/dev/testing.md](docs/dev/testing.md).
 
 ### Pull requests
 
@@ -57,7 +57,7 @@ tests and the test harness are described in
 - A change to a public docstring needs `make api-reference` (the API reference
   is generated and committed).
 - Some inherited behaviors look odd and are load-bearing; read
-  [doc/dev/design-notes.md](doc/dev/design-notes.md) before "simplifying" the
+  [docs/dev/design-notes.md](docs/dev/design-notes.md) before "simplifying" the
   engine. [CLAUDE.md](CLAUDE.md) lists the conventions; it is written for AI
   agents but applies to everyone.
 - Changes to rendering, widgets or a backend belong in PuiKit, not here.

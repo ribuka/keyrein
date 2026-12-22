@@ -29,7 +29,7 @@ def test_the_snapshot_is_current():
     lines = "\n".join(f"  {category}: {name}: {why}" for category, name, why in changes)
     pytest.fail(f"The public API differs from tests/data/api_snapshot.txt:\n{lines}\n"
                 "A breaking change has to wait for the next major "
-                "(doc/dev/next-major.md). Otherwise run `make api-snapshot` and commit it.")
+                "(docs/dev/next-major.md). Otherwise run `make api-snapshot` and commit it.")
 
 
 def test_the_snapshot_round_trips():

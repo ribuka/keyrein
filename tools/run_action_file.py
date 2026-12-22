@@ -23,7 +23,7 @@ waiting legal from a worker at all.
 
 It would be a small step from here to `python -m keyhac.run_action <file>`, and
 it is the wrong one.  macOS grants the Accessibility permission per binary, and
-`doc/dev/packaging.md` is explicit that a generic interpreter "would grant the
+`docs/dev/packaging.md` is explicit that a generic interpreter "would grant the
 permission to that interpreter, not to Keyhac" - which is why Keyhac.app has a
 real bundle executable in the first place.  So this path cannot use the grant
 the user already gave Keyhac.  What it uses instead is the grant held by the
@@ -33,7 +33,7 @@ it covers every process that shell will ever spawn, and for an application whose
 standing trust problem is proving it is not a keylogger it is the wrong
 direction to push a user in.
 
-It also walks around `doc/dev/ai-integration.md` §4.4 rather than through it.
+It also walks around `docs/dev/ai-integration.md` §4.4 rather than through it.
 The MCP endpoint is off unless the config asks, bound to loopback, gated by a
 per-start token, and deliberately offers no tool that writes Python to disk.
 A runner that any shell can invoke has none of those: write a file, spawn an

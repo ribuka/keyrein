@@ -18,11 +18,11 @@ it — then the action runs on its own, with no AI in the loop.
 <!-- pypi-exclude-start -->
 <p>
   <a href="https://apps.microsoft.com/detail/9P8H1PG6PRHH">
-    <img src="doc/images/download-windows.svg" alt="Download Keyhac for Windows from the Microsoft Store" />
+    <img src="docs/images/download-windows.svg" alt="Download Keyhac for Windows from the Microsoft Store" />
   </a>
   &nbsp;
   <a href="https://github.com/crftwr/keyhac/releases/latest">
-    <img src="doc/images/download-macos.svg" alt="Download Keyhac for macOS (.dmg) from GitHub Releases" />
+    <img src="docs/images/download-macos.svg" alt="Download Keyhac for macOS (.dmg) from GitHub Releases" />
   </a>
 </p>
 <!-- pypi-exclude-end -->
@@ -87,18 +87,18 @@ of an internal web app, capturing every settings screen to JSON.
 listens on loopback only, behind a token generated at startup, and closes itself an hour
 after you open it.
 
-[AI integration](doc/ai-integration.md) covers setup, which clients have been tried,
+[AI integration](docs/ai-integration.md) covers setup, which clients have been tried,
 what it can reach, and the security model.
 
 ## Screenshots
 
 | Console (macOS) | Console (Windows) |
 |---|---|
-| ![Keyhac console window on macOS: keyboard-hook toggle, log level selector, live key-event log, last-key and focus-path inspector](doc/images/console-mac.jpg) | ![Keyhac console window on Windows: keyboard-hook toggle, log level selector, live key-event log, last-key and focus-path inspector](doc/images/console-win.jpg) |
+| ![Keyhac console window on macOS: keyboard-hook toggle, log level selector, live key-event log, last-key and focus-path inspector](docs/images/console-mac.jpg) | ![Keyhac console window on Windows: keyboard-hook toggle, log level selector, live key-event log, last-key and focus-path inspector](docs/images/console-win.jpg) |
 
 | Menu-bar extra (macOS) | Task tray (Windows) |
 |---|---|
-| ![Keyhac menu-bar extra on macOS with its menu open: Open Console, Edit Config, Reload Config, Keyboard Hook, Quit Keyhac](doc/images/menubar-extra-icon-mac.jpg) | ![Keyhac task-tray icon on Windows with its menu open: Open Console, Edit Config, Reload Config, Keyboard Hook, Quit Keyhac](doc/images/tasktray-icon-win.jpg) |
+| ![Keyhac menu-bar extra on macOS with its menu open: Open Console, Edit Config, Reload Config, Keyboard Hook, Quit Keyhac](docs/images/menubar-extra-icon-mac.jpg) | ![Keyhac task-tray icon on Windows with its menu open: Open Console, Edit Config, Reload Config, Keyboard Hook, Quit Keyhac](docs/images/tasktray-icon-win.jpg) |
 
 ## Install
 
@@ -116,7 +116,7 @@ what it can reach, and the security model.
   [Releases](https://github.com/crftwr/keyhac/releases), unzip anywhere and run
   `Keyhac.exe`.
 
-Details, data locations and privacy notes: [doc/installation.md](doc/installation.md).
+Details, data locations and privacy notes: [docs/installation.md](docs/installation.md).
 
 ## Quick start
 
@@ -143,27 +143,27 @@ def configure(keymap):
     kt_browser["Fn-R"] = "Cmd-R"
 ```
 
-The full guide is [doc/configuration.md](doc/configuration.md), the per-symbol
-reference [doc/config-api.md](doc/config-api.md); the shipped template
+The full guide is [docs/configuration.md](docs/configuration.md), the per-symbol
+reference [docs/config-api.md](docs/config-api.md); the shipped template
 ([keyhac/_config.py](keyhac/_config.py)) is a working tour of every feature.
 
 ## Documentation
 
-- [Installation](doc/installation.md) — install, permissions, data files, privacy.
-- [Configuration](doc/configuration.md) — the complete config.py guide.
-- [API reference](doc/config-api.md) — every class and function a config.py
+- [Installation](docs/installation.md) — install, permissions, data files, privacy.
+- [Configuration](docs/configuration.md) — the complete config.py guide.
+- [API reference](docs/config-api.md) — every class and function a config.py
   can reach, with its exact arguments.
-- [AI integration](doc/ai-integration.md) — connect an MCP client, what the endpoint
+- [AI integration](docs/ai-integration.md) — connect an MCP client, what the endpoint
   reaches, and the security model.
-- [Action API](doc/action-api.md) — the surface an action uses to drive another
+- [Action API](docs/action-api.md) — the surface an action uses to drive another
   application: finding windows, searching element trees, waiting, filling fields.
-- [Migrating from Keyhac for macOS](doc/migration-from-keyhac-mac.md) — mostly drop-in.
-- [Migrating from Keyhac for Windows](doc/migration-from-keyhac-win.md) — API renamed;
+- [Migrating from Keyhac for macOS](docs/migration-from-keyhac-mac.md) — mostly drop-in.
+- [Migrating from Keyhac for Windows](docs/migration-from-keyhac-win.md) — API renamed;
   translation table.
 - Legacy products (no longer developed, kept for reference):
   [Keyhac for Windows 1.x](https://github.com/crftwr/keyhac-win),
   [Keyhac for macOS 1.x](https://github.com/crftwr/keyhac-mac).
-- [Developer documentation](doc/dev/) — architecture, platform layer, packaging,
+- [Developer documentation](docs/dev/) — architecture, platform layer, packaging,
   testing. Project guide for coding agents: [CLAUDE.md](CLAUDE.md).
 
 ## Running from source
