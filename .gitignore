@@ -28,3 +28,10 @@ cleanroom/
 
 # make test-vm keeps each run's log and JUnit XML here (tools/vm.py).
 temp/
+
+# --- keyrein ---
+/tmp/
+.ruff_cache/
+.codex/
+.claude/*
+!.claude/settings.json
