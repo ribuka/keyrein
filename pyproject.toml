@@ -1,0 +1,196 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "keyhac"
+description = "Keyhac 2 - Python-scriptable keyboard customization tool for Windows and macOS"
+# No upper bound and no per-version classifiers: requires-python is the one
+# statement of support, and the release tests decide which versions are run.
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "craftware" }]
+keywords = ["keyboard", "hotkey", "keymap", "macro", "remap", "customization",
+            "automation", "ui-automation", "accessibility", "mcp", "ai"]
+# version -> single-sourced from keyhac/__init__.py's __version__.
+# readme -> README.pypi.md, generated on the fly by `make build`
+# (tools/gen_pypi_readme.py): README.md with its repo-relative image/link
+# targets rewritten to version-tagged GitHub URLs, so they render on the PyPI
+# page, which has no repository to resolve them against. Both resolve in
+# [tool.setuptools.dynamic] below.
+dynamic = ["version", "readme"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Utilities",
+]
+dependencies = [
+    # 1.4.2 is the first release with every puikit API/fix keyhac uses. What
+    # the floor last moved for: 1.27.3, where closing a window takes it out of
+    # the backend's per-window records (#377). A closed chooser stayed alive
+    # with its rows, its NSWindow and its backing store: on 1.26.0 only after
+    # the pointer had changed shape over it, and on 1.27.2 after every close.
+    #
+    # Before that: 1.26.0, for the free-threaded app builds
+    # (#369). It draws Windows frames on a render thread when the GIL is off
+    # (puikit#215), with the races that thread brought closed (puikit#216: a
+    # secondary window resized mid-frame among them). Soft, as for XeFM:
+    # Keyhac runs on 1.25.0, only drawing on the main thread.
+    #
+    # Before that: 1.20.2, where a closed window and a dead raster
+    # let go of their memory. Before it the chooser leaked on macOS for as long
+    # as Keyhac ran, every open and close and every preview it showed
+    # (issue #325).
+    #
+    # Before that: the four things a window drawing its own
+    # chrome cannot work out for itself (PR #132) - pointer_position_px(),
+    # because a mouse event's position is measured against a window that the
+    # gesture is itself moving; set_frame_px(), because a resize from the top
+    # or left edge has to move and resize in one step or the edge under the
+    # hand twitches; corner_radius_px, because a border drawn square at the
+    # window's extent loses exactly the four corners the platform clips; and
+    # WindowStyle(movable=False), because macOS goes on dragging the window
+    # by the title bar `frameless` only hides, so the chooser's own drag
+    # handle would otherwise get both gestures at once.
+    #
+    # Before that: WindowHandle.resize_to_px (PR #131), without which the
+    # chooser cannot be resized at all - it is frameless, which is what makes
+    # it non-activating, and a frameless window has no edge for the user to
+    # drag, so the grip it draws itself is the only one there is (issue #117).
+    #
+    # Before that: mark_screen() and ScreenMarker (PR #130,
+    # capability screen_markers). The balloon and the outline the chooser puts
+    # around the control it is pointing at are screen marks now, and on an
+    # older puikit both are the base's already-closed mark - on Windows they
+    # did not appear at all, so multi-stroke help and macro status were a
+    # feature lost rather than degraded. The same release stops a lone
+    # surrogate raising out of a paint on Windows, which is what a control
+    # name truncated by UTF-16 units does to the row listing it. Earlier
+    # floors, still required: WindowStyle's overlay_input (PR #126), without
+    # which a click on the chooser activates Keyhac and deactivates the very
+    # window the paste is aimed at; ListView(allow_no_selection=), for a list
+    # that proposes no row while the filter field holds the focus; the
+    # per-window pointer shape that stopped the cursor flickering between the
+    # chooser and the console; set_tray(image=) (PR #82), main-window
+    # visibility (PR #84), the LogView sized-font clip fix the 11pt console
+    # log needs (PR #86), per-window IME input contexts (PR #90, issue #20 -
+    # for the windows that still take keyboard focus; the chooser deliberately
+    # no longer does) - and ListView scrolling an assigned selection into view
+    # (PR #95), which keeps the chooser's highlight on screen (issue #27). To
+    # develop against a local checkout, set PUIKIT_DIR (see Makefile).
+    # 1.39.0 for Backend.main_window (puikit#256): the console shows, hides and
+    # asks about its window through it, since the Backend's own
+    # show_main_window / is_main_window_visible / is_main_window_active are
+    # deprecated there (to go in 2.0).
+    # 1.55.0 because 1.53.0 and 1.54.0 cannot load the Windows backend: it
+    # read Shader before importing it, a NameError on import (puikit#320), so
+    # Keyhac's UI does not start on Windows with either. The same release
+    # detaches a closed macOS window from its view, which could crash when a
+    # window opened and closed before an event was pumped (puikit#195).
+    "puikit>=1.55.0",
+    # 13.1: a Python CGEventTap callback no longer leaks every event it
+    # returns (ronaldoussoren/pyobjc#695) - each keystroke passed through.
+    'pyobjc-framework-Cocoa>=13.1; sys_platform == "darwin"',
+    'pyobjc-framework-Quartz>=13.1; sys_platform == "darwin"',
+    'pyobjc-framework-ApplicationServices>=13.1; sys_platform == "darwin"',
+    # HTTPS verified by the OS - Security.framework on macOS, CryptoAPI on
+    # Windows - instead of OpenSSL against a static PEM file, so a revoked
+    # certificate is refused and Keychain / certificate-store roots are
+    # trusted (issue #279, keyhac/tls.py). Keyhac.app's python.org Python
+    # otherwise looks for a CA file outside the app, missing on a Mac without
+    # that Python. Pure Python on ctypes.
+    'truststore>=0.10; sys_platform == "darwin" or sys_platform == "win32"',
+    # Romaji-finds-Japanese filtering in the chooser (issue #106).  Pinned
+    # rather than floated: keyhac/core/migemo.py carries runtime patches for a
+    # dictionary bug and a romaji-table bug in 0.0.1 that reach into the
+    # package's internals, so a new release must be reviewed before it is
+    # taken.  Pure Python, BSD-3,
+    # dictionary bundled in the wheel - no native library and no separate
+    # dictionary placement for the user.
+    #
+    # A hard dependency, not an extra: the chooser does not take OS keyboard
+    # focus, so it cannot host an input method, and without Migemo a localised
+    # candidate list cannot be filtered by name at all.
+    "pymigemo==0.0.1",
+    # The chooser preview decodes clipboard images (PNG/TIFF/BMP bytes) into a
+    # puikit RasterImage, scaled to fit (issue #262). puikit depends on it
+    # already; named here because Keyhac imports it itself.
+    "pillow>=9",
+]
+
+[project.optional-dependencies]
+# quality-loop runs qa/ (`make qa`): the skill bundle tried by an isolated
+# agent, reported on by an operator agent. Development only; nothing at
+# runtime imports it.
+dev = ["pytest>=8", "quality-loop>=0.5.0"]
+
+[project.scripts]
+keyhac = "keyhac.main:main"
+# The stdio shim an MCP client spawns; it forwards to the running daemon.
+keyhac-mcp-bridge = "keyhac.mcp.bridge:main"
+
+[project.urls]
+Homepage = "https://crftwr.github.io/keyhac/"
+Repository = "https://github.com/crftwr/keyhac"
+Issues = "https://github.com/crftwr/keyhac/issues"
+Documentation = "https://github.com/crftwr/keyhac/tree/main/doc"
+
+[tool.setuptools]
+packages = [
+    "desktop_io",
+    "desktop_io.platform",
+    "desktop_io.platform.mac",
+    "desktop_io.platform.win",
+    "keyhac",
+    "keyhac.core",
+    "keyhac.mcp",
+    "keyhac.platform",
+    "keyhac.platform.mac",
+    "keyhac.platform.win",
+    "keyhac.ui",
+]
+
+[tool.setuptools.package-data]
+# Runtime images loaded from keyhac/ui/assets at import time: the tray/menu-bar
+# icons (keyhac/ui/tray.py) plus the .icns/.ico the bundle builders compile in.
+# Without this the wheel ships bare .py files and a pip-installed Keyhac has no
+# tray icon files to load.
+"keyhac.ui" = ["assets/*"]
+# The skill (keyhac/skills/keyhac). It ships with the
+# package deliberately: it documents this exact version's API, and a skill that
+# has drifted from the API it describes is worse than no skill. Not an
+# importable package - the directory name is hyphenated and it holds Markdown -
+# so it rides along as data on `keyhac` itself.
+# The skill and nothing else: SKILL.md and its references, which is what the
+# skill bundle carries too. Its evals used to sit in the same tree and rode
+# into the wheel on broader globs (issue #190); they are development tooling
+# and now live with the clean room in .claude/skills/.
+"keyhac" = ["skills/*/SKILL.md", "skills/*/references/*.md"]
+
+[tool.setuptools.exclude-package-data]
+# Addressed to whoever works on Keyhac (why three references are copied in at
+# bundle time), not to a reader of the skill - the bundle leaves it out too.
+"keyhac" = ["skills/*/references/README.md"]
+
+[tool.setuptools.dynamic]
+version = { attr = "keyhac.__version__" }
+# Generated by tools/gen_pypi_readme.py (make build), gitignored, and
+# tolerated when absent: a plain `pip install -e .` without `make build` just
+# gets an empty description in its local metadata, which nothing reads. The
+# `twine check --strict` in `make build` keeps an empty description from ever
+# reaching an upload.
+readme = { file = ["README.pypi.md"], content-type = "text/markdown" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# quality-loop's plugin gives the desktop mark (skipped unless --desktop,
+# which is for a VM) and host_only (skipped in a guest) - #316.
+addopts = ["-p", "quality_loop.pytest_plugin"]
+markers = [
+    "slow: drives a real third-party app (launches it, waits on its UI); run with -m 'not slow' to skip",
+]
