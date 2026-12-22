@@ -2,7 +2,8 @@
 
 - A repository for keyrein: a keyboard remapper for Windows, scripted in Python and built to work over Remote Desktop. It is a fork of [Keyhac 2](https://github.com/crftwr/keyhac).
 - Always respond in Japanese.
-- User-facing text in the app is English, as in Keyhac.
+- Windows is the only target; macOS is out of scope. Leave Keyhac's macOS code (`*/platform/mac/`, `macos_app/`) as it is: do not fix, extend, or delete it.
+- User-facing text in the app is English, as in Keyhac. The root `README.md` is Japanese only.
 - `docs/spec/` holds design decisions (with their reasons) and verified facts, one file per area. Before changing code, read the files for the area: [docs/spec/README.md](docs/spec/README.md) lists them and when to read each.
   - When you are making a change on a branch and a decision is made or a fact is verified (including measurement results), update the file for its area in the same change.
   - Add a file only when no area fits, and add its row to the table in `docs/spec/README.md`.
