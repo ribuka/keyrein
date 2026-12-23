@@ -19,14 +19,11 @@ def repeat(backend: Backend, interval: float, callback: Callable[[], object]) ->
     A callback that raises is called again all the same. Only the first of
     several failures in a row is logged, so that they do not fill the console.
 
-    Parameters
-    ----------
-    backend : Backend
-        An open backend; the callback runs on its main thread.
-    interval : float
-        Seconds before the first call, and from the end of a call to the next.
-    callback : Callable[[], object]
-        What to call. Its result is ignored.
+    Args:
+        backend: An open backend; the callback runs on its main thread.
+        interval: Seconds before the first call, and from the end of a call to
+            the next.
+        callback: What to call. Its result is ignored.
     """
     failing = False
 
