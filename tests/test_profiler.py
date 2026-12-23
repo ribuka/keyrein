@@ -33,8 +33,10 @@ def _capture(tmp_path, work=_busy, native=None, keys=(), limit=600, seconds=0.3)
     assert capture.running
     for binding, duration in keys:
         capture.record_key(binding, duration)
-    threading.Timer(seconds, capture.stop).start()
+    timer = threading.Timer(seconds, capture.stop)
+    timer.start()
     work(done)
+    timer.cancel()
     assert not capture.running
     (folder, error), = seen
     assert error is None
