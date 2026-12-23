@@ -103,23 +103,6 @@ def test_icon_svg_renders_the_keycap_and_the_letter():
         assert expected in colors
 
 
-def test_menu_extra_template_stays_in_the_subset():
-    # The icon build rasterizes the template with this same render call.
-    # Line-art template: outline and key-top edge lines are solid ink and
-    # every face stays open (the menu bar shows through).
-    pixels = svgrender.render_file(_ROOT / "art" / "MenuExtraTemplate.svg",
-                                   38, 36)
-
-    def alpha(x_pt, y_pt):  # canvas pt -> 2x pixel
-        return pixels[round(y_pt * 2)][round(x_pt * 2)][3]
-
-    # Art coords map to canvas pt via x*0.0367 - 3.657 / y*0.0367 - 8.316.
-    assert alpha(9.5, 3.15) == 255    # top outline (y=312.4)
-    assert alpha(9.5, 10.49) == 255   # key-top bottom edge line (y=512.4)
-    assert alpha(9.5, 7.0) == 0       # top face open
-    assert alpha(9.5, 13.0) == 0      # bottom face open
-
-
 def test_ico_container_layout(tmp_path):
     import struct
     square = [[(255, 0, 0, 255)] * 4 for _ in range(4)]

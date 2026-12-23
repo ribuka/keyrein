@@ -86,7 +86,7 @@ def test_the_old_name_is_the_same_module(path):
 
 
 def test_there_are_aliases_to_check():
-    assert len(ALIASES) > 30
+    assert len(ALIASES) > 20
 
 
 @pytest.fixture

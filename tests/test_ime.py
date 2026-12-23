@@ -52,25 +52,6 @@ def test_a_declined_change_reports_false(keymap):
     assert keymap.get_ime_status() is False
 
 
-# -- macOS: mapping an input mode onto on/off ---------------------------
-
-def test_mac_input_mode_maps_to_on_off():
-    from keyhac.platform.mac.ime import _mode_is_on, ROMAN_MODE
-
-    # A Japanese method in any of its kana modes is on ...
-    for mode in ["com.apple.inputmethod.Japanese",
-                 "com.apple.inputmethod.Japanese.Katakana",
-                 "com.apple.inputmethod.Japanese.HalfWidthKana",
-                 "com.apple.inputmethod.Japanese.FullWidthRoman"]:
-        assert _mode_is_on(mode) is True, mode
-    # ... and so is any other IME's non-Roman mode (the check is on the mode,
-    # not on the bundle, which is what makes it work beyond Kotoeri).
-    assert _mode_is_on("com.apple.inputmethod.SCIM.ITABC") is True
-    # Alphanumeric mode, and a plain keyboard layout (no mode at all), are off.
-    assert _mode_is_on(ROMAN_MODE) is False
-    assert _mode_is_on(None) is False
-
-
 # -- the key names the two OSes reach ------------------------------------
 
 def test_eisu_and_kana_are_portable_by_meaning():

@@ -9,7 +9,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 - keyrein に必要なら、Keyhac 由来のコードも直接変える。新しいロジックは `keyrein/` に置き、Keyhac 側には呼び出しだけを足す。
 - 利用者に見える名前は keyrein にする。名前は `keyrein/identity.py` に置き、Keyhac 側はそれを読む（2026-12-23 決定）。exe はまだ Keyhac のまま（[development.md](development.md)）。
 - 設定の書き方（`from keyhac import *`、`define_keytable(app="Keyhac", title="Chooser")`）は変えない。Keyhac の資料をそのまま使えるようにするため。
-- アイコンは Keyhac のものを使わず、自作の `art/icon.svg` から作る（2026-12-23 決定）。ファイル名は `keyhac.ico` のまま。macOS のメニューバー用だけは Keyhac のものが残る。
+- アイコンは Keyhac のものを使わず、自作の `art/icon.svg` から作る（2026-12-23 決定）。ファイル名は `keyhac.ico` のまま。
 - `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを README に書く。本家の配布物や窓口へ案内するところだけ直す（2026-12-23 決定）。ひな形の `_config.py`、MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
 - 本家のタグは取り込まない。`v2.0.0` などが keyrein の版のタグと重なるため。
 - `LICENSE` と著作権表示を残し、README に Keyhac 由来であることを書く。
@@ -25,15 +25,14 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
   - 今の `desktop_io/` を残す。本家の修正は手作業で移すことになる。
 - `feef909` を取り込む試算では、`desktop_io/` の 14 ファイルと `tests/test_win_ime.py` が衝突した。`desktop_io/` 側で変えたのは `doc/` から `docs/` への参照だけなので、上の 2 つを選ぶなら本家に合わせて消してよい。
 
-## macOS 用のコードの削除（2026-12-23 ユーザー判断、未着手）
+## macOS 用のコードの削除（2026-12-23 ユーザー判断、同日に実施）
 
-- R01〜R06 の実装を始める前に、macOS 専用のファイルを消す。それまでは手を入れない。
-- 消すもの：`desktop_io/platform/mac/`、`keyhac/platform/mac/`、`macos_app/`、`examples/actions/mac/`、`tests/test_mac_*.py`、`tools/mac_*.py`、メニューバーのアイコン（`art/MenuExtraTemplate.svg`、`keyhac/ui/assets/MenuExtra*.png`）、`keyhac/ui/assets/keyhac.icns`。約 50 ファイル、1 万行。
-- 残すもの：Windows と共通のファイルに混ざった macOS 用の処理（約 45 ファイル）。Windows では動かず、消すと Windows 用の修正とも衝突しやすくなるため。
-- 消すファイルを使っているところは、あわせて直す。`pyproject.toml` のパッケージの一覧、`tools/make_icons.py`、`tests/` の一部など。
-- 本家は 90 日間の 440 コミットのうち 63 件で、macOS 専用のファイルを変えていた（2026-12-23 に集計）。更新を取り込むと衝突するが、下の手順の `git rm` に消したファイルを足せば、ほぼ機械的に片付く見込み。
-- 消すときに、`AGENTS.md` の「macOS のコードを消さない」という決まりも直す。
-- 消すときに、`README.md` の「macOS 用のコードが残っている」という文も直し、macOS で使いたい人には Keyhac を案内する。
+- macOS 専用の 53 ファイル、約 1 万行を消した。消したものは、下の手順の 2 つ目の `git rm` にある。
+- Windows と共通のファイルに混ざった macOS 用の処理は残す。Windows では動かず、消すと Windows 用の修正とも衝突しやすくなるため。
+  - そのため、`sys.platform == "darwin"` のときの処理、`Makefile` の macOS 用のターゲット、`docs/dev/` の説明には、消したファイルへの参照が残っている。
+  - 直したのは、消したことで Windows で動かなくなる所だけ。`pyproject.toml` のパッケージの一覧、`tools/make_icons.py` の出力先、`tests/` の一部、`examples/actions/README.md` のコマンドとリンク。
+- 本家は 90 日間の 440 コミットのうち 63 件で、macOS 専用のファイルを変えていた（2026-12-23 に集計）。更新を取り込むと衝突するが、下の `git rm` で片付く。
+- 試しに取り込んで確かめた（2026-12-23）。#398 の直前（`e3e5f06`）までなら、衝突は macOS 専用の 2 ファイルだけで、`git rm` の後は残らない。`feef909` までなら、macOS 専用の衝突は消え、`desktop_io/` の切り出しによるもの（`pyproject.toml` と `tests/test_ime.py` を含む）が残る。
 
 ## 本家と変えている点
 
@@ -49,6 +48,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | `docs/installation*.md` | 本家の配布物の入れ方 | keyrein 用に書き直した |
 | `docs/ai-integration*.md` | スキルを本家のリリースから入れる | このリポジトリで `tools/build_skill_bundle.py` を実行して作る。本家のものは `~/.keyhac` を操作するため |
 | 本家のサイト用のファイルと `docs/images/` | ある | 外した。Keyhac のバナーと画面の画像のため |
+| macOS 専用のファイル | ある | 外した（上の「macOS 用のコードの削除」） |
 | `PRIVACY.md` | Keyhac の作者名義の方針 | 外した。Microsoft Store 用で、連絡先も Keyhac の作者のため |
 | `pyproject.toml` | `keyhac`、版は `keyhac/__init__.py` | `keyrein`、版は `VERSION`。起動コマンドも `keyrein` |
 
@@ -69,6 +69,9 @@ git -c merge.directoryRenames=true -c merge.ours.driver=true merge --no-ff --no-
 
 # 本家で変わると戻ってくる、外したファイルを消す
 git rm -rfq --ignore-unmatch README.ja.md CONTRIBUTING.md PRIVACY.md _config.yml _layouts docs/images docs/config-py-template.md .claude/skills/keyhac-release .claude/skills/quality-loop
+
+# macOS 専用のファイルを消す（本家が新しく足したものも消えるように、フォルダとパターンで書く）
+git rm -rfq --ignore-unmatch desktop_io/platform/mac keyhac/platform/mac macos_app examples/actions/mac 'tests/test_mac_*.py' 'tools/mac_*.py' art/MenuExtraTemplate.svg 'keyhac/ui/assets/MenuExtra*.png' keyhac/ui/assets/keyhac.icns
 
 # 本家が足した doc/ への参照を探し、docs/ に直す（本家の URL は直さない）
 git grep -nE '(^|[^a-zA-Z0-9_])doc/'

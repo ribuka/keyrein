@@ -97,8 +97,7 @@ def test_nothing_sends_the_user_or_an_agent_to_the_keyhac_folder() -> None:
         for path in KEYHAC.glob("skills/**/*.md")
     }
     for path in KEYHAC.rglob("*.py"):
-        if "mac" not in path.parts:
-            texts[path] = list(_shown_strings(path.read_text(encoding="utf-8")))
+        texts[path] = list(_shown_strings(path.read_text(encoding="utf-8")))
     template = KEYHAC / "_config.py"
     texts[template] = [template.read_text(encoding="utf-8")]
 
