@@ -1,4 +1,4 @@
-開発に使う Python、開発版の起動、設定とデータの置き場所、docstring の様式、テストの基準、版の決まり。
+開発に使う Python、開発版の起動、設定とデータの置き場所、docstring の様式、テストの基準、CI、版の決まり。
 
 # 開発
 
@@ -86,7 +86,16 @@ git config core.hooksPath .githooks
 - RDP の切断中は、`tests/test_win_hook_recovery.py` の 3 件も失敗する。キーの入力がロック画面の側に移るため。接続中に実行する。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテスト。
 - 複数のプロセスに分けるときは、それぞれの中でテストのファイルを名前順に並べる。`tests/test_win_uielement.py` の後に `tests/test_api_snapshot.py` を実行すると、前者が `Keymap.get_instance` を元と違う形で戻すため失敗する。
-- CI はまだない。本家にもなく、本家はリリースの前に仮想マシンで全件を実行している（[testing.md](../dev/testing.md)）。
+- 本家には CI がなく、リリースの前に仮想マシンで全件を実行している（[testing.md](../dev/testing.md)）。
+
+## CI（2026-12-23 決定）
+
+- `.github/workflows/ci.yml` が、PR と `main` への push で、`AGENTS.md` の検証コマンド（lint、型チェック、テスト）を実行する。Python は開発と同じ `.python-version` の版。
+- Windows のランナーだけで動かす。対象が Windows だけで、テストの一部も Windows の API を呼ぶため。
+- ジョブは 1 つにまとめる。分けると、環境の用意をジョブごとに繰り返し、private リポジトリの実行時間の枠を余分に使うため。
+- `desktop` と `slow` のテストは実行しない。
+- 初回の結果（2026-12-23、PR #7）：成功 1878、失敗 0、スキップ 151。全体で 3 分 53 秒、うちテストが 3 分 25 秒。
+- CI が失敗しても、マージは止まらない。GitHub の今のプランでは、private リポジトリにブランチの保護を設定できないため（2026-12-23 に API の応答で確認）。
 
 ## 版（2026-12-22 決定）
 

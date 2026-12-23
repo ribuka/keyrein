@@ -47,7 +47,7 @@
 - Adding or changing tests: [.agents/docs/common/testing.md](.agents/docs/common/testing.md)
 - Running pytest (a targeted run, the Codex sandbox): [.agents/docs/common/pytest.md](.agents/docs/common/pytest.md)
 - Do not pass `--desktop` on the development PC: those tests send real keys, move windows, and replace the clipboard while the user is working. Ask the user first.
-- There is no CI yet. Until there is, run the verification commands below before pushing.
+- CI (`.github/workflows/ci.yml`) runs the verification commands below on pull requests and on `main`. Run them before pushing too: GitHub does not block a merge when CI fails.
 - A test that fails only on a Japanese Windows, and is known: [docs/spec/development.md](docs/spec/development.md)
 
 ### Verification commands

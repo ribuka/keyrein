@@ -1,0 +1,53 @@
+name: CI
+
+# Runs the verification commands of AGENTS.md. Why it is one job on Windows:
+# docs/spec/development.md.
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check
+    runs-on: windows-latest
+    # A test that waits on a window would otherwise hold the runner for six hours.
+    timeout-minutes: 20
+
+    steps:
+      # The runner's Git writes CRLF by default; the files are LF in the repository.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf input
+
+      - uses: actions/checkout@v7
+
+      # Takes the uv version from pyproject.toml. This action has no major-version tag.
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      # Also installs the Python of .python-version, and fails when uv.lock is out of date.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run -m ruff check --output-format github .
+
+      # The later checks run even when an earlier one failed, so that one run shows every problem.
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: uv run -m ty check --output-format github
+
+      - name: Test
+        if: ${{ !cancelled() }}
+        run: uv run -m pytest -m "not slow" --tb=short -q --durations=10
