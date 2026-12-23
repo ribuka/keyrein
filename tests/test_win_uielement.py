@@ -109,7 +109,7 @@ def test_there_is_no_application_menu_bar_to_offer():
     assert _detached_element().menu_bar() is None
 
 
-def test_a_source_asking_for_one_gets_an_empty_list_not_an_error():
+def test_a_source_asking_for_one_gets_an_empty_list_not_an_error(monkeypatch):
     """The whole point of answering None: MenuItemsSource in a shared config
     is a no-op here, not a crash and not a wrong list."""
     import keyhac.core.sources as src
@@ -120,12 +120,8 @@ def test_a_source_asking_for_one_gets_an_empty_list_not_an_error():
     class _Keymap:
         get_active_window = staticmethod(_Win)
 
-    original = src.Keymap.get_instance
-    src.Keymap.get_instance = staticmethod(lambda: _Keymap())
-    try:
-        assert list(src.MenuItemsSource().candidates()) == []
-    finally:
-        src.Keymap.get_instance = original
+    monkeypatch.setattr(src.Keymap, "get_instance", staticmethod(lambda: _Keymap()))
+    assert list(src.MenuItemsSource().candidates()) == []
 
 
 def test_a_worker_walking_the_tree_gets_the_mta():

@@ -710,7 +710,7 @@ class TestMenuItemsSource:
         assert list(_walk_menu(
             _FakeMenuElement("AXMenuBar", kids=[loop]), (), 0)) == []
 
-    def test_the_menu_bar_is_read_from_the_front_window_not_the_focus(self):
+    def test_the_menu_bar_is_read_from_the_front_window_not_the_focus(self, monkeypatch):
         """The second time this trap has bitten. A `Focus` mixes its sources -
         its window title comes from the AX-focused application, which the
         popup itself can become - and reading the menu bar from there gets
@@ -729,15 +729,11 @@ class TestMenuItemsSource:
             focus = None                      # the route that used to be used
             get_active_window = staticmethod(lambda: _Win())
 
-        original = src.Keymap.get_instance
-        src.Keymap.get_instance = staticmethod(lambda: _Keymap())
-        try:
-            rows = list(src.MenuItemsSource().candidates())
-        finally:
-            src.Keymap.get_instance = original
+        monkeypatch.setattr(src.Keymap, "get_instance", staticmethod(lambda: _Keymap()))
+        rows = list(src.MenuItemsSource().candidates())
         assert [c.display for c in rows] == ["File › New"]
 
-    def test_the_menu_bar_comes_from_element_and_not_from_native(self):
+    def test_the_menu_bar_comes_from_element_and_not_from_native(self, monkeypatch):
         """`native` is *the platform's own object*: an AX element on macOS,
         but the HWND wrapper on Windows, which has no menu bar to find. That
         is why the Menu page came up empty on Windows while the same code
@@ -763,26 +759,18 @@ class TestMenuItemsSource:
         class _Keymap:
             get_active_window = staticmethod(_Win)
 
-        original = src.Keymap.get_instance
-        src.Keymap.get_instance = staticmethod(lambda: _Keymap())
-        try:
-            rows = list(src.MenuItemsSource().candidates())
-        finally:
-            src.Keymap.get_instance = original
+        monkeypatch.setattr(src.Keymap, "get_instance", staticmethod(lambda: _Keymap()))
+        rows = list(src.MenuItemsSource().candidates())
         assert [c.display for c in rows] == ["File › New"]
 
-    def test_no_front_window_is_an_empty_list_not_a_crash(self):
+    def test_no_front_window_is_an_empty_list_not_a_crash(self, monkeypatch):
         import keyhac.core.sources as src
 
         class _Keymap:
             get_active_window = staticmethod(lambda: None)
 
-        original = src.Keymap.get_instance
-        src.Keymap.get_instance = staticmethod(lambda: _Keymap())
-        try:
-            assert list(src.MenuItemsSource().candidates()) == []
-        finally:
-            src.Keymap.get_instance = original
+        monkeypatch.setattr(src.Keymap, "get_instance", staticmethod(lambda: _Keymap()))
+        assert list(src.MenuItemsSource().candidates()) == []
 
 
 class TestKeyBindingsSource:
@@ -1569,7 +1557,7 @@ class TestWindowControlsSource:
         ])
         assert [c.display for c in self._rows(root)] == ["Cell"]
 
-    def test_the_tree_comes_from_element_and_not_from_native(self):
+    def test_the_tree_comes_from_element_and_not_from_native(self, monkeypatch):
         """The Control page's half of the same bug: on Windows `native` is
         the HWND wrapper, which has no children to walk, so the page came up
         empty. See TestMenuItemsSource's twin."""
@@ -1587,12 +1575,8 @@ class TestWindowControlsSource:
         class _Keymap:
             get_active_window = staticmethod(_Win)
 
-        original = src.Keymap.get_instance
-        src.Keymap.get_instance = staticmethod(lambda: _Keymap())
-        try:
-            rows = list(src.WindowControlsSource().candidates())
-        finally:
-            src.Keymap.get_instance = original
+        monkeypatch.setattr(src.Keymap, "get_instance", staticmethod(lambda: _Keymap()))
+        rows = list(src.WindowControlsSource().candidates())
         assert [c.display for c in rows] == ["Save"]
 
     def test_a_platform_without_identities_is_not_deduped_away(self):
@@ -1632,18 +1616,14 @@ class TestWindowControlsSource:
         WindowControlsSource().on_chosen(row, 0)
         assert button.pressed == ["AXPress"]
 
-    def test_no_front_window_is_an_empty_list(self, ui_backend):
+    def test_no_front_window_is_an_empty_list(self, ui_backend, monkeypatch):
         import keyhac.core.sources as src
 
         class _Keymap:
             get_active_window = staticmethod(lambda: None)
 
-        original = src.Keymap.get_instance
-        src.Keymap.get_instance = staticmethod(lambda: _Keymap())
-        try:
-            assert list(src.WindowControlsSource().candidates()) == []
-        finally:
-            src.Keymap.get_instance = original
+        monkeypatch.setattr(src.Keymap, "get_instance", staticmethod(lambda: _Keymap()))
+        assert list(src.WindowControlsSource().candidates()) == []
 
     def test_only_the_elements_worth_reporting_are_described(self):
         """describe() is a batched read of nine attributes, and most of a
