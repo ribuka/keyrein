@@ -67,17 +67,17 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 ## 更新の取り込み方
 
 ```bash
-# 本家を登録する（クローンごとに 1 回。タグは取り込まない）
-git remote add --no-tags -t main upstream https://github.com/crftwr/keyhac.git
+# 本家を keyhac という名前で登録する（クローンごとに 1 回。タグは取り込まない）
+git remote add --no-tags -t main keyhac https://github.com/crftwr/keyhac.git
 # 本家に push できないようにし、gh の相手を keyrein にする
 # （しないと、gh で作る Issue や PR が本家に出ることがある）
-git remote set-url --push upstream DISABLED_do_not_push_to_keyhac
+git remote set-url --push keyhac DISABLED_do_not_push_to_keyhac
 gh repo set-default ribuka/keyrein
 
 # 作業用のブランチで取り込む
-git fetch upstream
+git fetch keyhac
 # .gitattributes に書いたファイルは、常に自前のものが残る
-git -c merge.directoryRenames=true -c merge.ours.driver=true merge --no-ff --no-commit upstream/main
+git -c merge.directoryRenames=true -c merge.ours.driver=true merge --no-ff --no-commit keyhac/main
 
 # 本家で変わると戻ってくる、外したファイルを消す
 git rm -rfq --ignore-unmatch README.ja.md CONTRIBUTING.md PRIVACY.md _config.yml _layouts docs/images docs/config-py-template.md .claude/skills/keyhac-release .claude/skills/quality-loop
@@ -92,6 +92,8 @@ git grep -nE '(^|[^a-zA-Z0-9_])doc/'
 git diff HEAD -- 'keyhac/*.py' | grep -E '^\+.*Keyhac'
 ```
 
+- リモートの名前を `upstream` にしない（2026-12-23 決定）。Orca は `upstream` という名前のリモートを `origin` より優先し、チャットの `#7` を本家の Issue へのリンクにした。Orca の画面で作る Issue も、本家に出るおそれがある。
+  - すでに `upstream` で登録したクローンでは、`git remote rename upstream keyhac` を実行する。リンク先が変わらないときは、Orca のアプリを再起動する（スマホのアプリは、再起動で直った）。
 - 本家のコミットには `Fixes #377` のような記述がある。GitHub の `main` に push すると、keyrein の同じ番号の Issue が閉じることがあるので、push の後に閉じた Issue を見直す。
 - 残った衝突を直し、テストを通してからコミットする。
 - `main` へは必ずマージコミットで入れる。スカッシュやリベースをすると、本家との共通の履歴が切れる。
