@@ -261,7 +261,9 @@ class TestTracking:
         kept = [bytearray(1024) for _ in range(5000)]
         summary = _read(_write(reporter))
         section = summary[summary.index("Growth since the previous report"):]
-        assert "test_memory_report.py:" in section.splitlines()[2]
+        grown = [float(l.split()[0]) for l in section.splitlines()
+                 if "test_memory_report.py:" in l]
+        assert max(grown, default=0) > 4        # MB, of the 5000 KB kept
         del kept
 
     def test_off_stops_it(self, tmp_path):
