@@ -50,6 +50,19 @@ When keyrein is slow, choose **Advanced > Start Profiling** and then **Stop Prof
 A `config.py` beside the exe keeps the configuration and the history there. keyrein has no exe yet, so this does not
 apply; use `--config PATH` to keep them somewhere else.
 
+## Reading the documents from Keyhac
+
+The user documents other than this page came from Keyhac and keep its names and paths. Read them as follows:
+
+| In the documents | In keyrein |
+|---|---|
+| Keyhac (the app) | keyrein |
+| `~/.keyhac/config.py` | `config/keymap.local.py` |
+| `~/.keyhac/extensions/` and other files beside the configuration | Under `config/` |
+| `~/.keyhac/clipboard.json`, `~/.keyhac/settings.json` | Under `%LOCALAPPDATA%\keyrein\` |
+| `from keyhac import *` and `app="Keyhac"` in the configuration | Unchanged: write them as they are |
+| AI integration (the MCP server) | Not available |
+
 ## Privacy notes
 
 - keyrein receives every key you press and stores none. Only a keyboard macro being recorded is kept, in memory.

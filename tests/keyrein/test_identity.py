@@ -69,11 +69,12 @@ def test_nothing_sends_the_user_or_an_agent_to_a_folder_in_the_home() -> None:
         texts[path] = list(_shown_strings(path.read_text(encoding="utf-8")))
     template = KEYHAC / "_config.py"
     texts[template] = [template.read_text(encoding="utf-8")]
-    own_documents = [ROOT / "README.md", *ROOT.glob("docs/installation*.md")]
+    readme = ROOT / "README.md"
+    texts[readme] = [readme.read_text(encoding="utf-8")]
     old_folders = dict.fromkeys(texts, (".keyhac", ".keyrein"))
-    for path in own_documents:
+    for path in ROOT.glob("docs/installation*.md"):
         texts[path] = [path.read_text(encoding="utf-8")]
-        # The README tells how to read ``~/.keyhac`` in the documents from Keyhac.
+        # These pages tell how to read ``~/.keyhac`` in the documents from Keyhac.
         old_folders[path] = (".keyrein",)
 
     wrong = [

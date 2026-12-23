@@ -10,7 +10,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 - 利用者に見える名前は keyrein にする。名前は `keyrein/identity.py` に置き、Keyhac 側はそれを読む（2026-12-23 決定）。exe はまだ Keyhac のまま（[development.md](development.md)）。
 - 設定の書き方（`from keyhac import *`、`define_keytable(app="Keyhac", title="Chooser")`）は変えない。Keyhac の資料をそのまま使えるようにするため。
 - アイコンは Keyhac のものを使わず、自作の `art/icon.svg` から作る（2026-12-23 決定）。ファイル名は `keyhac.ico` のまま。
-- `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを README に書く。本家の配布物や窓口へ案内するところだけ直す（2026-12-23 決定）。ひな形の `_config.py`、MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
+- `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを [installation.ja.md](../installation.ja.md#keyhac-の資料の読み替え) と英語版に書く。この 2 つは keyrein 用に書き直してあり、README は短く保ちたいため。本家の配布物や窓口へ案内するところだけ直す（2026-12-23 決定）。ひな形の `_config.py`、MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
 - 本家のタグは取り込まない。`v2.0.0` などが keyrein の版のタグと重なるため。
 - `LICENSE` と著作権表示を残し、README に Keyhac 由来であることを書く。
 - エンジンが本家と大きく離れたら、追従をやめることも考える。
