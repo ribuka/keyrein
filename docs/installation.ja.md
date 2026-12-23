@@ -31,6 +31,7 @@ keyrein は自分からはインターネットに接続しません。例外は
 `--config` で指定する設定ファイルを `keyrein` フォルダの中に置いているときは、そのファイルと、隣にある
 `clipboard.json`、`settings.json`、`extensions\`、`requirements.txt` も残します。
 `config\keymap.yml` は置き換わるので、自分用の割り当ては `config\keymap.local.yml` に書きます。
+Python で書いた古い設定（ポータブルモードでは `keyrein.exe` の隣の `config.py`）は読まれなくなりましたが、[YAML](keymap.md) に移し終えるまで消さずに残してください。
 
 ### ソース
 

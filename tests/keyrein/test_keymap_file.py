@@ -77,6 +77,7 @@ def complaints(
         ("keys:\n  Cmd-H: Left", "line 2: unknown modifier: Cmd"),
         ("keys:\n  (0): Left", "line 2: unknown key: (0)"),
         ("keys:\n  (256): Left", "line 2: unknown key: (256)"),
+        ("keys: {H: Left, H: Up}", "line 1: H is already assigned on line 1"),
         ("keys:\n  H: Left\n  h: Up", "line 3: h is already assigned on line 2"),
         (
             "keys:\n  Enter: A\n  Return: B",
@@ -194,6 +195,7 @@ layers:
       Return: B
 keys:
   Muhenkann: {txt: a}
+  Henkann: {tap: Kanna, hold: {layer: Mov}}
   Henkan: {tap: Kanna, hold: {layer: Mov}}
 """
     assert complaints(text) == [
@@ -203,8 +205,11 @@ keys:
         "line 9: Return is already assigned on line 8",
         "line 11: unknown item in an action: txt",
         "line 11: unknown key: Muhenkann",
+        "line 12: unknown key: Henkann",
         "line 12: unknown key: Kanna",
         "line 12: unknown layer: Mov",
+        "line 13: unknown key: Kanna",
+        "line 13: unknown layer: Mov",
     ]
 
 

@@ -87,6 +87,7 @@ class _Application(FakeInputHook):
     Attributes:
         received: Each key pressed, with the modifiers held for it, such as
             ``Shift-Left``, and each text typed, in quotes.
+        released: Each key released, including one it did not see pressed.
         held: The keys the application takes for held down.
     """
 
@@ -94,6 +95,7 @@ class _Application(FakeInputHook):
         """Start with no key held."""
         super().__init__("jis")
         self.received: list[str] = []
+        self.released: list[str] = []
         self.held: set[str] = set()
 
     def _receive(self, code: int, down: bool) -> None:
@@ -102,6 +104,7 @@ class _Application(FakeInputHook):
         name = names.vk_to_str(code)
         if not down:
             self.held.discard(name)
+            self.released.append(name)
             return
         self.held.add(name)
         if code not in names.modifier_vk_map:
@@ -161,6 +164,11 @@ class Keyboard:
     def held(self) -> set[str]:
         """The keys the application takes for held down."""
         return self.hook.held
+
+    @property
+    def released(self) -> list[str]:
+        """The keys the application was told were released, in order."""
+        return self.hook.released
 
     def reload(self, text: str) -> bool:
         """Write the file anew and load it.

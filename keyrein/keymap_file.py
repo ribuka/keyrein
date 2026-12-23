@@ -253,12 +253,13 @@ class _KeymapReader(NodeReader):
                 self.report(value, f"unlisted must be block or pass: {unlisted}")
             layer.blocks_unlisted = unlisted == _BLOCK
         if "keys" in found:
-            for key, value in self._keys(found["keys"][1], f"keys of {what}"):
+            for key, condition, value in self._keys(found["keys"][1], f"keys of {what}"):
                 if self._is_hold(value):
                     self.report(value, "tap and hold can only be in the top-level keys")
                 else:
                     self._assign(layer.assignments, key, value)
-                self._layer_keys.append((layer, key))
+                if condition is not None:
+                    self._layer_keys.append((layer, key))
         elif isinstance(node, MappingNode):
             self.report(node, f"{what} has no keys")
         return layer
@@ -284,13 +285,15 @@ class _KeymapReader(NodeReader):
         Args:
             node: Its value.
         """
-        for key, value in self._keys(node, "keys"):
+        for key, condition, value in self._keys(node, "keys"):
             if self._is_hold(value):
-                self._read_hold(key, value)
+                self._read_hold(key, condition, value)
             else:
                 self._assign(self._result.assignments, key, value)
 
-    def _keys(self, node: Node, what: str) -> list[tuple[ScalarNode, Node]]:
+    def _keys(
+        self, node: Node, what: str
+    ) -> list[tuple[ScalarNode, KeyCondition | None, Node]]:
         """Read a list of assignments, each to a key of its own.
 
         Args:
@@ -298,23 +301,19 @@ class _KeymapReader(NodeReader):
             what: What it is, for the message.
 
         Returns:
-            The key and value nodes. A wrong key is left out, but its value is
-            still checked.
+            The node of each key, the key it names, and the node of its value. A
+            wrong key names None; its value is still to be checked.
         """
         lines: dict[KeyCondition, int] = {}
         found = []
         for key, value in self.items(node, what):
             condition = self._condition(key)
-            if condition is None:
-                if not self._is_hold(value):
-                    self._action(value)
-                continue
-            if condition in lines:
-                self.report(
-                    key, f"{key.value} is already assigned on line {lines[condition]}"
-                )
-            lines.setdefault(condition, line_of(key))
-            found.append((key, value))
+            if condition is not None and condition in lines:
+                line = lines[condition]
+                self.report(key, f"{key.value} is already assigned on line {line}")
+            elif condition is not None:
+                lines[condition] = line_of(key)
+            found.append((key, condition, value))
         return found
 
     def _assign(
@@ -362,17 +361,19 @@ class _KeymapReader(NodeReader):
             if isinstance(name, ScalarNode)
         )
 
-    def _read_hold(self, key: ScalarNode, node: Node) -> None:
+    def _read_hold(
+        self, key: ScalarNode, condition: KeyCondition | None, node: Node
+    ) -> None:
         """Read a key that holds a layer.
 
         Args:
             key: The key.
+            condition: The key it names; None when it is wrong.
             node: Its ``tap`` and ``hold``.
         """
-        condition = parse_key(key.value)
-        if condition.mod:
+        if condition is not None and condition.mod:
             self.report(key, "a key with modifiers cannot have a tap or a hold")
-        elif condition.vk in _WINDOWS_KEYS:
+        elif condition is not None and condition.vk in _WINDOWS_KEYS:
             self.report(key, "a Windows key cannot hold a layer")
         found = self.fields(node, f"tap and hold of {key.value}", _HOLD_KINDS)
         if "tap" in found:
@@ -381,7 +382,7 @@ class _KeymapReader(NodeReader):
             self.report(node, "tap needs a hold beside it")
             return
         layer = self._held_layer(found["hold"][1])
-        if layer is None:
+        if layer is None or condition is None:
             return
         if len(layer.holders) == MAX_HOLDERS:
             self.report(key, f"only {MAX_HOLDERS} keys can hold a layer: {layer.name}")

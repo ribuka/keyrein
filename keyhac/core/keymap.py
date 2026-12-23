@@ -28,7 +28,7 @@ from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
-from keyrein.yaml_config import YamlConfig
+from keyrein.yaml_config import YamlConfig, create_from_template
 
 logger = log.getLogger("Keymap")
 
@@ -490,8 +490,7 @@ class Keymap(Runtime):
         if not os.path.exists(self._config_path):
             # Deleted while running; recreate it like Config's first run does
             # ("open -a" refuses a nonexistent file on macOS).
-            permissions.ensure_private_dir(os.path.dirname(self._config_path))
-            permissions.copy_private(self._template_path, self._config_path)
+            create_from_template(self._config_path, self._template_path)
         if callable(self.editor):
             try:
                 self.editor(self._config_path)

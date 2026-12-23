@@ -6,7 +6,9 @@ combinations of keys and modifiers is decided when one is pressed: a table of
 all of them would hold more than a thousand per layer.
 """
 
+import contextlib
 import datetime
+import functools
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,7 +22,7 @@ from desktop_io.key import KeyCondition, KeyTable
 from keyhac.core import permissions
 from keyrein.key_expressions import add_modifiers, parse_key
 from keyrein.keymap_file import (
-    Action,
+    Assignment,
     Block,
     Date,
     Keystroke,
@@ -47,11 +49,15 @@ class YamlConfig:
         Raises:
             KeymapFileError: When the file has mistakes.
         """
+        with contextlib.suppress(OSError):
+            _template(template_path)  # to be there when both files are deleted
         path = Path(config_path)
         if not path.exists():
-            permissions.ensure_private_dir(str(path.parent))
-            permissions.copy_private(template_path, config_path)
+            create_from_template(config_path, template_path)
         self._file = read_keymap_file(path)
+        # The keys held down: those the application saw, and those kept from it.
+        self._passed: set[int] = set()
+        self._blocked: set[int] = set()
 
     def call(self, _name: str, keymap: "Keymap") -> None:
         """Set up the engine.
@@ -62,9 +68,9 @@ class YamlConfig:
         """
         table = keymap.define_keytable(name="keys", focus_path_pattern="*")
         for assignment in self._file.assignments:
-            table[assignment.key] = _bound(keymap, assignment.action)
+            table[assignment.key] = self._bound(keymap, assignment)
         for tap in self._file.taps:
-            table[f"O-{tap.key}"] = _bound(keymap, tap.action)
+            table[f"O-{tap.key}"] = self._bound(keymap, tap)
         for index, layer in enumerate(self._file.layers):
             self._define_layer(keymap, layer, f"User{index}")
         self._set_clipboard_history(keymap)
@@ -92,7 +98,43 @@ class YamlConfig:
         )
         for assignment in layer.assignments:
             held = others.get(_code(assignment.key), modifier)
-            table[f"{held}-{assignment.key}"] = _bound(keymap, assignment.action)
+            table[f"{held}-{assignment.key}"] = self._bound(keymap, assignment)
+
+    def _bound(
+        self, keymap: "Keymap", assignment: Assignment
+    ) -> str | Callable[[], None]:
+        """Turn what a key does into a value of a key table.
+
+        Args:
+            keymap: The engine that will run it.
+            assignment: The key and its action.
+
+        Returns:
+            A key expression, or a function.
+        """
+        action = assignment.action
+        if isinstance(action, Keystroke):
+            return action.key
+        if isinstance(action, Block):
+            return self._blocking(_code(assignment.key))
+        return _Send(keymap, action.steps)
+
+    def _blocking(self, code: int) -> Callable[[], None]:
+        """Make the action that keeps a key from the application.
+
+        Args:
+            code: The virtual key code of the key.
+
+        Returns:
+            The action, for the press; `layer_action` takes the release.
+        """
+
+        def block() -> None:
+            """Take the press, and the release unless the press before was seen."""
+            if code not in self._passed:
+                self._blocked.add(code)
+
+        return block
 
     def _set_clipboard_history(self, keymap: "Keymap") -> None:
         """Set the clipboard history, also back to what an earlier load changed.
@@ -119,8 +161,32 @@ class YamlConfig:
         Returns:
             What to do as a value of a key table, or None to leave the key alone.
         """
+        if key.oneshot:
+            return None
+        if not key.down:
+            self._passed.discard(key.vk)
+            if key.vk not in self._blocked:
+                return None
+            self._blocked.remove(key.vk)
+            return _do_nothing
+        action = self._press_in_layer(keymap, key)
+        if action is None:
+            self._passed.add(key.vk)
+            self._blocked.discard(key.vk)
+        return action
+
+    def _press_in_layer(self, keymap: "Keymap", key: KeyCondition) -> object | None:
+        """Answer for the press of a key, as `layer_action` does.
+
+        Args:
+            keymap: The engine.
+            key: The key, with the modifiers held.
+
+        Returns:
+            What to do, or None to leave the key alone.
+        """
         layer = self._active_layer(key.mod)
-        if layer is None or key.oneshot or not key.down:
+        if layer is None:
             return None
         user = key.mod & MODKEY_USER_ALL
         held = key.mod & ~MODKEY_USER_ALL
@@ -128,7 +194,7 @@ class YamlConfig:
         if action is not None:
             return add_modifiers(action, held) if isinstance(action, str) else action
         if layer.blocks_unlisted and key.vk not in keymap._vk_mod_map:
-            return _do_nothing
+            return self._blocking(key.vk)
         return None
 
     def _active_layer(self, mod: int) -> Layer | None:
@@ -146,6 +212,40 @@ class YamlConfig:
             if mod & _on_both_sides(MODKEY_USER0 << index)
         ]
         return active[0] if len(active) == 1 else None
+
+
+@functools.cache
+def _template(path: str) -> bytes:
+    """Read the default configuration once, and keep it.
+
+    Args:
+        path: The file.
+
+    Returns:
+        Its content.
+
+    Raises:
+        OSError: When it cannot be read, and was not read before.
+    """
+    return Path(path).read_bytes()
+
+
+def create_from_template(config_path: str, template_path: str) -> None:
+    """Write a configuration that does not exist, or was deleted.
+
+    It can be the default one itself, so what was read of that before is used.
+
+    Args:
+        config_path: The file to write.
+        template_path: The default configuration.
+
+    Raises:
+        OSError: When a file cannot be read or written.
+    """
+    content = _template(template_path)
+    permissions.ensure_private_dir(str(Path(config_path).parent))
+    with permissions.open_private(config_path, "wb") as file:
+        file.write(content)
 
 
 def _on_both_sides(modifier: int) -> int:
@@ -184,23 +284,6 @@ def _now() -> datetime.datetime:
 
 def _do_nothing() -> None:
     """Take the key, and send nothing."""
-
-
-def _bound(keymap: "Keymap", action: Action) -> str | Callable[[], None]:
-    """Turn an action into a value of a key table.
-
-    Args:
-        keymap: The engine that will run it.
-        action: The action.
-
-    Returns:
-        A key expression, or a function.
-    """
-    if isinstance(action, Keystroke):
-        return action.key
-    if isinstance(action, Block):
-        return _do_nothing
-    return _Send(keymap, action.steps)
 
 
 class _Send:

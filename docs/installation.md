@@ -31,7 +31,8 @@ To update, quit keyrein, delete everything in the `keyrein` folder except `confi
 [portable mode](#portable-mode-windows), keep the files listed there too. If the file you name with `--config` is in the
 `keyrein` folder, keep it and everything beside it that keyrein wrote (`clipboard.json`, `settings.json`) or you added
 (`extensions\`, `requirements.txt`). `config\keymap.yml` is replaced, so put your own
-assignments in `config\keymap.local.yml`.
+assignments in `config\keymap.local.yml`. An old configuration in Python (in portable mode, `config.py` beside
+`keyrein.exe`) is no longer read, but keep it until you have moved it to [YAML](keymap.md).
 
 ### From source
 

@@ -98,10 +98,14 @@ def add_modifiers(expression: str, held: int) -> str:
         held: The bits of the modifiers held down.
 
     Returns:
-        The key with those it does not have yet, whichever side is held.
+        The key with those it does not have yet, each on the side that is held.
     """
     own = parse_key(expression).mod
     added = [
-        f"{name}-" for name, bits in MODIFIERS.items() if held & bits and not own & bits
+        f"{side}{name}-"
+        for name, bits in MODIFIERS.items()
+        if not own & bits
+        for side in "LR"
+        if held & bits & STR_MOD_TABLE[f"{side}{name}".upper()]
     ]
     return "".join(added) + expression

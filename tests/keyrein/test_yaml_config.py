@@ -1,13 +1,18 @@
 """What the keys do with a key assignment file: layers, taps, text, the IME."""
 
 import datetime
+import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
+from desktop_io.vk import get_key_names
 from keyhac.core.clipboard_history import ClipboardHistory
+from keyhac.core.keymap import Keymap
+from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyrein import locations, yaml_config
+from keyrein.first_load import load_first_configuration
 from tests.keyrein.conftest import Keyboard
 
 Start = Callable[[str], Keyboard]
@@ -217,6 +222,19 @@ def test_held_modifiers_pass_on_to_the_key_sent(
     assert board.tap(*held, "Muhenkan", "H") == [received]
 
 
+@pytest.mark.parametrize("side", ["LShift", "RShift"])
+def test_a_modifier_passes_on_as_the_side_that_is_held(
+    keyboard: Start, side: str
+) -> None:
+    """The other side is not pressed, and this one is not released."""
+    board = keyboard(ONE_LAYER)
+    board.down("Muhenkan", side)
+    board.hook.sent.clear()
+    board.tap("H")
+    assert {get_key_names().vk_to_str(code) for code, *_ in board.hook.sent} == {"Left"}
+    board.up(side, "Muhenkan")
+
+
 def test_a_modifier_the_key_sent_has_already_is_not_doubled(keyboard: Start) -> None:
     """Ctrl held with an assignment to Ctrl-C is still Ctrl-C."""
     board = keyboard(ONE_LAYER)
@@ -263,6 +281,39 @@ def test_unlisted_block_leaves_the_modifiers_alone(keyboard: Start) -> None:
     board.down("Muhenkan", "LShift")
     assert board.held == {"LShift"}
     board.up("LShift", "Muhenkan")
+
+
+@pytest.mark.parametrize("layer_key_up_first", [True, False])
+@pytest.mark.parametrize("key", ["W", "Z"])
+def test_a_blocked_key_is_not_seen_released_either(
+    keyboard: Start, key: str, layer_key_up_first: bool
+) -> None:
+    """Some shortcuts act on the release. W is written as block, Z is not listed."""
+    board = keyboard(BLOCKING)
+    board.down("Muhenkan", key, key)
+    board.up(*(("Muhenkan", key) if layer_key_up_first else (key, "Muhenkan")))
+    assert key not in board.released
+    assert board.tap(key) == [key]
+    assert board.released[-1] == key
+
+
+def test_a_key_blocked_outside_the_layers_is_not_seen_released(
+    keyboard: Start,
+) -> None:
+    """The same for ``block`` in the top-level keys."""
+    board = keyboard("keys: {F13: block}")
+    assert board.tap("F13") == []
+    assert board.released == []
+
+
+def test_a_key_held_since_before_the_layer_is_seen_released(keyboard: Start) -> None:
+    """The application saw it pressed. Only its repeats are blocked."""
+    board = keyboard(BLOCKING)
+    assert board.down("Z") == ["Z"]
+    assert board.down("Muhenkan", "Z") == []
+    assert board.held == {"Z"}
+    board.up("Z", "Muhenkan")
+    assert board.held == set()
 
 
 @pytest.mark.parametrize("unlisted", ["", "    unlisted: pass\n"])
@@ -378,6 +429,18 @@ def test_a_missing_file_is_a_copy_of_the_default(tmp_path: Path) -> None:
     assert board.tap("Muhenkan", "J") == ["Left"]
 
 
+def test_the_default_can_be_restored_after_it_was_deleted(tmp_path: Path) -> None:
+    """Edit Config writes it again while keyrein runs it, even with a mistake in it."""
+    for text in ("keys: {F1: F2}", "keys: {F1: Lefft}"):
+        path = tmp_path / str(len(text)) / "keymap.yml"
+        path.parent.mkdir()
+        path.write_text(text, encoding="utf-8")
+        board = Keyboard(path, template=path)
+        path.unlink()
+        board.keymap.edit_config()
+        assert path.read_text(encoding="utf-8") == text
+
+
 # -- clipboard_history --------------------------------------------------------
 
 
@@ -418,3 +481,83 @@ def test_clipboard_settings_are_used_and_go_back(
     assert settings() == (True, 5, 10 * 1024 * 1024)
     assert board.reload("")
     assert settings() == (True, 1000, 10 * 1024 * 1024)
+
+
+class _Clipboard:
+    """A clipboard that holds a text."""
+
+    def get_text(self) -> str:
+        """Give the text."""
+        return "now"
+
+    def set_text(self, text: str) -> None:
+        """Take no other."""
+
+
+def _started_with(tmp_path: Path, config: str, saved: int) -> ClipboardHistory:
+    """Start keyrein with a saved history, and let it save once.
+
+    Args:
+        tmp_path: The folder of the test.
+        config: The key assignment file.
+        saved: How many texts were saved before.
+
+    Returns:
+        The history.
+    """
+    file = tmp_path / "clipboard.json"
+    items = [{"type": "string", "data": str(number)} for number in range(saved)]
+    file.write_text(json.dumps({"clipboard_history": items}), encoding="utf-8")
+    path = tmp_path / "keymap.yml"
+    path.write_text(config, encoding="utf-8")
+    keymap = Keymap(
+        FakeInputHook("jis"), FakeFocusProvider(), "windows", config_path=str(path)
+    )
+    history = ClipboardHistory(_Clipboard(), str(file))
+    keymap._clipboard_history = history
+    load_first_configuration(keymap, history)
+    history.flush()
+    return history
+
+
+def _saved(history: ClipboardHistory) -> list[str]:
+    """Read back the texts on the disk, latest first."""
+    data = json.loads(Path(history.filename).read_text(encoding="utf-8"))
+    return [item["data"] for item in data["clipboard_history"]]
+
+
+@pytest.mark.parametrize(
+    ("config", "kept"),
+    [
+        ("clipboard_history: {max_items: 1500}", 1500),
+        ("clipboard_history: {max_items: 3}", 3),
+        ("", 1000),
+    ],
+)
+def test_a_start_keeps_as_much_history_as_the_file_says(
+    tmp_path: Path, config: str, kept: int
+) -> None:
+    """The limit is known before anything is cut: what is cut is gone for good."""
+    saved = _saved(_started_with(tmp_path, config, 1500))
+    assert saved == ["now", *(str(number) for number in range(kept - 1))]
+
+
+def test_a_start_with_a_wrong_file_does_not_touch_the_saved_history(
+    tmp_path: Path,
+) -> None:
+    """Neither its length nor ``persist`` is known, until the file is corrected."""
+    history = _started_with(tmp_path, "keys: {H: Lefft}", 1500)
+    assert len(_saved(history)) == 1500
+    assert "now" not in _saved(history)
+    assert len(list(history.items())) == 1500
+
+
+@pytest.mark.parametrize(("text", "kept"), [("あいう", False), ("あ", True), ("abcd", True)])
+def test_the_largest_item_is_counted_in_bytes(
+    history: tuple[Keyboard, ClipboardHistory], text: str, kept: bool
+) -> None:
+    """A Japanese character is three of them in UTF-8."""
+    board, clipboard = history
+    assert board.reload("clipboard_history: {max_data_size: 4}")
+    clipboard.add_item(text)
+    assert [item for item, _label in clipboard.items()] == ([text] if kept else [])

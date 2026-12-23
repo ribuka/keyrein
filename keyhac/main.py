@@ -17,6 +17,7 @@ import sys
 from keyhac import __version__
 from keyhac.core import log, paths, permissions
 from keyhac.core.keymap import Keymap
+from keyrein.first_load import load_first_configuration
 from keyrein.identity import APP_NAME, DEV, EVERYDAY, version_text
 from keyrein.locations import ConfigPathError, check_config_argument
 
@@ -159,11 +160,7 @@ def main() -> int:
     # portable install keeps its history on the stick with its config.
     keymap._clipboard_history = ClipboardHistory(
         clipboard_provider, app_paths.state_file("clipboard.json"))
-    # What is on the clipboard at start-up is the current content, though no
-    # change will report it: the provider's change counter starts from now.
-    keymap._clipboard_history.on_clipboard_changed()
-
-    keymap.configure()
+    load_first_configuration(keymap, keymap._clipboard_history)
 
     # The MCP endpoint is deliberately *not* restored here. It closes itself an
     # hour after it is switched on, and a start-up that reopened it would be the
