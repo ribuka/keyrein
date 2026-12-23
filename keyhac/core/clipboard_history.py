@@ -272,11 +272,20 @@ class ClipboardHistory:
             del self._entries[key]
         self._entries[key] = ClipboardEntry(key, snapshot, self._label(snapshot),
                                             None if self._loading else time.time())
-        while not self._loading and len(self._entries) > self.max_items:
-            self._entries.popitem(last=False)
+        if not self._loading:
+            self.trim()
         self._fit_session_budget()
         self.dirty = True
         return key if key in self._entries else None
+
+    def trim(self) -> None:
+        """Forget the oldest entries past max_items.
+
+        lazydocs: ignore
+        """
+        while len(self._entries) > self.max_items:
+            self._entries.popitem(last=False)
+            self.dirty = True
 
     def _fit_session_budget(self) -> None:
         """Past max_session_data_size, the oldest entries give up their rich

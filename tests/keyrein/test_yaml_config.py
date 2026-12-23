@@ -306,6 +306,17 @@ def test_a_key_blocked_outside_the_layers_is_not_seen_released(
     assert board.released == []
 
 
+def test_a_reload_does_not_forget_a_blocked_key(keyboard: Start) -> None:
+    """It can be chosen in the tray menu while the key is held."""
+    board = keyboard("keys: {F13: block}")
+    board.down("F13")
+    assert board.reload("")
+    board.up("F13")
+    assert "F13" not in board.released
+    assert board.tap("F13") == ["F13"]
+    assert board.released[-1] == "F13"
+
+
 def test_a_key_held_since_before_the_layer_is_seen_released(keyboard: Start) -> None:
     """The application saw it pressed. Only its repeats are blocked."""
     board = keyboard(BLOCKING)
@@ -441,6 +452,17 @@ def test_the_default_can_be_restored_after_it_was_deleted(tmp_path: Path) -> Non
         assert path.read_text(encoding="utf-8") == text
 
 
+def test_a_deleted_file_is_a_copy_of_the_default_as_it_is_now(tmp_path: Path) -> None:
+    """Not as it was when keyrein started."""
+    default = tmp_path / "keymap.yml"
+    default.write_text("keys: {F1: F2}", encoding="utf-8")
+    board = Keyboard(tmp_path / "mine.yml", template=default)
+    default.write_text("keys: {F1: F3}", encoding="utf-8")
+    board.path.unlink()
+    board.keymap.edit_config()
+    assert board.path.read_text(encoding="utf-8") == "keys: {F1: F3}"
+
+
 # -- clipboard_history --------------------------------------------------------
 
 
@@ -484,23 +506,30 @@ def test_clipboard_settings_are_used_and_go_back(
 
 
 class _Clipboard:
-    """A clipboard that holds a text."""
+    """A clipboard that holds a text, or nothing."""
 
-    def get_text(self) -> str:
+    def __init__(self, text: str | None) -> None:
+        """Put the text there."""
+        self._text = text
+
+    def get_text(self) -> str | None:
         """Give the text."""
-        return "now"
+        return self._text
 
     def set_text(self, text: str) -> None:
         """Take no other."""
 
 
-def _started_with(tmp_path: Path, config: str, saved: int) -> ClipboardHistory:
+def _started_with(
+    tmp_path: Path, config: str, saved: int, copied: str | None = "now"
+) -> ClipboardHistory:
     """Start keyrein with a saved history, and let it save once.
 
     Args:
         tmp_path: The folder of the test.
         config: The key assignment file.
         saved: How many texts were saved before.
+        copied: What is on the clipboard.
 
     Returns:
         The history.
@@ -513,7 +542,7 @@ def _started_with(tmp_path: Path, config: str, saved: int) -> ClipboardHistory:
     keymap = Keymap(
         FakeInputHook("jis"), FakeFocusProvider(), "windows", config_path=str(path)
     )
-    history = ClipboardHistory(_Clipboard(), str(file))
+    history = ClipboardHistory(_Clipboard(copied), str(file))
     keymap._clipboard_history = history
     load_first_configuration(keymap, history)
     history.flush()
@@ -540,6 +569,12 @@ def test_a_start_keeps_as_much_history_as_the_file_says(
     """The limit is known before anything is cut: what is cut is gone for good."""
     saved = _saved(_started_with(tmp_path, config, 1500))
     assert saved == ["now", *(str(number) for number in range(kept - 1))]
+
+
+def test_a_lower_limit_is_used_without_a_new_copy(tmp_path: Path) -> None:
+    """Also with nothing on the clipboard."""
+    history = _started_with(tmp_path, "clipboard_history: {max_items: 3}", 5, None)
+    assert _saved(history) == ["0", "1", "2"]
 
 
 def test_a_start_with_a_wrong_file_does_not_touch_the_saved_history(

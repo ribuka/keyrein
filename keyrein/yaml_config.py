@@ -8,7 +8,6 @@ all of them would hold more than a thousand per layer.
 
 import contextlib
 import datetime
-import functools
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,6 +35,10 @@ if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
 
 
+#: What was read last of each default configuration, by its path.
+_templates: dict[str, bytes] = {}
+
+
 class YamlConfig:
     """A key assignment file, used by the engine as it uses Keyhac's ``Config``."""
 
@@ -55,9 +58,6 @@ class YamlConfig:
         if not path.exists():
             create_from_template(config_path, template_path)
         self._file = read_keymap_file(path)
-        # The keys held down: those the application saw, and those kept from it.
-        self._passed: set[int] = set()
-        self._blocked: set[int] = set()
 
     def call(self, _name: str, keymap: "Keymap") -> None:
         """Set up the engine.
@@ -100,8 +100,9 @@ class YamlConfig:
             held = others.get(_code(assignment.key), modifier)
             table[f"{held}-{assignment.key}"] = self._bound(keymap, assignment)
 
+    @staticmethod
     def _bound(
-        self, keymap: "Keymap", assignment: Assignment
+        keymap: "Keymap", assignment: Assignment
     ) -> str | Callable[[], None]:
         """Turn what a key does into a value of a key table.
 
@@ -116,25 +117,8 @@ class YamlConfig:
         if isinstance(action, Keystroke):
             return action.key
         if isinstance(action, Block):
-            return self._blocking(_code(assignment.key))
+            return _blocking(keymap, _code(assignment.key))
         return _Send(keymap, action.steps)
-
-    def _blocking(self, code: int) -> Callable[[], None]:
-        """Make the action that keeps a key from the application.
-
-        Args:
-            code: The virtual key code of the key.
-
-        Returns:
-            The action, for the press; `layer_action` takes the release.
-        """
-
-        def block() -> None:
-            """Take the press, and the release unless the press before was seen."""
-            if code not in self._passed:
-                self._blocked.add(code)
-
-        return block
 
     def _set_clipboard_history(self, keymap: "Keymap") -> None:
         """Set the clipboard history, also back to what an earlier load changed.
@@ -150,6 +134,7 @@ class YamlConfig:
         history.persist = settings.persist is not False
         history.max_items = settings.max_items or defaults.max_items
         history.max_data_size = settings.max_data_size or defaults.max_data_size
+        history.trim()
 
     def layer_action(self, keymap: "Keymap", key: KeyCondition) -> object | None:
         """Answer for a key that no assignment matches as it was pressed.
@@ -164,15 +149,10 @@ class YamlConfig:
         if key.oneshot:
             return None
         if not key.down:
-            self._passed.discard(key.vk)
-            if key.vk not in self._blocked:
-                return None
-            self._blocked.remove(key.vk)
-            return _do_nothing
+            return _do_nothing if keymap.held_keys.release(key.vk) else None
         action = self._press_in_layer(keymap, key)
         if action is None:
-            self._passed.add(key.vk)
-            self._blocked.discard(key.vk)
+            keymap.held_keys.pass_press(key.vk)
         return action
 
     def _press_in_layer(self, keymap: "Keymap", key: KeyCondition) -> object | None:
@@ -194,7 +174,7 @@ class YamlConfig:
         if action is not None:
             return add_modifiers(action, held) if isinstance(action, str) else action
         if layer.blocks_unlisted and key.vk not in keymap._vk_mod_map:
-            return self._blocking(key.vk)
+            return _blocking(keymap, key.vk)
         return None
 
     def _active_layer(self, mod: int) -> Layer | None:
@@ -214,20 +194,24 @@ class YamlConfig:
         return active[0] if len(active) == 1 else None
 
 
-@functools.cache
 def _template(path: str) -> bytes:
-    """Read the default configuration once, and keep it.
+    """Read the default configuration, and keep it for when it is deleted.
 
     Args:
         path: The file.
 
     Returns:
-        Its content.
+        Its content, or what was read last when it cannot be read now.
 
     Raises:
         OSError: When it cannot be read, and was not read before.
     """
-    return Path(path).read_bytes()
+    try:
+        _templates[path] = Path(path).read_bytes()
+    except OSError:
+        if path not in _templates:
+            raise
+    return _templates[path]
 
 
 def create_from_template(config_path: str, template_path: str) -> None:
@@ -284,6 +268,24 @@ def _now() -> datetime.datetime:
 
 def _do_nothing() -> None:
     """Take the key, and send nothing."""
+
+
+def _blocking(keymap: "Keymap", code: int) -> Callable[[], None]:
+    """Make the action that keeps a key from the application.
+
+    Args:
+        keymap: The engine.
+        code: The virtual key code of the key.
+
+    Returns:
+        The action, for the press; `YamlConfig.layer_action` takes the release.
+    """
+
+    def block() -> None:
+        """Take the press."""
+        keymap.held_keys.block_press(code)
+
+    return block
 
 
 class _Send:
