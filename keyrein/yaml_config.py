@@ -149,10 +149,14 @@ class YamlConfig:
         if key.oneshot:
             return None
         if not key.down:
-            return _do_nothing if keymap.held_keys.release(key.vk) else None
+            if key.vk not in keymap.blocked_keys:
+                return None
+            keymap.blocked_keys.remove(key.vk)
+            return _do_nothing
         action = self._press_in_layer(keymap, key)
         if action is None:
-            keymap.held_keys.pass_press(key.vk)
+            # Its release may have been missed, while the hook was off.
+            keymap.blocked_keys.discard(key.vk)
         return action
 
     def _press_in_layer(self, keymap: "Keymap", key: KeyCondition) -> object | None:
@@ -283,7 +287,7 @@ def _blocking(keymap: "Keymap", code: int) -> Callable[[], None]:
 
     def block() -> None:
         """Take the press."""
-        keymap.held_keys.block_press(code)
+        keymap.blocked_keys.add(code)
 
     return block
 

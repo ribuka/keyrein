@@ -26,7 +26,6 @@ from desktop_io.action import ThreadedAction
 from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
 from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
-from keyrein.held_keys import HeldKeys
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
 from keyrein.yaml_config import YamlConfig, create_from_template
@@ -241,7 +240,7 @@ class Keymap(Runtime):
             os.path.dirname(os.path.dirname(__file__)), "_config.py")
 
         self.config = None                  # what configure() loaded last
-        self.held_keys = HeldKeys()         # survives a reload, unlike the config
+        self.blocked_keys = set()           # held down, and kept from the application
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable

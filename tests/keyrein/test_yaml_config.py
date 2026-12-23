@@ -317,11 +317,40 @@ def test_a_reload_does_not_forget_a_blocked_key(keyboard: Start) -> None:
     assert board.released[-1] == "F13"
 
 
+def test_a_release_missed_while_the_hook_was_off_does_not_matter(
+    keyboard: Start,
+) -> None:
+    """The next press decides anew, whether the last one was blocked or not."""
+    board = keyboard(BLOCKING)
+
+    def release_while_off(*names: str) -> None:
+        """Turn the hook off, release the keys, and turn it on, as the console does."""
+        board.hook.uninstall()
+        board.hook.held -= set(names)
+        assert board.keymap.configure()
+        board.hook.install(
+            board.keymap._on_key_event,
+            board.keymap._on_hook_restored,
+            board.keymap._on_mouse_event,
+        )
+
+    assert board.down("Space") == ["Space"]
+    release_while_off("Space")
+    board.released.clear()
+    assert board.tap("Muhenkan", "Space") == []
+    assert "Space" not in board.released
+
+    board.down("Muhenkan", "Space")
+    release_while_off("Muhenkan", "Space")
+    assert board.tap("Space") == ["Space"]
+    assert board.held == set()
+
+
 def test_a_key_held_since_before_the_layer_is_seen_released(keyboard: Start) -> None:
-    """The application saw it pressed. Only its repeats are blocked."""
+    """The application saw it pressed, and only the layer key repeats after that."""
     board = keyboard(BLOCKING)
     assert board.down("Z") == ["Z"]
-    assert board.down("Muhenkan", "Z") == []
+    assert board.down("Muhenkan", "Muhenkan") == []
     assert board.held == {"Z"}
     board.up("Z", "Muhenkan")
     assert board.held == set()
