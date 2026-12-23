@@ -39,7 +39,8 @@ what you did not.
 ## The loop
 
 1. **Read `config.py`** — always, before proposing any change: with your file
-   tools, or `read_config` when they do not reach `config/` (SKILL.md).
+   tools, at the path in the `config:` line of `describe_keymap`, or with
+   `read_config` when they do not reach it (SKILL.md).
 2. **`describe_keymap`** — what exists, and the live focus: its `focus now:`
    line names the application in front exactly as `app=` matches it. If the
    user said "only in VS Code" and something else is in front, ask them to

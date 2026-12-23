@@ -30,7 +30,8 @@ uv run keyrein
 ## Data files
 
 The configuration is in `config/` of the cloned folder, the clipboard history and the app state in
-`%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file.
+`%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file,
+except that a `--dev` run always keeps the history and the state in `%LOCALAPPDATA%\keyrein-dev\`.
 
 | File | Contents |
 |---|---|

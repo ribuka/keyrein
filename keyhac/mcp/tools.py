@@ -1457,7 +1457,9 @@ class ToolRegistry:
         # read-only and carries no token. On the main thread because it may
         # fill the focus snapshot the key dispatch reads (issue #196).
         described = self.ui.on_main_thread(self.keymap.describe_keymap)
-        return f"Keyhac {keyhac.__version__}\n\n{described}"
+        # The path, because which file is read depends on how keyrein started.
+        return (f"Keyhac {keyhac.__version__}\n"
+                f"config: {self.keymap.config_path}\n\n{described}")
 
     def read_config(self) -> str:
         """The operator's whole `config.py`."""

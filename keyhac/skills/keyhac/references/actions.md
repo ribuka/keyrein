@@ -286,7 +286,7 @@ that has never executed is a guess.
    `list_extensions` shows what is in the directory, helper modules included;
    `list_actions` shows only what can be run.
 1. **Save it as `extensions/open_issues.py`** — with your file tools
-   (SKILL.md: they are the way to work on `config/`), or
+   (SKILL.md: they are the way to work on these files), or
    `write_extension("open_issues", source)`, which replaces what is there and
    keeps a backup. A fix in a later round is an edit of the lines that change.
 2. **`list_actions`** — your class should be there, named

@@ -31,7 +31,8 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 - 開発版が動いている間は、「Keyboard hook」を外していても、応答しなくなっていても、普段使いは休み続ける。
 - 普段使いがこの機能より前の版だと、休まない。両方がキーを処理するので、普段使いを先に更新する。
 - `extensions/`、`requirements.txt`、`mcp.json` は、普段使いも開発版も同じ `config/` にある。`keyrein deps` と `keyhac-mcp-bridge` は、開発版と同じワークツリーから実行すれば、そのまま届く。
-  - 同じワークツリーで両方の MCP サーバーを有効にすると、`mcp.json` は後から有効にしたほうを指す。
+  - `--config` でほかの場所の設定を指した開発版では、どちらのコマンドにも同じ `--config <設定ファイル>` を付ける。
+  - 同じワークツリーで両方の MCP サーバーを有効にすると、`mcp.json` は後から有効にしたほうを指す。サーバーは、止まるときに自分が書いた `mcp.json` だけを消す。
 
 しくみと理由：
 
@@ -70,6 +71,7 @@ git config core.hooksPath .githooks
 クリップボードの履歴（`clipboard.json`）と画面の設定（`settings.json`）は、普段使いは `%LOCALAPPDATA%\keyrein\`、開発版は `%LOCALAPPDATA%\keyrein-dev\` に置く。
 
 - コピーした内容を、AI や `git clean` が触れるリポジトリの中に入れないため。
+- `mcp.json` には接続用のトークンが入る。`config/` はほかのアカウントから読める場所にもなりうるので、本人と管理者だけが開ける権限で作る（`keyrein/endpoint_file.py`）。
 - `--config` を付けると、普段使いの 2 つは設定ファイルの隣に置く。開発版は、付けても `keyrein-dev` のまま。
 
 ## docstring の様式（2026-12-23 決定）

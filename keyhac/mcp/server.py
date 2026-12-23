@@ -41,6 +41,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from desktop_io import capture
 from keyhac.core import log, permissions
+from keyrein import endpoint_file
 
 logger = log.getLogger("MCP")
 capture.excluded_loggers.add(logger.name)
@@ -507,18 +508,14 @@ class MCPServer:
         self._server.server_close()
         if self._thread is not None:
             self._thread.join(timeout=5)
-        try:
-            os.unlink(self.endpoint_path)
-        except OSError:
-            pass
+        # A dev and an everyday keyrein of one worktree share the file.
+        endpoint_file.withdraw(self.endpoint_path, self.token)
 
     def _publish(self) -> None:
         """Write port + token where the bridge can find them, and nobody else.
 
-        Created 0600 *before* the token is written - a chmod afterwards leaves
-        a window in which the credential is world-readable.  That is what
-        ``permissions.open_private`` does for every file Keyhac writes; this
-        one had it first.
+        Created private *before* the token is written - doing it afterwards
+        leaves a window in which the credential is world-readable.
         """
         permissions.ensure_private_dir(os.path.dirname(self.endpoint_path))
         from keyhac import __version__
@@ -534,5 +531,4 @@ class MCPServer:
         if self.bridge:
             published["bridge"] = self.bridge
 
-        with permissions.open_private(self.endpoint_path) as handle:
-            json.dump(published, handle)
+        endpoint_file.publish(self.endpoint_path, published)

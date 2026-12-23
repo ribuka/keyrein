@@ -375,9 +375,16 @@ def test_a_second_dev_keyrein_does_not_start(
     assert "keyrein (dev) is already running." in caplog.text
 
 
-def test_dev_and_everyday_do_not_stop_each_other() -> None:
-    """Each looks for its own mutex."""
+def test_dev_and_everyday_do_not_stop_each_other(mutex_name: str) -> None:
+    """Each takes its own mutex, so holding one leaves the other free."""
     assert DEV.mutex_name != EVERYDAY.mutex_name
+    everyday = acquire_instance_lock(mutex_name)
+    dev = acquire_instance_lock(f"{mutex_name}.Dev")
+    assert everyday is not None
+    assert dev is not None
+    assert acquire_instance_lock(mutex_name) is None
+    dev.release()
+    everyday.release()
 
 
 def test_keyrein_outside_a_checkout_says_so_and_does_not_start(
