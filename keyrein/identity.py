@@ -8,6 +8,9 @@ from importlib.metadata import version
 
 APP_NAME = "keyrein"
 
+#: Where users read the documents and report problems.
+REPOSITORY_URL = "https://github.com/ribuka/keyrein"
+
 #: The folder in the user's home that holds config.py and the state files.
 DATA_DIR_NAME = ".keyrein"
 

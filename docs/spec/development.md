@@ -25,6 +25,6 @@
 
 `windows_app/` と `Makefile` は Keyhac のまま。開発用の PC にビルド用のツール（`make`、`cl.exe`）が見当たらず、直しても確かめられないため、exe を作るときに次を直す（2026-12-23 決定）。
 
-- exe とインストーラーの名前、作者、アイコン。`launcher.c` が使う `~/.keyhac`。
+- exe とインストーラーの名前、作者。`launcher.c` が使う `~/.keyhac`。
 - 版を `keyhac/__init__.py` ではなく `VERSION` から取る。
 - `keyrein/` と、keyrein のパッケージ情報（dist-info）を同梱する。起動時に `keyrein.identity` が版をそこから読むので、ないと起動しない。

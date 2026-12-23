@@ -166,12 +166,12 @@ There is one, **`keyhac-<version>-skill.zip`**. It covers both jobs — changing
 what keys do (remapping, per-application key tables, one-shot and user
 modifiers, editing `config.py`) and writing an *action* (Python that drives
 another application's UI) — and sends you to the reference for whichever the
-user asked for. It is on the release matching the running version — the tag is
-the segment after `blob/` in the URL you fetched this page from, and it already
-carries its own `v`:
+user asked for. Build it in the checkout keyrein runs from, which writes it to
+`dist/`. Do not take it from Keyhac's releases: that one works on `~/.keyhac`,
+which keyrein does not read.
 
 ```
-https://github.com/crftwr/keyhac/releases/tag/<tag>
+uv run python tools/build_skill_bundle.py
 ```
 
 Install it however this host takes a skill — but expect that to be **a step
@@ -515,17 +515,16 @@ job calls for it, so having both costs no more than having one.
 you add this one — left installed, they still answer the same requests with an
 older API.
 
-**Get it from the release**:
+**Build it in the checkout you run keyrein from**; it is written to `dist/`:
 
 ```
-https://github.com/crftwr/keyhac/releases/tag/<tag>
+uv run python tools/build_skill_bundle.py
 ```
 
-`<tag>` is `v` followed by the version Keyhac's console prints at startup —
-`v2.2.1`, for instance. Match the version you are running: that release is the
-one whose API the skill describes.
+Keyhac's own releases carry a skill that works on `~/.keyhac`, which keyrein
+does not read.
 
-**After upgrading Keyhac, upload the new release's skill too.** An uploaded skill
+**After updating keyrein, build and upload the skill again.** An uploaded skill
 is a snapshot and does not follow Keyhac's version. It notices when the two
 differ: the first thing it does is compare the version it was packaged from
 with the one Keyhac reports, and if the major or minor version differs it tells

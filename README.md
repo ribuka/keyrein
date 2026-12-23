@@ -2,7 +2,7 @@
 
 Python で設定を書く、Windows 用のキーボードカスタマイズアプリ。レイヤー、マクロ、IME の切り替えを、リモートデスクトップ（RDP）越しでも使えるようにすることを目指している。
 
-- 開発中（0.x）。アイコンは、まだ元にした Keyhac のまま。
+- 開発中（0.x）。exe やインストーラーはまだなく、ソースから起動する。
 - 対象は Windows だけ。macOS は対象外で、元にした Keyhac の macOS 用のコードが残っているが、動作の確認も修正もしない。
 
 ## Quickstart
@@ -21,8 +21,9 @@ uv run keyrein
 
 ## 文書
 
-設定、API リファレンス、開発資料は Keyhac から引き継いだもの。アプリ名の Keyhac は keyrein に、`~/.keyhac` は `~/.keyrein` に読み替える。設定に書く `from keyhac import *` と `app="Keyhac"` は、そのまま使う。
+設定、AI 連携、API リファレンス、開発資料は Keyhac から引き継いだもの。アプリ名の Keyhac は keyrein に、`~/.keyhac` は `~/.keyrein` に読み替える。設定に書く `from keyhac import *` と `app="Keyhac"` は、そのまま使う。
 
+- [インストール](docs/installation.ja.md)：動作環境、データの保存先、プライバシー
 - [設定](docs/configuration.ja.md)：`config.py` の書き方
 - [API リファレンス](docs/config-api.md)：`config.py` で使えるクラスと関数（英語）
 - [仕様](docs/spec/README.md)：keyrein の要件、設計の決定、確かめた事実

@@ -1,6 +1,7 @@
 """keyrein's name, version, and data folder, as the user and an AI agent see them."""
 
 import ast
+import re
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -105,5 +106,27 @@ def test_nothing_sends_the_user_or_an_agent_to_the_keyhac_folder() -> None:
         str(path.relative_to(ROOT))
         for path, strings in texts.items()
         if any(".keyhac" in text for text in strings)
+    ]
+    assert wrong == []
+
+
+def test_user_documents_do_not_send_the_reader_to_keyhacs_project() -> None:
+    """A keyrein user must not download Keyhac or report keyrein's problems there.
+
+    An update merged from Keyhac can bring such a link back.
+    """
+    places = re.compile(
+        r"crftwr/keyhac/(releases|issues|discussions|security)|crftwr\.github\.io|crftwr/tap|apps\.microsoft\.com"
+    )
+    documents = [
+        *ROOT.glob("*.md"),
+        *ROOT.glob("docs/*.md"),
+        *ROOT.glob(".github/**/*.yml"),
+    ]
+    assert ROOT / "docs" / "installation.md" in documents
+    wrong = [
+        str(path.relative_to(ROOT))
+        for path in documents
+        if places.search(path.read_text(encoding="utf-8"))
     ]
     assert wrong == []

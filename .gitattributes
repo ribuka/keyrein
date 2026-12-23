@@ -4,3 +4,8 @@
 /CONTRIBUTING.md merge=ours
 /SECURITY.md merge=ours
 /.github/ISSUE_TEMPLATE/* merge=ours
+/docs/installation.md merge=ours
+/docs/installation.ja.md merge=ours
+/art/icon.svg merge=ours
+/keyhac/ui/assets/keyhac*.ic* merge=ours
+/windows_app/resources/Assets/* merge=ours

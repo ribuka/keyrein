@@ -10,7 +10,8 @@ readme = "README.md"
 # statement of support, and the release tests decide which versions are run.
 requires-python = ">=3.12"
 license = "MIT"
-authors = [{ name = "craftware" }]
+# craftware wrote Keyhac, which this is derived from.
+authors = [{ name = "keyrein contributors" }, { name = "craftware" }]
 keywords = ["keyboard", "hotkey", "keymap", "macro", "remap", "customization",
             "automation", "ui-automation", "accessibility", "mcp", "ai"]
 # version -> the VERSION file, keyrein's own. keyhac/__init__.py's __version__
@@ -130,6 +131,7 @@ keyrein = "keyhac.main:main"
 keyhac-mcp-bridge = "keyhac.mcp.bridge:main"
 
 [project.urls]
+Repository = "https://github.com/ribuka/keyrein"
 Upstream = "https://github.com/crftwr/keyhac"
 
 [tool.setuptools]

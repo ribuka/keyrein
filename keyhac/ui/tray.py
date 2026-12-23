@@ -11,7 +11,7 @@ from puikit import Menu, MenuItem, SEPARATOR
 
 from keyhac.core import log
 from keyhac.ui.appearance import FONT_SIZES, THEMES
-from keyrein.identity import APP_NAME
+from keyrein.identity import APP_NAME, REPOSITORY_URL
 
 logger = log.getLogger("Tray")
 
@@ -55,12 +55,7 @@ def install_tray(console, keymap, hook) -> None:
         console.panel.render()
 
     def open_guide():
-        # Pinned to the running version, not main: the page tells an agent
-        # which skill bundle to fetch and what this build's API looks like, and
-        # main would hand it a newer answer than the Keyhac it is talking to.
-        import keyhac
-        url = (f"https://github.com/crftwr/keyhac/blob/v{keyhac.__version__}"
-               f"/doc/ai-integration.md")
+        url = f"{REPOSITORY_URL}/blob/main/docs/ai-integration.md"
         if keymap.app_control is None:
             logger.info(f"AI integration guide: {url}")
             return

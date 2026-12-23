@@ -7,9 +7,10 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 - 本家 https://github.com/crftwr/keyhac の全履歴を取り込み、更新を取り込み続ける。最初に取り込んだのは `05bb98f`（2.10.1 の 37 コミット後）。
 - `keyhac`・`desktop_io` のパッケージ名は変えない。全部を改名すると、ほぼ全ファイルで取り込みのたびに衝突しやすくなるため。
 - keyrein に必要なら、Keyhac 由来のコードも直接変える。新しいロジックは `keyrein/` に置き、Keyhac 側には呼び出しだけを足す。
-- 利用者に見える名前は keyrein にする。名前は `keyrein/identity.py` に置き、Keyhac 側はそれを読む（2026-12-23 決定）。exe とアイコンはまだ Keyhac のまま（[development.md](development.md)、[overview.md](overview.md)）。
+- 利用者に見える名前は keyrein にする。名前は `keyrein/identity.py` に置き、Keyhac 側はそれを読む（2026-12-23 決定）。exe はまだ Keyhac のまま（[development.md](development.md)）。
 - 設定の書き方（`from keyhac import *`、`define_keytable(app="Keyhac", title="Chooser")`）は変えない。Keyhac の資料をそのまま使えるようにするため。
-- `docs/` の利用者向けの資料は書き換えない。本家の更新と衝突しやすいので、読み替えを README に書く。ひな形の `_config.py`、MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
+- アイコンは Keyhac のものを使わず、自作の `art/icon.svg` から作る（2026-12-23 決定）。ファイル名は `keyhac.ico` のまま。macOS のメニューバー用だけは Keyhac のものが残る。
+- `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを README に書く。本家の配布物や窓口へ案内するところだけ直す（2026-12-23 決定）。ひな形の `_config.py`、MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
 - 本家のタグは取り込まない。`v2.0.0` などが keyrein の版のタグと重なるため。
 - `LICENSE` と著作権表示を残し、README に Keyhac 由来であることを書く。
 - エンジンが本家と大きく離れたら、追従をやめることも考える。
@@ -34,6 +35,9 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | 名前とフォルダ | `Keyhac`、`~/.keyhac` | `keyrein`、`~/.keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
 | Keyhac 1.x の設定を取り込む案内 | 初回の起動で出す | 出さない（`keyhac/main.py` から呼び出しを外した） |
 | `CONTRIBUTING.md`、`SECURITY.md`、Issue のテンプレート | Keyhac の窓口 | keyrein 用の日本語 |
+| `docs/installation*.md` | 本家の配布物の入れ方 | keyrein 用に書き直した |
+| `docs/ai-integration*.md` | スキルを本家のリリースから入れる | このリポジトリで `tools/build_skill_bundle.py` を実行して作る。本家のものは `~/.keyhac` を操作するため |
+| 本家のサイト用のファイルと `docs/images/` | ある | 外した。Keyhac のバナーと画面の画像のため |
 | `PRIVACY.md` | Keyhac の作者名義の方針 | 外した。Microsoft Store 用で、連絡先も Keyhac の作者のため |
 | `pyproject.toml` | `keyhac`、版は `keyhac/__init__.py` | `keyrein`、版は `VERSION`。起動コマンドも `keyrein` |
 
@@ -42,6 +46,10 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 ```bash
 # 本家を登録する（クローンごとに 1 回。タグは取り込まない）
 git remote add --no-tags -t main upstream https://github.com/crftwr/keyhac.git
+# 本家に push できないようにし、gh の相手を keyrein にする
+# （しないと、gh で作る Issue や PR が本家に出ることがある）
+git remote set-url --push upstream DISABLED_do_not_push_to_keyhac
+gh repo set-default ribuka/keyrein
 
 # 作業用のブランチで取り込む
 git fetch upstream
@@ -49,7 +57,7 @@ git fetch upstream
 git -c merge.directoryRenames=true -c merge.ours.driver=true merge --no-ff --no-commit upstream/main
 
 # 本家で変わると戻ってくる、外したファイルを消す
-git rm -rfq --ignore-unmatch README.ja.md PRIVACY.md .claude/skills/keyhac-release .claude/skills/quality-loop
+git rm -rfq --ignore-unmatch README.ja.md PRIVACY.md _config.yml _layouts docs/images docs/config-py-template.md .claude/skills/keyhac-release .claude/skills/quality-loop
 
 # 本家が足した doc/ への参照を探し、docs/ に直す（本家の URL は直さない）
 git grep -nE '(^|[^a-zA-Z0-9_])doc/'
@@ -58,6 +66,7 @@ git grep -nE '(^|[^a-zA-Z0-9_])doc/'
 git diff HEAD -- 'keyhac/*.py' | grep -E '^\+.*Keyhac'
 ```
 
+- 本家のコミットには `Fixes #377` のような記述がある。GitHub の `main` に push すると、keyrein の同じ番号の Issue が閉じることがあるので、push の後に閉じた Issue を見直す。
 - 残った衝突を直し、テストを通してからコミットする。
 - `main` へは必ずマージコミットで入れる。スカッシュやリベースをすると、本家との共通の履歴が切れる。
 - 本家の `CLAUDE.md` が変わっていたら、コードの決まりに関わる部分だけを `AGENTS.md` に写す。
