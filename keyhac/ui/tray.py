@@ -11,7 +11,8 @@ from puikit import Menu, MenuItem, SEPARATOR
 
 from keyhac.core import log
 from keyhac.ui.appearance import FONT_SIZES, THEMES
-from keyrein.identity import APP_NAME, REPOSITORY_URL
+from keyrein.features import AI_INTEGRATION
+from keyrein.identity import APP_NAME, DEV, EVERYDAY, REPOSITORY_URL
 
 logger = log.getLogger("Tray")
 
@@ -29,7 +30,7 @@ _ERROR_BADGE = (230, 50, 50)
 _FRAME_SECONDS = 0.5
 
 
-def _tray_image(busy: bool = False) -> str | None:
+def _tray_image(busy: bool = False, idle: str = EVERYDAY.tray_icon) -> str | None:
     """Path of the keycap icon (the keyhac-win app-icon design; vector
     sources maintained in art/, raster targets rendered by
     tools/make_icons.py): a color .ico for the Windows tray, and for the
@@ -44,11 +45,12 @@ def _tray_image(busy: bool = False) -> str | None:
         name = "MenuExtraBusyTemplate.png" if busy else "MenuExtraTemplate.png"
         return str(_ASSETS / name)
     if sys.platform == "win32":
-        return str(_ASSETS / ("keyhac-busy.ico" if busy else "keyhac.ico"))
+        return str(_ASSETS / ("keyhac-busy.ico" if busy else idle))
     return None
 
 
-def install_tray(console, keymap, hook) -> None:
+def install_tray(console, keymap, hook, edition=EVERYDAY,
+                 stands_aside=lambda: False) -> None:
     def toggle_hook():
         console._on_hook_toggle(not hook.installed)
         console._hook_checkbox.checked = hook.installed
@@ -93,7 +95,7 @@ def install_tray(console, keymap, hook) -> None:
         # cannot evaluate - they can neither want it nor avoid it - whereas
         # "AI Integration" says what the whole branch is for, and anyone who
         # needs the protocol's name finds it one level in.
-        MenuItem("AI Integration", submenu=Menu(
+        *([MenuItem("AI Integration", submenu=Menu(
             # The tick is evaluated when the menu opens, so an endpoint that
             # has since timed out reads as off without anything pushing it.
             MenuItem("MCP Server", on_select=toggle_mcp,
@@ -110,7 +112,7 @@ def install_tray(console, keymap, hook) -> None:
             # what this really provides is the URL - the page's first line
             # tells the reader to pass it on rather than follow it themselves.
             MenuItem("Setup Guide", on_select=open_guide),
-        )),
+        ))] if AI_INTEGRATION else []),
         SEPARATOR,
         # One level with headings rather than Theme and Font Size as submenus of
         # their own: both are changed rarely, which earns them a place out of
@@ -150,9 +152,9 @@ def install_tray(console, keymap, hook) -> None:
                      checked=lambda: memory_reports.tracking),
         )),
         SEPARATOR,
-        MenuItem(f"Quit {APP_NAME}", on_select=console.backend.quit),
+        MenuItem(f"Quit {edition.name}", on_select=console.backend.quit),
     )
-    indicator = _TrayIndicator(console, items)
+    indicator = _TrayIndicator(console, items, edition, stands_aside)
     indicator.show((), 0)
     console.state_listeners.append(indicator.show)
 
@@ -168,9 +170,12 @@ class _TrayIndicator:
     the state changed, since set_tray rebuilds the native menu.
     """
 
-    def __init__(self, console, items):
+    def __init__(self, console, items, edition=EVERYDAY,
+                 stands_aside=lambda: False):
         self._console = console
         self._items = items
+        self._edition = edition
+        self._stands_aside = stands_aside
         self._shown = None
         set_tray = console.backend.set_tray
         parameters = inspect.signature(set_tray).parameters
@@ -186,7 +191,7 @@ class _TrayIndicator:
         self._frame = None
 
     def show(self, running: tuple, unread: int, now: float = None) -> None:
-        state = (running, unread)
+        state = (running, unread, self._stands_aside())
         if state != self._shown:
             self._shown = state
             self._redraw(running, unread)
@@ -197,7 +202,7 @@ class _TrayIndicator:
             if frame != self._frame:
                 self._frame = frame
                 self._console.backend.set_tray_image(
-                    _tray_image(busy=frame == 1))
+                    _tray_image(busy=frame == 1, idle=self._edition.tray_icon))
 
     def _redraw(self, running: tuple, unread: int) -> None:
 
@@ -211,14 +216,17 @@ class _TrayIndicator:
                 on_select=self._console.show_window))
         menu = Menu(*top, *([SEPARATOR] if top else []), *self._items)
 
-        tooltip = APP_NAME
+        tooltip = self._edition.name
+        if self._stands_aside():
+            tooltip += f" — paused while {DEV.name} is running"
         if running:
             tooltip += f" — running {', '.join(running)}"
         if unread:
             tooltip += f" — {unread} unread error{'s' if unread != 1 else ''}"
 
         set_tray = self._console.backend.set_tray
-        image = _tray_image(busy=bool(running)) if self._has_image else None
+        image = (_tray_image(busy=bool(running), idle=self._edition.tray_icon)
+                 if self._has_image else None)
         options = {"tooltip": tooltip}
         if self._has_badge:
             options["badge"] = _ERROR_BADGE if unread else None

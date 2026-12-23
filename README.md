@@ -17,15 +17,15 @@ uv sync
 uv run keyrein
 ```
 
-- 初回の起動で `~/.keyrein/config.py` ができる。トレイのメニューの Edit Config で編集し、Reload Config で反映する。
+- 最初は `config/keymap.py` の割り当てで動く。自分用にするには、`config/keymap.local.py` に写して起動し直す。その後は、トレイのメニューの Edit Config で編集し、Reload Config で反映する。
 
 ## 文書
 
-設定、AI 連携、API リファレンス、開発資料は Keyhac から引き継いだもの。アプリ名の Keyhac は keyrein に、`~/.keyhac` は `~/.keyrein` に読み替える。設定に書く `from keyhac import *` と `app="Keyhac"` は、そのまま使う。
+設定、API リファレンス、開発資料は Keyhac から引き継いだもの。Keyhac の AI 連携（MCP サーバー）は、keyrein では使えない。アプリ名の Keyhac は keyrein に、`~/.keyhac/config.py` は `config/keymap.local.py` に、`~/.keyhac/extensions/` などの設定の隣のファイルは `config/` に読み替える。クリップボードの履歴（`clipboard.json`）と画面の設定（`settings.json`）だけは `%LOCALAPPDATA%\keyrein\` にある。設定に書く `from keyhac import *` と `app="Keyhac"` は、そのまま使う。
 
 - [インストール](docs/installation.ja.md)：動作環境、データの保存先、プライバシー
-- [設定](docs/configuration.ja.md)：`config.py` の書き方
-- [API リファレンス](docs/config-api.md)：`config.py` で使えるクラスと関数（英語）
+- [設定](docs/configuration.ja.md)：設定ファイルの書き方
+- [API リファレンス](docs/config-api.md)：設定ファイルで使えるクラスと関数（英語）
 - [仕様](docs/spec/README.md)：keyrein の要件、設計の決定、確かめた事実
 - [Keyhac の開発資料](docs/dev/README.md)：エンジンと Windows の層の内部の設計（英語）
 

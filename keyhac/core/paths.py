@@ -13,7 +13,8 @@ winning:
    stick carries its configuration and its clipboard history with it and
    writes nothing into the user profile.  Dropping a ``config.py`` next to the
    exe is the whole opt-in; deleting it reverts to ``~/.keyhac``.
-3. ``~/.keyhac`` — the default on both OSes.
+3. ``config/`` of the source checkout — the default, with ``clipboard.json``
+   and ``settings.json`` under ``%LOCALAPPDATA%`` (``keyrein/locations.py``).
 
 Portable mode has no macOS counterpart: an ``.app`` bundle is a signed,
 read-only artifact that Gatekeeper re-validates, so writing state inside it is
@@ -27,7 +28,8 @@ offer that reads :func:`legacy_windows_data_dir` lives in
 import os
 import sys
 
-from keyrein.identity import DATA_DIR_NAME
+from keyrein import locations
+from keyrein.identity import EVERYDAY, Edition
 
 #: The configuration script's filename, in every mode.
 CONFIG_NAME = "config.py"
@@ -44,14 +46,16 @@ _LEGACY_WIN_DIRNAME = "Keyhac"
 class Paths:
     """The resolved config path and the directory holding it."""
 
-    def __init__(self, config_path: str, portable: bool = False):
+    def __init__(self, config_path: str, portable: bool = False,
+                 state_dir: str | None = None):
         self.config_path = os.path.abspath(config_path)
         self.data_dir = os.path.dirname(self.config_path)
         self.portable = portable
+        self.state_dir = state_dir or self.data_dir
 
     def state_file(self, name: str) -> str:
-        """A state file (clipboard.json, settings.json) beside the config."""
-        return os.path.join(self.data_dir, name)
+        """A state file (clipboard.json, settings.json)."""
+        return os.path.join(self.state_dir, name)
 
     def __repr__(self) -> str:
         return (f"Paths(config_path={self.config_path!r}, "
@@ -59,8 +63,9 @@ class Paths:
 
 
 def default_data_dir() -> str:
-    """``~/.keyrein`` — where keyrein keeps everything unless told otherwise."""
-    return os.path.expanduser(os.path.join("~", DATA_DIR_NAME))
+    """``%LOCALAPPDATA%\\keyrein`` — where keyrein keeps its state unless told
+    otherwise."""
+    return str(locations.state_dir(EVERYDAY))
 
 
 def bundle_dir() -> str | None:
@@ -118,12 +123,19 @@ def legacy_windows_data_dir() -> str | None:
     return legacy if os.path.isdir(legacy) else None
 
 
-def resolve(config_arg: str | None = None) -> Paths:
+def resolve(config_arg: str | None = None, edition: Edition = EVERYDAY) -> Paths:
     """Decide where this run reads and writes.  ``config_arg`` is ``--config``
-    as given on the command line (None when it was not)."""
+    as given on the command line (None when it was not).  Every other edition
+    than the everyday one keeps its state in its own folder even then: its
+    ``--config`` may name a file in the checkout, where the clipboard history
+    does not belong."""
+    state_dir = str(locations.state_dir(edition))
+    if edition is not EVERYDAY:
+        return Paths(config_arg or str(locations.find_config(edition)),
+                     state_dir=state_dir)
     if config_arg:
         return Paths(config_arg)
     portable = portable_dir()
     if portable is not None:
         return Paths(os.path.join(portable, CONFIG_NAME), portable=True)
-    return Paths(os.path.join(default_data_dir(), CONFIG_NAME))
+    return Paths(str(locations.find_config(edition)), state_dir=state_dir)

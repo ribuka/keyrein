@@ -8,3 +8,6 @@
 /art/icon.svg merge=ours
 /keyhac/ui/assets/keyhac*.ic* merge=ours
 /windows_app/resources/Assets/* merge=ours
+
+# sh does not run a script with CRLF line endings.
+/.githooks/* text eol=lf

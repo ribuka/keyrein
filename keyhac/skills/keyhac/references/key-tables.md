@@ -1,7 +1,7 @@
 # Configuring Keyhac key tables
 
-You are editing `~/.keyrein/config.py` — the user's own file, usually a few
-hundred lines they have grown over time. Two more references sit beside this
+You are editing `config.py` — the user's own file (`SKILL.md` says which one),
+usually a few hundred lines they have grown over time. Two more references sit beside this
 one:
 
 - `references/configuration.md` — **the guide**: key expression syntax, key
@@ -39,7 +39,8 @@ what you did not.
 ## The loop
 
 1. **Read `config.py`** — always, before proposing any change: with your file
-   tools, or `read_config` when they do not reach `~/.keyrein` (SKILL.md).
+   tools, at the path in the `config:` line of `describe_keymap`, or with
+   `read_config` when they do not reach it (SKILL.md).
 2. **`describe_keymap`** — what exists, and the live focus: its `focus now:`
    line names the application in front exactly as `app=` matches it. If the
    user said "only in VS Code" and something else is in front, ask them to
@@ -168,7 +169,7 @@ several that look right:
 
 If what they want is more than a keystroke — driving another application's UI,
 reading a table, filling a form — it is an *action*, a Python class in
-`~/.keyrein/extensions/`, and `references/actions.md` is how to write one. Bind
+`extensions/` beside `config.py`, and `references/actions.md` is how to write one. Bind
 it here once it exists:
 
 ```python

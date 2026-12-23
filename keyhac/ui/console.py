@@ -29,6 +29,7 @@ from keyhac.core.keymap import _AUTHORING_WINDOW
 from keyhac.ui.appearance import WINDOW_SURFACE, Appearance
 from keyhac.ui.frame import Frame
 from keyhac.ui.text import one_line
+from keyrein.features import AI_INTEGRATION
 from keyrein.identity import APP_NAME
 
 logger = log.getLogger("Console")
@@ -111,7 +112,7 @@ def _running_action_names() -> tuple:
 class ConsoleWindow:
     """Owns the PuiKit backend/panel; main() runs its event loop."""
 
-    def __init__(self, keymap, hook, settings=None):
+    def __init__(self, keymap, hook, settings=None, title=APP_NAME):
         self._keymap = keymap
         self._hook = hook
         self._console = log.Console.get_instance()
@@ -144,11 +145,11 @@ class ConsoleWindow:
             "gui",
             width=100,
             height=30,
-            title=APP_NAME,
+            title=title,
             # The UI font shares the base font's size; log lines are a point
             # smaller (_log_style).
             base_font=self.appearance.base_font(),
-            frame_autosave_name=f"{APP_NAME}Console",
+            frame_autosave_name=f"{title}Console",
             # tool: no taskbar button / Alt-Tab entry on Windows (no-op on
             # macOS) — the tray icon is the app's sole persistent presence,
             # mirroring what activation_policy="accessory" gives macOS.
@@ -210,8 +211,9 @@ class ConsoleWindow:
         # the grouping is claiming.
         toolbar = HSplit(
             Item(self._hook_checkbox, size="content", align="center"),
-            Item(Label(""), size=3),
-            Item(self._mcp_checkbox, size="content", align="center"),
+            *([Item(Label(""), size=3),
+               Item(self._mcp_checkbox, size="content", align="center")]
+              if AI_INTEGRATION else []),
             Item(Label(""), weight=1),
             Item(Label("Log level:"), size="content", align="center"),
             Item(self._level_dropdown, size="content", align="center"),

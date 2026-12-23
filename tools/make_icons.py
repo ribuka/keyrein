@@ -18,6 +18,8 @@ Raster targets (all checked in; re-run only when the artwork changes):
   (issue #141). *Derived* from the master above rather than kept as an SVG
   of its own, so the busy keycap cannot drift from the normal one: its key
   top is recolored amber.
+- ``keyhac/ui/assets/keyhac-dev.ico`` — the tray of ``keyrein --dev``,
+  derived the same way with a purple key top.
 - ``windows_app/resources/Assets/*.png`` — the MSIX / Microsoft Store
   tiles (``windows_app/build_msix.ps1`` copies the directory into the
   package payload): the scale-100 sizes the AppxManifest references,
@@ -207,6 +209,9 @@ _KEY_TOP = "M240 312.4 L470 312.4 L490 512.4 L220 512.4 Z"
 #: still reads as Keyhac's at 16 px while saying something is running.
 _BUSY_TOP = "#f2a33a"
 
+#: The key top of ``keyrein --dev``, to tell it from the everyday one.
+_DEV_TOP = "#8a4fbf"
+
 
 def _busy_template(template: str) -> str:
     """The menu bar extra with its key top filled - shape, not color, since a
@@ -217,11 +222,11 @@ def _busy_template(template: str) -> str:
         marker, f'<path d="{_KEY_TOP}" fill="#000"/>\n    ' + marker, 1)
 
 
-def _busy_icon(source: str) -> str:
+def _busy_icon(source: str, top: str = _BUSY_TOP) -> str:
     """The color keycap with its key top recolored."""
     face = 'fill="#2b8a8f"'
     assert source.count(face) == 1, "icon.svg changed its key top"
-    return source.replace(face, f'fill="{_BUSY_TOP}"')
+    return source.replace(face, f'fill="{top}"')
 
 
 def build():
@@ -240,8 +245,13 @@ def build():
     busy_ico = ico_bytes(
         bmp_images=[svgrender.render(busy, s) for s in (16, 20, 24, 32, 40, 48)])
 
+    dev = _busy_icon(source, _DEV_TOP)
+    dev_ico = ico_bytes(
+        bmp_images=[svgrender.render(dev, s) for s in (16, 20, 24, 32, 40, 48)])
+
     return {
         ASSETS / "keyhac.ico": ico,
+        ASSETS / "keyhac-dev.ico": dev_ico,
         ASSETS / "keyhac-busy.ico": busy_ico,
         # MSIX / Microsoft Store tiles (referenced by the AppxManifest that
         # windows_app/build_msix.ps1 emits).

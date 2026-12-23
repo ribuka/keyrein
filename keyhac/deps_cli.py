@@ -1,4 +1,4 @@
-"""``keyhac deps ...`` -- sync the Python packages ``~/.keyhac/requirements.txt``
+"""``keyhac deps ...`` -- sync the Python packages ``config/requirements.txt``
 declares (#272), from a shell and without starting Keyhac.
 
 A thin layer over :mod:`keyhac.core.python_packages`, the same code the tray
@@ -18,7 +18,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=f"{APP_NAME} deps",
         description="Install the Python packages listed in "
-                    f"~/.keyrein/requirements.txt where {APP_NAME} can import them.")
+                    "requirements.txt, beside the config file, where "
+                    f"{APP_NAME} can import them.")
     parser.add_argument("-c", "--config", metavar="PATH", default=None,
                         help="config file path; requirements.txt and "
                              "site-packages/ sit beside it")

@@ -22,12 +22,7 @@ def _make_bundle(root, with_config=True):
 
 class TestDefaults:
 
-    def test_default_is_the_home_directory(self, monkeypatch):
-        monkeypatch.setattr(paths, "portable_dir", lambda: None)
-        resolved = paths.resolve()
-        assert resolved.config_path == os.path.join(paths.default_data_dir(), "config.py")
-        assert resolved.data_dir == paths.default_data_dir()
-        assert resolved.portable is False
+    # keyrein's own default, config/ of the checkout, is in tests/keyrein/.
 
     def test_explicit_config_puts_state_beside_it(self, tmp_path, monkeypatch):
         # An explicit --config wins over portable mode, so a sandboxed run

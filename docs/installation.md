@@ -29,15 +29,18 @@ uv run keyrein
 
 ## Data files
 
-Everything is in `~/.keyrein/`, or beside the config file when started with `--config PATH`.
+The configuration is in `config/` of the cloned folder, the clipboard history and the app state in
+`%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file,
+except that a `--dev` run always keeps the history and the state in `%LOCALAPPDATA%\keyrein-dev\`.
 
 | File | Contents |
 |---|---|
-| `config.py` | Your configuration, created from the template on first run |
-| `extensions/` | Your own Python modules, importable from `config.py` |
-| `clipboard.json` | The clipboard history |
-| `settings.json` | App state, such as whether the console is shown |
-| `diagnostics/` | Reports written from the **Advanced** menu |
+| `config/keymap.local.py` | Your configuration: a copy of `config/keymap.py` to edit. When it exists, only this one is read |
+| `config/keymap.py` | The default configuration |
+| `config/extensions/` | Your own Python modules, importable from the configuration |
+| `config/diagnostics/` | Reports written from the **Advanced** menu |
+| `%LOCALAPPDATA%\keyrein\clipboard.json` | The clipboard history |
+| `%LOCALAPPDATA%\keyrein\settings.json` | App state, such as whether the console is shown |
 
 When keyrein is slow, choose **Advanced > Start Profiling** and then **Stop Profiling** while it is, and attach the
 [report](configuration.md#profiling) to a [keyrein issue](https://github.com/ribuka/keyrein/issues).
@@ -52,7 +55,7 @@ apply; use `--config PATH` to keep them somewhere else.
 - keyrein receives every key you press and stores none. Only a keyboard macro being recorded is kept, in memory.
 - Started with `-d`, it shows the keys you press in the console.
 - **The clipboard history is saved to disk**, except what a password manager marks as concealed. To keep it in memory
-  only, put this in `config.py`:
+  only, put this in the configuration:
 
   ```python
   keymap.clipboard_history.persist = False
@@ -60,4 +63,4 @@ apply; use `--config PATH` to keep them somewhere else.
 
 ## Uninstalling
 
-Quit keyrein, then delete the cloned folder and `~/.keyrein`.
+Quit keyrein, then delete the cloned folder, which holds your configuration too, and `%LOCALAPPDATA%\keyrein`.

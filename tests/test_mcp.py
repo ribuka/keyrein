@@ -129,6 +129,12 @@ class FakeKeymap:
         return self.loads
 
 
+@pytest.fixture(autouse=True)
+def _ai_integration(monkeypatch):
+    """keyrein turns it off; its code is kept, and so are these tests."""
+    monkeypatch.setattr("keyrein.features.AI_INTEGRATION", True)
+
+
 @pytest.fixture
 def registry():
     return ToolRegistry(FakeKeymap())

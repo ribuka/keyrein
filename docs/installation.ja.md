@@ -28,15 +28,17 @@ uv run keyrein
 
 ## データファイル
 
-すべて `~/.keyrein/` に置かれます。`--config PATH` を付けて起動すると、その設定ファイルの隣に置かれます。
+設定は、clone したフォルダの `config/` に置きます。クリップボードの履歴とアプリの状態は、`%LOCALAPPDATA%\keyrein\` に保存されます。
+`--config PATH` を付けて起動すると、すべてその設定ファイルの隣に置かれます。ただし、開発版（`--dev`）の履歴と状態は、いつも `%LOCALAPPDATA%\keyrein-dev\` に保存されます。
 
 | ファイル | 内容 |
 |---|---|
-| `config.py` | 設定。初回の起動時にひな形から作られます |
-| `extensions/` | 自作の Python モジュール。`config.py` から import できます |
-| `clipboard.json` | クリップボードの履歴 |
-| `settings.json` | ウィンドウの表示状態など |
-| `diagnostics/` | **Advanced** メニューから出力したレポート |
+| `config/keymap.local.py` | 自分用の設定。`config/keymap.py` を写して作ります。あれば、こちらだけが読まれます |
+| `config/keymap.py` | 既定の設定 |
+| `config/extensions/` | 自作の Python モジュール。設定ファイルから import できます |
+| `config/diagnostics/` | **Advanced** メニューから出力したレポート |
+| `%LOCALAPPDATA%\keyrein\clipboard.json` | クリップボードの履歴 |
+| `%LOCALAPPDATA%\keyrein\settings.json` | ウィンドウの表示状態など |
 
 動作が重いときは、その間に **Advanced > Start Profiling** と **Stop Profiling** を順に選ぶと、
 [プロファイリング](configuration.ja.md#プロファイリング)のレポートができます。
@@ -52,7 +54,7 @@ exe の隣に `config.py` を置くと、設定と履歴をすべてそこに保
 - keyrein はすべてのキー入力を受け取りますが、保存しません。キーボードマクロの記録中だけ、メモリに保持します。
 - `-d` を付けて起動すると、押したキーがコンソールに表示されます。
 - **クリップボードの履歴はディスクに保存されます。** パスワードマネージャーが秘匿とした内容は除きます。
-  保存したくないときは、`config.py` に次を書きます。
+  保存したくないときは、設定ファイルに次を書きます。
 
   ```python
   keymap.clipboard_history.persist = False
@@ -60,4 +62,4 @@ exe の隣に `config.py` を置くと、設定と履歴をすべてそこに保
 
 ## アンインストール
 
-keyrein を終了し、clone したフォルダと `~/.keyrein` を削除します。
+keyrein を終了し、clone したフォルダと `%LOCALAPPDATA%\keyrein` を削除します。自分用の設定も、clone したフォルダと一緒に消えます。

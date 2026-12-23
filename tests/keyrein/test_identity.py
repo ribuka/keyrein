@@ -7,11 +7,6 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
-import pytest
-
-from keyhac.core import paths
-from keyhac.core.clipboard_history import ClipboardHistory
-from keyhac.core.settings import Settings
 from keyrein.identity import version_text
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,26 +29,6 @@ def test_help_introduces_the_app_as_keyrein() -> None:
         check=True,
     )
     assert result.stdout.startswith("usage: keyrein ")
-
-
-@pytest.fixture
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point the user's home at an empty folder.
-
-    Returns:
-        The folder.
-    """
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    return tmp_path
-
-
-def test_everything_is_kept_in_the_keyrein_folder_by_default(home: Path) -> None:
-    """The files must not mix with those of a Keyhac on the same PC."""
-    folder = home / ".keyrein"
-    assert Path(paths.resolve().config_path) == folder / "config.py"
-    assert Path(Settings().filename) == folder / "settings.json"
-    assert Path(ClipboardHistory(provider=None).filename) == folder / "clipboard.json"
 
 
 def _shown_strings(source: str) -> Iterator[str]:
@@ -81,8 +56,8 @@ def _shown_strings(source: str) -> Iterator[str]:
             yield node.value
 
 
-def test_nothing_sends_the_user_or_an_agent_to_the_keyhac_folder() -> None:
-    """An update merged from Keyhac can bring back ``~/.keyhac``, where keyrein reads nothing.
+def test_nothing_sends_the_user_or_an_agent_to_a_folder_in_the_home() -> None:
+    """Keyrein reads neither ``~/.keyhac``, which a merge can bring back, nor ``~/.keyrein``.
 
     The config template and the skill are read as they are, so all their text counts.
     """
@@ -94,11 +69,21 @@ def test_nothing_sends_the_user_or_an_agent_to_the_keyhac_folder() -> None:
         texts[path] = list(_shown_strings(path.read_text(encoding="utf-8")))
     template = KEYHAC / "_config.py"
     texts[template] = [template.read_text(encoding="utf-8")]
+    own_documents = [ROOT / "README.md", *ROOT.glob("docs/installation*.md")]
+    old_folders = dict.fromkeys(texts, (".keyhac", ".keyrein"))
+    for path in own_documents:
+        texts[path] = [path.read_text(encoding="utf-8")]
+        # The README tells how to read ``~/.keyhac`` in the documents from Keyhac.
+        old_folders[path] = (".keyrein",)
 
     wrong = [
         str(path.relative_to(ROOT))
         for path, strings in texts.items()
-        if any(".keyhac" in text for text in strings)
+        if any(
+            re.search(rf"{re.escape(folder)}(?![\w-])", text)
+            for folder in old_folders[path]
+            for text in strings
+        )
     ]
     assert wrong == []
 

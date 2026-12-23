@@ -1,6 +1,6 @@
 """keyrein configuration file.
 
-This file is copied to ~/.keyrein/config.py on first run.  Edit that copy —
+Copy this file to config/keymap.local.py of the checkout and edit that copy —
 keyrein reloads it from the tray menu or the console's hook toggle.
 
 The same file runs on Windows and macOS.  Where the OSes genuinely differ,
@@ -399,7 +399,7 @@ def configure(keymap):
     kt_terminal[f"{MOD1}-K"] = "Ctrl-K"     # clear, rather than "Down"
 
     # ---- An action written for you by an agent ------------------------
-    # It goes in ~/.keyrein/extensions/ as its own module, and while the MCP
+    # It goes in extensions/ beside this file as its own module; while the MCP
     # endpoint is on (AI Integration > MCP Server in the tray menu) an agent
     # writes and runs it there without touching this file.  Two lines put it
     # on a key of your own:

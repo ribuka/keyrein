@@ -23,9 +23,12 @@ _fake_home = None
 def pytest_configure(config):
     global _fake_home
     _fake_home = os.path.realpath(tempfile.mkdtemp(prefix="keyhac-test-home-"))
-    for name in ("HOME", "USERPROFILE"):
+    # LOCALAPPDATA holds keyrein's clipboard history (keyrein/locations.py).
+    for name, folder in (("HOME", _fake_home), ("USERPROFILE", _fake_home),
+                         ("LOCALAPPDATA",
+                          os.path.join(_fake_home, "AppData", "Local"))):
         _saved_home_env[name] = os.environ.get(name)
-        os.environ[name] = _fake_home
+        os.environ[name] = folder
 
 
 @pytest.fixture
