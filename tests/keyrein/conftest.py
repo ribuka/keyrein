@@ -67,6 +67,7 @@ def hold_mutex(mutex_name: str) -> Iterator[Callable[[], MutexHolder]]:
     started: list[MutexHolder] = []
 
     def hold() -> MutexHolder:
+        """Start one, and keep it to be ended after the test."""
         started.append(MutexHolder(mutex_name))
         return started[-1]
 

@@ -16,6 +16,9 @@ from keyhac.ui.console import ConsoleWindow
 def _shown_texts(menu: Menu) -> list[str]:
     """List the labels of a menu, those of its submenus included.
 
+    Args:
+        menu: The menu to read.
+
     Returns:
         The labels.
     """
@@ -30,6 +33,10 @@ def _shown_texts(menu: Menu) -> list[str]:
 
 def _offers_ai_integration(config: Path, monkeypatch: pytest.MonkeyPatch) -> set[str]:
     """Open the console and the tray in memory, and look for the switch.
+
+    Args:
+        config: Where to write the configuration.
+        monkeypatch: Puts the memory backend in place of the real one.
 
     Returns:
         The places that show it.
