@@ -41,7 +41,9 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | 文書の置き場所 | `doc/` | `docs/`（2026-12-22 ユーザー判断）。本家のサイトの URL は `doc/` のまま |
 | `CLAUDE.md`、`.claude/skills/` | Keyhac の開発用の指示 | 外して、自前の `AGENTS.md` に置き換えた |
 | ルートの README | 英語の `README.md` と日本語の `README.ja.md` | 日本語の `README.md` だけ（2026-12-22 ユーザー判断） |
-| 名前とフォルダ | `Keyhac`、`~/.keyhac` | `keyrein`、`~/.keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
+| 名前 | `Keyhac` | `keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
+| 設定とデータの置き場所 | どちらも `~/.keyhac` | 設定はワークツリーの `config/`、データは `%LOCALAPPDATA%`（[development.md](development.md)） |
+| `--dev` | ない | 普段使いを休ませて開発版を試す（[development.md](development.md)）。Keyhac 側に足したのは、`Keymap._on_key_event()` の先頭の判定と、名前やアイコンを受け取る引数 |
 | Keyhac 1.x の設定を取り込む案内 | 初回の起動で出す | 出さない（`keyhac/main.py` から呼び出しを外した） |
 | `SECURITY.md`、Issue のテンプレート | Keyhac の窓口 | keyrein 用の日本語 |
 | `CONTRIBUTING.md` | Keyhac の開発への参加方法 | 外した（2026-12-23 ユーザー判断）。`AGENTS.md` と README に同じことが書いてあるため |

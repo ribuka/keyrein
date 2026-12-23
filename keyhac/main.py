@@ -17,7 +17,8 @@ import sys
 from keyhac import __version__
 from keyhac.core import log, paths, permissions
 from keyhac.core.keymap import Keymap
-from keyrein.identity import APP_NAME, version_text
+from keyrein.identity import APP_NAME, DEV, EVERYDAY, version_text
+from keyrein.locations import NoCheckoutError
 
 logger = log.getLogger("Main")
 
@@ -28,7 +29,7 @@ def main() -> int:
     from keyhac.tls import use_os_trust_store
     use_os_trust_store()
 
-    # `keyhac deps sync|status` - the packages ~/.keyhac/requirements.txt
+    # `keyhac deps sync|status` - the packages config/requirements.txt
     # declares. Before everything below: it starts no hook and no window, and
     # runs beside a Keyhac that is already running.
     if len(sys.argv) > 1 and sys.argv[1] == "deps":
@@ -39,12 +40,18 @@ def main() -> int:
     parser.add_argument("-d", "--debug", action="store_true",
                         help="enable debug logging (key events, dispatch)")
     parser.add_argument("-c", "--config", metavar="PATH", default=None,
-                        help="config file path (default: ~/.keyrein/config.py, "
-                             "or the directory of the exe in Windows portable "
-                             "mode; created from the template if missing)")
+                        help="config file path (default: keymap.local.py, else "
+                             "keymap.py, in config/ of the source checkout; a "
+                             "PATH that does not exist is created from the "
+                             "template)")
+    parser.add_argument("--dev", action="store_true",
+                        help=f"run as {DEV.name}, beside the {APP_NAME} in daily "
+                             "use, which leaves the keys alone meanwhile; "
+                             "config/keymap.dev.py comes first if it exists")
     parser.add_argument("--no-ui", action="store_true",
                         help="run without the console window (headless, logs to stderr)")
     args = parser.parse_args()
+    edition = DEV if args.dev else EVERYDAY
 
     log.set_debug(args.debug)
 
@@ -63,7 +70,7 @@ def main() -> int:
     # build, or an x64 one emulated on ARM, apart by eye.
     from keyhac.core.diagnostics import python_text
     log.Console.get_instance().write(
-        f"{version_text(__version__)}\n{python_text()}\n")
+        f"{version_text(__version__, edition.name)}\n{python_text()}\n")
 
     if sys.platform == "darwin":
         platform_name = "mac"
@@ -75,17 +82,26 @@ def main() -> int:
         logger.error(f"Unsupported platform: {sys.platform}")
         return 1
 
+    # Where config.py and the state files live: --config, else Windows portable
+    # mode (a config.py next to Keyhac.exe), else config/ of the checkout.
+    # Before the std-stream redirect, so the error still lands on stderr.
+    try:
+        app_paths = paths.resolve(args.config, edition)
+    except NoCheckoutError as e:
+        logger.error(str(e))
+        return 2
+
     # Single instance: two Keyhacs would both install low-level hooks and
     # fight over every key. Checked before the std-stream redirect so the
     # error still lands on stderr (this process's console window never
     # opens). The lock object must stay referenced until the process ends.
-    instance_lock = platform_module.acquire_instance_lock()
+    instance_lock = platform_module.acquire_instance_lock(edition.mutex_name)
     if instance_lock is None:
-        logger.error(f"{APP_NAME} is already running.")
+        logger.error(f"{edition.name} is already running.")
         if not args.no_ui:
             # Feedback for a double-click launch: surface the running
             # instance (its console may be hidden to the tray).
-            platform_module.notify_already_running()
+            platform_module.notify_already_running(edition.name)
         return 1
 
     if not args.no_ui:
@@ -99,10 +115,6 @@ def main() -> int:
                 "Accessibility permission is required. Grant it in "
                 f"{platform_module.accessibility_settings_path()}, then restart Keyhac.")
             return 1
-
-    # Where config.py and the state files beside it live: --config, else
-    # Windows portable mode (a config.py next to Keyhac.exe), else ~/.keyhac.
-    app_paths = paths.resolve(args.config)
 
     # Every run, not just the first: a directory that predates this check is
     # still 0755 with 0644 files inside, and a mode does not stay put anyway -
@@ -139,8 +151,8 @@ def main() -> int:
         keymap.app_control = WinAppControl()
         keymap.window_provider = WinWindowProvider()
         keymap.ime_provider = WinImeProvider()
-    # The state files always sit beside the config, however it resolved: a
-    # --config sandbox must not touch the real ~/.keyhac/clipboard.json, and a
+    # app_paths says where the state files are, however the config resolved: a
+    # --config sandbox must not touch the everyday clipboard.json, and a
     # portable install keeps its history on the stick with its config.
     keymap._clipboard_history = ClipboardHistory(
         clipboard_provider, app_paths.state_file("clipboard.json"))
@@ -162,20 +174,26 @@ def main() -> int:
     from keyhac.core.settings import Settings
     settings = Settings(app_paths.state_file("settings.json"))
 
+    aside = None
+    if edition is EVERYDAY:
+        from keyrein.stand_aside import StandAside, mutex_exists
+        aside = StandAside(keymap, hook, lambda: mutex_exists(DEV.mutex_name))
+        keymap._stands_aside = aside.check
+
     if args.no_ui:
         return _run_headless(keymap, hook, native_loop, platform_name,
-                             clipboard_provider)
+                             clipboard_provider, edition, aside)
 
     return _run_with_console(keymap, hook, platform_name, clipboard_provider,
-                             settings)
+                             settings, edition, aside)
 
 
 def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
-                      settings) -> int:
+                      settings, edition, aside) -> int:
     from keyhac.ui.console import ConsoleWindow
     from keyhac.ui import runtime
 
-    console = ConsoleWindow(keymap, hook, settings=settings)
+    console = ConsoleWindow(keymap, hook, settings=settings, title=edition.name)
     console.open()
     runtime.backend = console.backend
     # The chooser is a new window every invocation, so what it remembers
@@ -197,7 +215,11 @@ def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
     keymap.notify = balloon.notify
     keymap._on_enter_multi_stroke = multi_stroke_help(balloon)
     keymap._on_leave_multi_stroke = lambda: balloon.close("MultiStroke")
-    install_tray(console, keymap, hook)
+    if aside is not None:
+        # Before the tray's own listener, which shows what this one finds.
+        console.state_listeners.append(lambda running, unread: aside.check())
+    install_tray(console, keymap, hook, edition,
+                 lambda: aside is not None and aside.active)
 
     hook.install(keymap._on_key_event, keymap._on_hook_restored,
                  keymap._on_mouse_event)
@@ -207,7 +229,7 @@ def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
     # ~10 Hz pump tick guarantees the Python-level handler runs promptly.
     signal.signal(signal.SIGINT, lambda sig, frame: console.quit())
 
-    logger.info(f"{APP_NAME} running ({platform_name}, config: {keymap._config_path}).")
+    logger.info(f"{edition.name} running ({platform_name}, config: {keymap._config_path}).")
 
     try:
         console.run()
@@ -216,11 +238,12 @@ def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
         keymap.clipboard_history.flush()
         console.close()
 
-    logger.info(f"{APP_NAME} stopped.")
+    logger.info(f"{edition.name} stopped.")
     return 0
 
 
-def _run_headless(keymap, hook, loop, platform_name: str, clipboard_provider) -> int:
+def _run_headless(keymap, hook, loop, platform_name: str, clipboard_provider,
+                  edition, aside) -> int:
     # No PuiKit backend here; the bare native loop is the main thread.
     keymap._set_main_thread_dispatcher(loop.call_on_main_thread)
 
@@ -231,6 +254,8 @@ def _run_headless(keymap, hook, loop, platform_name: str, clipboard_provider) ->
     # SIGINT handler below runs promptly while blocked in the native loop.
     def health_tick():
         hook.check_health()
+        if aside is not None:
+            aside.check()
         if clipboard_provider.poll():
             keymap.clipboard_history.on_clipboard_changed()
         loop.call_later(0.1, health_tick)
@@ -238,7 +263,7 @@ def _run_headless(keymap, hook, loop, platform_name: str, clipboard_provider) ->
     loop.call_later(0.1, health_tick)
     signal.signal(signal.SIGINT, lambda sig, frame: loop.stop())
 
-    logger.info(f"{APP_NAME} running headless ({platform_name}, "
+    logger.info(f"{edition.name} running headless ({platform_name}, "
                 f"config: {keymap._config_path}). Press Ctrl+C to quit.")
 
     try:
@@ -247,7 +272,7 @@ def _run_headless(keymap, hook, loop, platform_name: str, clipboard_provider) ->
         hook.uninstall()
         keymap.clipboard_history.flush()
 
-    logger.info(f"{APP_NAME} stopped.")
+    logger.info(f"{edition.name} stopped.")
     return 0
 
 

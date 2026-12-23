@@ -197,7 +197,7 @@ that looks correct and is not.
 
 ## Where the file goes
 
-An action is a module in `~/.keyrein/extensions/`, which is on `sys.path`. The
+An action is a module in `extensions/` beside `config.py`, which is on `sys.path`. The
 header is fixed, and the two names that look like they should exist do not:
 
 ```python
@@ -213,7 +213,7 @@ logger = getLogger("OpenIssues")     # there is no importable `logger`
 the argument to `configure()` - so anything reaching for it beside the class
 raises `NameError` the moment the module is imported.
 
-**A library Keyhac does not ship comes from `~/.keyrein/requirements.txt`.**
+**A library Keyhac does not ship comes from `requirements.txt` beside `config.py`.**
 Prefer the standard library. When an action needs more, add the line to that
 file and ask the operator to choose **Advanced > Sync Python Packages** in the
 tray menu: the sync downloads, and it is theirs to start. Never install into
@@ -285,8 +285,8 @@ that has never executed is a guess.
    means rebuilding it from a guess — and whatever you did not guess is gone.
    `list_extensions` shows what is in the directory, helper modules included;
    `list_actions` shows only what can be run.
-1. **Save it as `~/.keyrein/extensions/open_issues.py`** — with your file tools
-   (SKILL.md: they are the way to work on `~/.keyrein`), or
+1. **Save it as `extensions/open_issues.py`** — with your file tools
+   (SKILL.md: they are the way to work on `config/`), or
    `write_extension("open_issues", source)`, which replaces what is there and
    keeps a backup. A fix in a later round is an edit of the lines that change.
 2. **`list_actions`** — your class should be there, named

@@ -259,6 +259,7 @@ class Keymap(Runtime):
         self.on_mouse_button = None         # callable() - see _on_mouse_event
         self.on_key_handled = None          # callable(binding, seconds) - see _on_key_event
         self._handled_binding = None
+        self._stands_aside = None           # callable() -> bool - keyrein.stand_aside
 
         from keyhac.core.replay import KeyReplayBuffer
         self.replay_buffer = KeyReplayBuffer()
@@ -755,6 +756,12 @@ class Keymap(Runtime):
     def _on_key_event(self, event: KeyEvent) -> bool:
         """InputHook on_key callback.  Returns True to consume the event.
         """
+        # Here rather than where the hook is installed: main() and the
+        # console's hook checkbox both install it.
+        stands_aside = self._stands_aside
+        if stands_aside is not None and stands_aside():
+            return False
+
         # on_key_handled is set only during a profile (keyhac.core.profiler),
         # so an ordinary key pays for reading one attribute. What it is told
         # names a binding and never an unbound key: a profile gets attached to

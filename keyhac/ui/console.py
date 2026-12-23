@@ -111,7 +111,7 @@ def _running_action_names() -> tuple:
 class ConsoleWindow:
     """Owns the PuiKit backend/panel; main() runs its event loop."""
 
-    def __init__(self, keymap, hook, settings=None):
+    def __init__(self, keymap, hook, settings=None, title=APP_NAME):
         self._keymap = keymap
         self._hook = hook
         self._console = log.Console.get_instance()
@@ -144,11 +144,11 @@ class ConsoleWindow:
             "gui",
             width=100,
             height=30,
-            title=APP_NAME,
+            title=title,
             # The UI font shares the base font's size; log lines are a point
             # smaller (_log_style).
             base_font=self.appearance.base_font(),
-            frame_autosave_name=f"{APP_NAME}Console",
+            frame_autosave_name=f"{title}Console",
             # tool: no taskbar button / Alt-Tab entry on Windows (no-op on
             # macOS) — the tray icon is the app's sole persistent presence,
             # mirroring what activation_policy="accessory" gives macOS.

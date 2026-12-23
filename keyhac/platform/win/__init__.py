@@ -4,14 +4,14 @@ the Keyhac 1.x migration."""
 from desktop_io.platform.win import create_platform, worker_thread_context
 
 
-def acquire_instance_lock():
+def acquire_instance_lock(name):
     from keyhac.platform.win.instance import acquire_instance_lock
-    return acquire_instance_lock()
+    return acquire_instance_lock(name)
 
 
-def notify_already_running():
+def notify_already_running(app_name):
     from keyhac.platform.win.instance import notify_already_running
-    notify_already_running()
+    notify_already_running(app_name)
 
 
 def offer_config_migration(target_config_path):

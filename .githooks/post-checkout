@@ -1,0 +1,18 @@
+#!/bin/sh
+# Links config/keymap.local.py of the main worktree into this one, so that a
+# new worktree runs with your own key assignments. It never fails a checkout.
+# Turn it on once per clone: git config core.hooksPath .githooks
+
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+here=$(git rev-parse --show-toplevel)
+source="$main/config/keymap.local.py"
+link="$here/config/keymap.local.py"
+
+[ "$main" != "$here" ] || exit 0
+[ -f "$source" ] && [ -d "$here/config" ] || exit 0
+[ ! -e "$link" ] && [ ! -L "$link" ] || exit 0
+
+# Without this setting, ln on Windows makes a copy instead of a link.
+MSYS=winsymlinks:nativestrict ln -s "$source" "$link" ||
+    echo "warning: could not link $link; symbolic links need Windows developer mode" >&2
+exit 0

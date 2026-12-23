@@ -17,12 +17,12 @@ import ctypes
 import sys
 
 from keyhac.core import log
-from keyrein.identity import APP_NAME, INSTANCE_MUTEX_NAME
+from keyrein.identity import EVERYDAY
 
 logger = log.getLogger("WinInstance")
 
 #: Session-local kernel object name (no Global\\ prefix on purpose).
-_MUTEX_NAME = INSTANCE_MUTEX_NAME
+_MUTEX_NAME = EVERYDAY.mutex_name
 
 if sys.platform == "win32":
     from ctypes import wintypes
@@ -83,17 +83,17 @@ def acquire_instance_lock(name: str = _MUTEX_NAME):
     return InstanceLock(handle)
 
 
-def notify_already_running() -> None:
+def notify_already_running(app_name: str = EVERYDAY.name) -> None:
     """Give the user visible feedback for a second launch: re-show the running
     instance's console window (it may be hidden to the tray), else a message
     box.  The window is matched by PuiKit's window class *and* the console
     title - the class name is a PuiKit internal pinned here deliberately; if
     it ever changes, the fallback message box still gives feedback."""
-    hwnd = user32.FindWindowW("PuiKitWindowClass", APP_NAME)
+    hwnd = user32.FindWindowW("PuiKitWindowClass", app_name)
     if hwnd:
         user32.ShowWindow(hwnd, SW_SHOW)
         user32.SetForegroundWindow(hwnd)
     else:
         user32.MessageBoxW(None,
-                           f"{APP_NAME} is already running (check the system tray).",
-                           APP_NAME, MB_ICONINFORMATION)
+                           f"{app_name} is already running (check the system tray).",
+                           app_name, MB_ICONINFORMATION)
