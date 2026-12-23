@@ -1,0 +1,167 @@
+"""Decide and carry out the GitHub release steps of ``.github/workflows/release.yml``.
+
+Two commands, each run with ``uv run --no-project packaging/release.py``:
+
+- ``state --tag v<VERSION> --event <push|workflow_dispatch>`` prints, as
+  ``key=value`` lines for ``$GITHUB_OUTPUT``, the state of the tag's release
+  (``none``, ``draft`` or ``published``) and whether to build the exe. A push
+  for a published release builds nothing; a manual run rebuilds it.
+- ``publish --tag v<VERSION> --zip <zip>`` creates the release as a draft
+  when there is none (it reuses a draft left by an earlier run), attaches the
+  zip (replacing one of the same name) and then publishes the draft. When the
+  release is already published, it only replaces the zip. If a step fails, it
+  stops with exit code 1 before the release is published.
+
+``gh`` needs ``GH_TOKEN`` and, outside a checkout, ``GH_REPO``.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+
+Gh = Callable[[list[str]], subprocess.CompletedProcess[str]]
+
+NONE = "none"
+DRAFT = "draft"
+PUBLISHED = "published"
+
+
+class GhError(RuntimeError):
+    """A ``gh`` command that failed."""
+
+
+def run_gh(args: list[str]) -> subprocess.CompletedProcess[str]:
+    """Run ``gh``, capturing its output.
+
+    Args:
+        args: The arguments after ``gh``.
+
+    Returns:
+        The finished process; its exit code is not checked.
+    """
+    return subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
+
+
+def _failure(args: list[str], done: subprocess.CompletedProcess[str]) -> GhError:
+    """Describe a ``gh`` command that failed.
+
+    Args:
+        args: The arguments after ``gh``.
+        done: The finished process.
+
+    Returns:
+        The error to raise.
+    """
+    command = " ".join(args)
+    return GhError(f"gh {command} failed ({done.returncode}): {done.stderr.strip()}")
+
+
+def _check(gh: Gh, args: list[str]) -> None:
+    """Run ``gh`` and fail unless it exits with 0.
+
+    Args:
+        gh: Runs ``gh``.
+        args: The arguments after ``gh``.
+
+    Raises:
+        GhError: When it exits with another code.
+    """
+    done = gh(args)
+    if done.returncode != 0:
+        raise _failure(args, done)
+
+
+def release_state(gh: Gh, tag: str) -> str:
+    """Read the state of the release of a tag.
+
+    Args:
+        gh: Runs ``gh``.
+        tag: The tag, ``v<VERSION>``.
+
+    Returns:
+        ``none`` when the tag has no release, ``draft`` or ``published``.
+
+    Raises:
+        GhError: When ``gh`` fails for another reason than a missing release.
+    """
+    args = ["release", "view", tag, "--json", "isDraft"]
+    done = gh(args)
+    if done.returncode != 0:
+        if "release not found" in done.stderr:
+            return NONE
+        raise _failure(args, done)
+    return DRAFT if json.loads(done.stdout)["isDraft"] else PUBLISHED
+
+
+def should_build(state: str, event: str) -> bool:
+    """Tell whether a run builds and attaches the exe.
+
+    Args:
+        state: The state of the release, from `release_state`.
+        event: The event of the run, ``push`` or ``workflow_dispatch``.
+
+    Returns:
+        False only for a push when the release is already published.
+    """
+    return not (state == PUBLISHED and event == "push")
+
+
+def publish(gh: Gh, tag: str, zip_path: str) -> None:
+    """Attach the zip to the release of a tag and publish it.
+
+    Args:
+        gh: Runs ``gh``.
+        tag: The tag, ``v<VERSION>``. It must exist on GitHub.
+        zip_path: The zip to attach.
+
+    Raises:
+        GhError: When a ``gh`` command fails; the release is then not published.
+    """
+    state = release_state(gh, tag)
+    if state == NONE:
+        create = ["release", "create", tag, "--draft", "--verify-tag"]
+        _check(gh, [*create, "--title", tag, "--generate-notes"])
+    _check(gh, ["release", "upload", tag, zip_path, "--clobber"])
+    if state != PUBLISHED:
+        _check(gh, ["release", "edit", tag, "--draft=false"])
+
+
+def main(argv: Sequence[str] | None = None, gh: Gh = run_gh) -> int:
+    """Run a command.
+
+    Args:
+        argv: The arguments; those of the process when None.
+        gh: Runs ``gh``; tests pass one that records the commands.
+
+    Returns:
+        The exit code: 0 on success, 1 when a ``gh`` command failed.
+    """
+    parser = argparse.ArgumentParser(description="Release steps of release.yml.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    state_parser = commands.add_parser("state")
+    state_parser.add_argument("--tag", required=True)
+    state_parser.add_argument(
+        "--event", required=True, choices=["push", "workflow_dispatch"]
+    )
+    publish_parser = commands.add_parser("publish")
+    publish_parser.add_argument("--tag", required=True)
+    publish_parser.add_argument("--zip", required=True)
+    args = parser.parse_args(argv)
+
+    try:
+        if args.command == "state":
+            state = release_state(gh, args.tag)
+            print(f"state={state}")
+            print(f"build={str(should_build(state, args.event)).lower()}")
+        else:
+            publish(gh, args.tag, args.zip)
+    except GhError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
