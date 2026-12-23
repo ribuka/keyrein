@@ -2,15 +2,20 @@
 
 # テストと版
 
-## Python（2026-12-22 決定）
+## Python（2026-12-23 決定）
 
-- 開発には Python 3.13 を使う（`.python-version`）。
-- 本家の exe は、GIL のない Python 3.15 を同梱している。exe を作るときに、どの版を同梱するかを決める。
+- 開発には、GIL のない Python 3.15 を使う（`.python-version` の `3.15t`）。exe にも同じ版を同梱する。
+- 理由は、本家と条件をそろえるため。本家は exe にこの版を同梱し、リリース前のテストもこの版で行う（[packaging.md](../dev/packaging.md)）。`build.ps1` は GIL のある `.venv` を受け付けない。
+- GIL がないと、PuiKit は画面を別のスレッドで描く。重い処理がキーフックを待たせにくくなる見込みだが、効果は測っていない。
+- 確かめたこと（2026-12-23、Python 3.15.3t）：起動、`config.py` の読み込み、レイヤーと無変換・変換の単押しによるキー変換 11 項目（キーは同じ PC のプログラムから送った）。放置時の CPU は 1 コアの 0.8〜1.6%（起動の直後、12 秒ずつ 4 回）。
+- 動く版の範囲（`pyproject.toml` の `requires-python`）は、本家と同じ `>=3.12` のまま変えない。
+- uv は 0.14.0 以上が要る（`pyproject.toml` の `required-version`）。古い uv は 3.15 のベータ版を選ぶことがある（0.11.16 で確認）。
+- `config.py` で使うライブラリには、GIL のない Python に対応していないものがある。
 
 ## テスト
 
-- 取り込んだ直後の基準（2026-12-22、Windows 11 日本語、Python 3.13、`-m "not slow"`）：成功 1890、失敗 1、スキップ 250。
-- 失敗の 1 件は `tests/test_action_authoring_evals.py::test_the_skill_and_its_references_exist`。本家のテストが文字コードを指定せずにファイルを読み、日本語の Windows では cp932 になるため。keyrein の不具合ではない。
+- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1896、失敗 1、スキップ 249。
+- 失敗の 1 件は `tests/test_mcp.py::test_the_endpoint_file_is_private_and_complete`。本家のテストが `icacls` の日本語の出力を UTF-8 として読むため（Python 3.15 は UTF-8 が既定）。keyrein の不具合ではない。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテストと、macOS のテスト。
 - CI はまだない。本家にもなく、本家はリリースの前に仮想マシンで全件を実行している（[testing.md](../dev/testing.md)）。
 

@@ -5,7 +5,7 @@ English \| [日本語](installation.ja.md)
 ## Requirements
 
 - Windows 11. Windows 10 has not been tried.
-- [uv](https://docs.astral.sh/uv/), which provides Python.
+- [uv](https://docs.astral.sh/uv/) 0.14.0 or later, which provides Python.
 
 keyrein does not connect to the internet by itself. The one exception is **Advanced > Sync Python Packages** in the
 tray menu, which downloads the [extra libraries](configuration.md#extra-python-libraries) you list in `requirements.txt`.

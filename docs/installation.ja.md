@@ -5,7 +5,7 @@
 ## 動作環境
 
 - Windows 11。Windows 10 では確かめていません。
-- [uv](https://docs.astral.sh/uv/)。Python は uv が用意します。
+- [uv](https://docs.astral.sh/uv/) 0.14.0 以上。Python は uv が用意します。
 
 keyrein は自分からはインターネットに接続しません。例外は、トレイメニューの **Advanced > Sync Python Packages** で、
 `requirements.txt` に書いた[追加のライブラリ](configuration.ja.md#追加の-python-ライブラリ)をダウンロードするときです。
