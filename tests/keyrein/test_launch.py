@@ -64,9 +64,20 @@ def test_a_missing_configuration_is_told_in_a_box(
     assert start("--no-ui") == 2
     [(title, text)] = boxes
     assert title == "keyrein failed to start"
-    missing = tmp_path / "keymap.py"
+    missing = tmp_path / "keymap.yml"
     assert text.endswith(f"keyrein needs its shared configuration: {missing} not found")
     assert "\n" not in text
+
+
+def test_a_python_configuration_is_refused_in_a_box(
+    start: Callable[..., int], boxes: list[tuple[str, str]], tmp_path: Path
+) -> None:
+    """It is refused by its name, before anything in it could run."""
+    given = tmp_path / "config.py"
+    given.write_text("raise SystemExit(99)", encoding="utf-8")
+    assert start("--no-ui", "--config", str(given)) == 2
+    [(_title, text)] = boxes
+    assert text.endswith(f"keyrein reads its key assignments from a .yml file: {given}")
 
 
 def test_a_wrong_argument_is_told_in_a_box(

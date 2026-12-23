@@ -475,7 +475,7 @@ Copy-Tree $DistInfo $DistInfoDest
 # The default configuration alone: config\ may hold the builder's own as well.
 $ConfigDest = Join-Path $AppRoot 'config'
 New-Item -ItemType Directory -Force -Path $ConfigDest | Out-Null
-Copy-Item (Join-Path $ProjectRoot 'config\keymap.py') $ConfigDest
+Copy-Item (Join-Path $ProjectRoot 'config\keymap.yml') $ConfigDest
 
 # The MCP stdio bridge, as a console script.
 #

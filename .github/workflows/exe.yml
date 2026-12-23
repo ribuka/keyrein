@@ -42,7 +42,7 @@ jobs:
       # smoke.py fails if the zip takes along a configuration of the build PC.
       - name: Add a private configuration
         shell: pwsh
-        run: Set-Content config/keymap.local.py '# Must not be in the zip.'
+        run: Set-Content config/keymap.local.yml '# Must not be in the zip.'
 
       - name: Build
         id: build

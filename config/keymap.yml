@@ -1,0 +1,22 @@
+# keyrein's shared key assignments, the ones in git.
+#
+# keyrein reads one file of this folder, the first that exists:
+#
+# 1. keymap.dev.yml    only with --dev; for trying something in this worktree
+# 2. keymap.local.yml  your own; every worktree shares the main one's
+# 3. keymap.yml        this file
+#
+# The files are not merged. To start your own, copy this file to keymap.local.yml.
+# How to write one: docs/keymap.md
+
+keys:
+  # The key left of Space on a Japanese keyboard.
+  Muhenkan: {hold: {layer: Arrows}}
+
+layers:
+  Arrows:
+    keys:
+      J: Left
+      K: Down
+      I: Up
+      L: Right

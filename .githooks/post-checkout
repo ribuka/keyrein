@@ -1,12 +1,12 @@
 #!/bin/sh
-# Links config/keymap.local.py of the main worktree into this one, so that a
+# Links config/keymap.local.yml of the main worktree into this one, so that a
 # new worktree runs with your own key assignments. It never fails a checkout.
 # Turn it on once per clone: git config core.hooksPath .githooks
 
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 here=$(git rev-parse --show-toplevel)
-source="$main/config/keymap.local.py"
-link="$here/config/keymap.local.py"
+source="$main/config/keymap.local.yml"
+link="$here/config/keymap.local.yml"
 
 [ "$main" != "$here" ] || exit 0
 [ -f "$source" ] && [ -d "$here/config" ] || exit 0

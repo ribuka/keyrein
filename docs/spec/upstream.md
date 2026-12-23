@@ -8,9 +8,8 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 - `keyhac`・`desktop_io` のパッケージ名は変えない。全部を改名すると、ほぼ全ファイルで取り込みのたびに衝突しやすくなるため。
 - keyrein に必要なら、Keyhac 由来のコードも直接変える。新しいロジックは `keyrein/` に置き、Keyhac 側には呼び出しだけを足す。
 - 利用者に見える名前は keyrein にする。名前は `keyrein/identity.py` に置き、Keyhac 側はそれを読む（2026-12-23 決定）。exe のファイル情報は `windows_app/resources/Keyhac.rc` に書く。
-- 設定の書き方（`from keyhac import *`、`define_keytable(app="Keyhac", title="Chooser")`）は変えない。Keyhac の資料をそのまま使えるようにするため。
 - アイコンは Keyhac のものを使わず、自作の `art/icon.svg` から作る（2026-12-23 決定）。ファイル名は `keyhac.ico` のまま。
-- `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを [installation.ja.md](../installation.ja.md#keyhac-の資料の読み替え) と英語版に書く。この 2 つは keyrein 用に書き直してあり、README は短く保ちたいため。本家の配布物や窓口へ案内するところだけ直す（2026-12-23 決定）。ひな形の `_config.py`、MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
+- `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを [installation.ja.md](../installation.ja.md#keyhac-の資料の読み替え) と英語版に書く。この 2 つは keyrein 用に書き直してあり、README は短く保ちたいため。本家の配布物や窓口へ案内するところだけ直す（2026-12-23 決定）。MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
 - 本家のタグは取り込まない。`v2.0.0` などが keyrein の版のタグと重なるため。
 - `LICENSE` と著作権表示を残し、README に Keyhac 由来であることを書く。
 - エンジンが本家と大きく離れたら、追従をやめることも考える。
@@ -43,6 +42,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | ルートの README | 英語の `README.md` と日本語の `README.ja.md` | 日本語の `README.md` だけ（2026-12-22 ユーザー判断） |
 | 名前 | `Keyhac` | `keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
 | 設定とデータの置き場所 | どちらも `~/.keyhac` | 設定はワークツリーか exe の隣の `config/`、データは `%LOCALAPPDATA%`（[development.md](development.md)） |
+| 設定の書き方 | Python（`config.py`） | YAML（[keymap.md](keymap.md)、2026-12-24 ユーザー判断）。Python の設定を読むコードは、本家のテストが使うので残し、利用者の入口からは届かないようにした。ひな形の `keyhac/_config.py` もテスト用に残る |
 | `--dev` | ない | 普段使いを休ませて開発版を試す（[development.md](development.md)）。Keyhac 側に足したのは、`Keymap._on_key_event()` の先頭の判定と、名前やアイコンを受け取る引数 |
 | AI 連携（MCP サーバー） | トレイとコンソールにスイッチがある | スイッチを出さず、設定から呼んでも起動しない（2026-12-23 ユーザー判断）。理由は下の「AI 連携」 |
 | コンソールの定期処理（約 0.1 秒ごと） | PuiKit のアニメーション用の tick に常駐で登録する | PuiKit のタイマーで繰り返す（`keyrein/repeat.py`、2026-12-23）。PuiKit の Windows 版は、tick が 1 つでもあるとウィンドウ全体を毎秒 60 回描き直すため。PuiKit が macOS 版と同じく tick だけでは描き直さなくなれば、本家の形に戻せる |
@@ -66,6 +66,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 - 使えるようにするには `keyrein/features.py` の `AI_INTEGRATION` を `True` にする。その前に、接続情報の `mcp.json` の置き場所を決める。今のコードは設定ファイルの隣（`config/`）に置くので、次の問題がある。
   - リポジトリの場所によっては、ほかの Windows ユーザーが中のトークンを読める。
   - 普段使いと開発版が、同じファイルを書き、止まるときに消す。
+- 使えるようにする前に、YAML の設定にも対応させる。今の MCP のツールと `keyhac/skills/` は、Python の設定を読み書きする前提で作られている。
 
 ## 更新の取り込み方
 

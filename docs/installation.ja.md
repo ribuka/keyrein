@@ -30,7 +30,8 @@ keyrein は自分からはインターネットに接続しません。例外は
 [ポータブルモード](#ポータブルモード-windows)では、そこに書いたファイルも残します。
 `--config` で指定する設定ファイルを `keyrein` フォルダの中に置いているときは、そのファイルと、隣にある
 `clipboard.json`、`settings.json`、`extensions\`、`requirements.txt` も残します。
-`config\keymap.py` は置き換わるので、自分用の割り当ては `config\keymap.local.py` に書きます。
+`config\keymap.yml` は置き換わるので、自分用の割り当ては `config\keymap.local.yml` に書きます。
+Python で書いた古い設定（ポータブルモードでは `keyrein.exe` の隣の `config.py`）は読まれなくなりましたが、[YAML](keymap.md) に移し終えるまで消さずに残してください。
 
 ### ソース
 
@@ -54,9 +55,9 @@ uv run --no-dev keyrein
 
 | ファイル | 内容 |
 |---|---|
-| `config/keymap.local.py` | 自分用の設定。`config/keymap.py` を写して作ります。あれば、こちらだけが読まれます |
-| `config/keymap.py` | 既定の設定 |
-| `config/extensions/` | 自作の Python モジュール。設定ファイルから import できます |
+| `config/keymap.local.yml` | 自分用の設定（[書き方](keymap.md)）。`config/keymap.yml` を写して作ります。あれば、こちらだけが読まれます |
+| `config/keymap.yml` | 既定の設定 |
+| `config/extensions/` | keyrein が作りますが、YAML の設定からは使いません |
 | `config/diagnostics/` | **Advanced** メニューから出力したレポート |
 | `%LOCALAPPDATA%\keyrein\clipboard.json` | クリップボードの履歴 |
 | `%LOCALAPPDATA%\keyrein\settings.json` | ウィンドウの表示状態など |
@@ -67,21 +68,21 @@ uv run --no-dev keyrein
 
 ### ポータブルモード (Windows)
 
-`keyrein.exe` の隣に `config.py` を置くと、そのファイルを読み、`clipboard.json`、`settings.json`、`extensions\`、
-`requirements.txt` もすべてその隣に置きます。このとき `config\` の中は、`keymap.local.py` も含めて読まれません。
-元に戻すには、`config.py` を消します。
+`keyrein.exe` の隣に `keymap.yml` を置くと、そのファイルを読み、`clipboard.json`、`settings.json`、`extensions\`、
+`requirements.txt` もすべてその隣に置きます。このとき `config\` の中は、`keymap.local.yml` も含めて読まれません。
+元に戻すには、隣の `keymap.yml` を消します。
 
 ## Keyhac の資料の読み替え
 
-このページ以外の利用者向けの資料は、Keyhac から引き継いだものです。名前やパスは Keyhac のままなので、次のように読み替えてください。
+このページと[キーの割り当て](keymap.md)以外の利用者向けの資料は、Keyhac から引き継いだものです。Python での設定の書き方は当てはまりません。keyrein が読むのは [YAML](keymap.md) だけです。
+ほかの部分も、名前やパスは Keyhac のままなので、次のように読み替えてください。
 
 | 資料の記述 | keyrein では |
 |---|---|
 | Keyhac（アプリ名） | keyrein |
-| `~/.keyhac/config.py` | `config/keymap.local.py` |
+| `~/.keyhac/config.py` | `config/keymap.local.yml`（YAML で書く） |
 | `~/.keyhac/extensions/` など、設定の隣のファイル | `config/` の下 |
 | `~/.keyhac/clipboard.json`、`~/.keyhac/settings.json` | `%LOCALAPPDATA%\keyrein\` の下 |
-| 設定に書く `from keyhac import *`、`app="Keyhac"` | 読み替えず、そのまま書く |
 | AI 連携（MCP サーバー） | 使えない |
 
 ## プライバシーに関する注意
@@ -91,8 +92,9 @@ uv run --no-dev keyrein
 - **クリップボードの履歴はディスクに保存されます。** パスワードマネージャーが秘匿とした内容は除きます。
   保存したくないときは、設定ファイルに次を書きます。
 
-  ```python
-  keymap.clipboard_history.persist = False
+  ```yaml
+  clipboard_history:
+    persist: false
   ```
 
 ## アンインストール

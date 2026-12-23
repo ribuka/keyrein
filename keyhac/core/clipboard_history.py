@@ -264,18 +264,28 @@ class ClipboardHistory:
     def _add(self, snapshot: ClipboardSnapshot):
         """Add a snapshot; the key it went in under, or None if dropped."""
         if snapshot.kind == "text" or snapshot.kind == "rich":
-            if not snapshot.text or len(snapshot.text) > self.max_data_size:
+            if not snapshot.text or len(snapshot.text.encode(
+                    "utf-8", "surrogatepass")) > self.max_data_size:
                 return None
         key = self._key(snapshot)
         if key in self._entries:
             del self._entries[key]
         self._entries[key] = ClipboardEntry(key, snapshot, self._label(snapshot),
                                             None if self._loading else time.time())
-        while len(self._entries) > self.max_items:
-            self._entries.popitem(last=False)
+        if not self._loading:
+            self.trim()
         self._fit_session_budget()
         self.dirty = True
         return key if key in self._entries else None
+
+    def trim(self) -> None:
+        """Forget the oldest entries past max_items.
+
+        lazydocs: ignore
+        """
+        while len(self._entries) > self.max_items:
+            self._entries.popitem(last=False)
+            self.dirty = True
 
     def _fit_session_budget(self) -> None:
         """Past max_session_data_size, the oldest entries give up their rich
@@ -341,6 +351,10 @@ class ClipboardHistory:
             self._load_file()
         finally:
             self._loading = False
+        # The configuration is not loaded yet, and may ask for more than the
+        # default: keep all that was saved until it does.
+        if len(self._entries) > self.max_items:
+            self.max_items = len(self._entries)
         self.dirty = False
 
     def _load_file(self) -> None:

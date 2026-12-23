@@ -26,6 +26,9 @@ from desktop_io.action import ThreadedAction
 from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
 from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
+from keyrein.keymap_file import KeymapFileError
+from keyrein.locations import is_yaml
+from keyrein.yaml_config import YamlConfig, create_from_template
 
 logger = log.getLogger("Keymap")
 
@@ -236,6 +239,8 @@ class Keymap(Runtime):
         self._template_path = template_path or os.path.join(
             os.path.dirname(os.path.dirname(__file__)), "_config.py")
 
+        self.config = None                  # what configure() loaded last
+        self.blocked_keys = set()           # pressed last without the application seeing it
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable
@@ -332,11 +337,13 @@ class Keymap(Runtime):
             self._activate_python_packages(os.path.dirname(extensions_dir))
 
             try:
-                self.config = Config(self._config_path, self._template_path)
+                load = YamlConfig if is_yaml(self._config_path) else Config
+                self.config = load(self._config_path, self._template_path)
                 self.config.call("configure", self)
-            except Exception:
+            except Exception as error:
                 print()
-                logger.error(f"Loading configuration script failed:\n{traceback.format_exc()}")
+                logger.error(str(error) if isinstance(error, KeymapFileError) else
+                             f"Loading configuration script failed:\n{traceback.format_exc()}")
                 (self._keytable_list, self._all_keytables, self._vk_vk_map,
                  previous_mod_map, self.editor) = previous
                 # Empty only before any configuration has run, and then the
@@ -484,8 +491,7 @@ class Keymap(Runtime):
         if not os.path.exists(self._config_path):
             # Deleted while running; recreate it like Config's first run does
             # ("open -a" refuses a nonexistent file on macOS).
-            permissions.ensure_private_dir(os.path.dirname(self._config_path))
-            permissions.copy_private(self._template_path, self._config_path)
+            create_from_template(self._config_path, self._template_path)
         if callable(self.editor):
             try:
                 self.editor(self._config_path)
@@ -969,6 +975,8 @@ class Keymap(Runtime):
         action = None
         if key in self._unified_keytable:
             action = self._unified_keytable[key]
+        elif isinstance(self.config, YamlConfig):
+            action = self.config.layer_action(self, key)
 
         # A non-modifier key-down leaves multi-stroke mode, whether or not it
         # matched an assignment in the multi-stroke table.

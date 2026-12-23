@@ -170,6 +170,12 @@ class InputHook(ABC):
     def keyboard_layout(self) -> str:
         """Return "ansi", "jis" or "iso"."""
 
+    def is_pressed(self, vk: int) -> bool:
+        """Whether the OS takes a key for held down, asked before the event
+        in hand counts. A press the hook consumed does not count: no
+        application saw it. Platform-optional."""
+        return False
+
     def send_text(self, s: str) -> None:
         """Type a literal string (unicode injection). Platform-optional."""
         raise NotImplementedError

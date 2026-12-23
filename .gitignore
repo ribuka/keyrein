@@ -39,4 +39,4 @@ temp/
 # Your own key assignments and what keyrein writes beside them. Everything but
 # the shared file is ignored by default, so that nothing private slips in.
 /config/*
-!/config/keymap.py
+!/config/keymap.yml

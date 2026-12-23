@@ -48,7 +48,7 @@ def clone(tmp_path: Path) -> Path:
     main = tmp_path / "main worktree"
     shutil.copytree(ROOT / ".githooks", main / ".githooks")
     (main / "config").mkdir()
-    for name in (".gitignore", ".gitattributes", "config/keymap.py"):
+    for name in (".gitignore", ".gitattributes", "config/keymap.yml"):
         shutil.copy(ROOT / name, main / name)
     _git(main, "init", "-b", "main")
     _git(main, "config", "core.hooksPath", ".githooks")
@@ -64,10 +64,10 @@ def _add_worktree(clone: Path) -> Path:
         clone: The main worktree.
 
     Returns:
-        The ``keymap.local.py`` it has or would have.
+        The ``keymap.local.yml`` it has or would have.
     """
     _git(clone, "worktree", "add", "../new", "-b", "new")
-    return clone.parent / "new" / "config" / "keymap.local.py"
+    return clone.parent / "new" / "config" / "keymap.local.yml"
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def _symlinks_allowed(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("_symlinks_allowed")
 def test_a_new_worktree_shares_the_main_ones_own_assignments(clone: Path) -> None:
     """It is a link, so a later edit reaches every worktree."""
-    own = clone / "config" / "keymap.local.py"
+    own = clone / "config" / "keymap.local.yml"
     own.write_text("first = 1\n", encoding="utf-8")
     link = _add_worktree(clone)
     own.write_text("second = 2\n", encoding="utf-8")
@@ -101,7 +101,7 @@ def test_a_file_already_there_is_kept(clone: Path) -> None:
     """The hook also runs on every later checkout in the worktree."""
     link = _add_worktree(clone)
     link.write_text("mine = 1\n", encoding="utf-8")
-    (clone / "config" / "keymap.local.py").write_text("theirs = 1\n", encoding="utf-8")
+    (clone / "config" / "keymap.local.yml").write_text("theirs = 1\n", encoding="utf-8")
     _git(link.parent, "checkout", "-b", "other")
     assert not link.is_symlink()
     assert link.read_text(encoding="utf-8") == "mine = 1\n"
@@ -109,7 +109,7 @@ def test_a_file_already_there_is_kept(clone: Path) -> None:
 
 def test_the_main_worktree_does_not_link_to_itself(clone: Path) -> None:
     """Switching branches there leaves the user's file as it is."""
-    own = clone / "config" / "keymap.local.py"
+    own = clone / "config" / "keymap.local.yml"
     own.write_text("mine = 1\n", encoding="utf-8")
     _git(clone, "checkout", "-b", "other")
     assert not own.is_symlink()

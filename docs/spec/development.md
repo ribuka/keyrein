@@ -14,7 +14,6 @@
 - 動く版の範囲（`pyproject.toml` の `requires-python`）は、本家と同じ `>=3.12` のまま変えない。
 - uv は 0.14.0 以上が要る（`pyproject.toml` の `required-version`）。古い uv は 3.15 のベータ版を選ぶことがある（0.11.16 で確認）。
 - 利用者向けの起動の手順は `uv run --no-dev keyrein` にする（2026-12-24 ユーザー判断）。`uv sync --no-dev` の後でも、`--no-dev` のない `uv run` は pytest や ruff などを入れ直すため（同日に確認。環境は 97 MB から 168 MB になる）。
-- 設定で使うライブラリには、GIL のない Python に対応していないものがある。
 
 ## 開発版（`--dev`）を試す（2026-12-23 決定）
 
@@ -60,17 +59,19 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 
 | 優先 | ファイル | 用途 | 読む側 | git |
 | --- | --- | --- | --- | --- |
-| 1 | `keymap.dev.py` | そのワークツリーだけで試す設定 | 開発版だけ | 入れない |
-| 2 | `keymap.local.py` | 自分用の設定。全ワークツリーで共用する | 両方 | 入れない |
-| 3 | `keymap.py` | 既定の設定。個人的な割り当ては書かない | 両方 | 入れる |
+| 1 | `keymap.dev.yml` | そのワークツリーだけで試す設定 | 開発版だけ | 入れない |
+| 2 | `keymap.local.yml` | 自分用の設定。全ワークツリーで共用する | 両方 | 入れない |
+| 3 | `keymap.yml` | 既定の設定。個人的な割り当ては書かない | 両方 | 入れる |
 
 ```bash
-# 新しいワークツリーに keymap.local.py のリンクが張られるようにする（クローンごとに 1 回）
+# 新しいワークツリーに keymap.local.yml のリンクが張られるようにする（クローンごとに 1 回）
 git config core.hooksPath .githooks
 ```
 
-- リンクを張るのは `.githooks/post-checkout`。リンクには、Windows の開発者モードか管理者権限が要る。`keymap.dev.py` はリンクしない。
+- リンクを張るのは `.githooks/post-checkout`。リンクには、Windows の開発者モードか管理者権限が要る。`keymap.dev.yml` はリンクしない。
 - 重ねない理由：上のファイルの割り当てが下のファイルの同じキーを隠し、試したつもりで試せていないことが起こるため。
+- 書き方は YAML（[keymap.md](keymap.md)）。`.py` の設定は、残っていても見つからないものとして扱う（2026-12-24 決定）。
+- `--config` には、`.yml` か `.yaml` のファイルだけを指定できる。ないファイルを指定すると、既定の設定を写して作る（2026-12-24 決定）。
 - リポジトリに置く理由：リポジトリの外を参照させず、既定の設定をコードと同じブランチで変えられるようにするため。
 
 クリップボードの履歴（`clipboard.json`）と画面の設定（`settings.json`）は、普段使いは `%LOCALAPPDATA%\keyrein\`、開発版は `%LOCALAPPDATA%\keyrein-dev\` に置く。
@@ -148,13 +149,13 @@ uv run packaging/smoke.py windows_app\build\keyrein-<版>-win-x64.zip
 - 大きさと時間（2026-12-23、GitHub の `windows-latest`）：zip は 69 MB。ビルドが 38 秒、起動の確認が 9 秒、環境の用意を含む全体が約 1 分 10 秒。
 - ランナーでも窓は出る。`uv run keyrein` の窓が、起動から約 2 秒で見つかった（2026-12-23）。
 - `VERSION` と同じ版の keyrein が `.venv` に入っていないと、ビルドは失敗する。exe は、同梱したパッケージ情報（dist-info）から版を読むため。
-- PyInstaller は使わない。使うと判断したモジュールだけを同梱するので、設定ファイルで import した標準ライブラリが動かないことがある。`Sync Python Packages` が使う `python.exe` も入らない。
+- PyInstaller は使わない。使うと判断したモジュールだけを同梱するので、本家と中身がそろわなくなる。`Sync Python Packages` が使う `python.exe` も入らない。
 - `keyhac-mcp-bridge` は同梱するが、使えない（[upstream.md](upstream.md) の「AI 連携」）。外すと `build.ps1` の変更が増え、本家の更新と衝突しやすくなるので残す。
 
 ### 設定とデータ
 
 - 設定は、exe の隣の `config\` から、上の「設定とデータの置き場所」と同じ名前と優先順で読む。フォルダごとほかの PC へ写せるようにするため。カレントフォルダには左右されない。
-- 普段使いでは、exe の隣に `config.py` があると、それが先に読まれ、`config\` は読まれない。Keyhac のポータブルモードを、Keyhac 側のコードを変えずに残している。
+- 普段使いでは、exe の隣に `keymap.yml` があると、それが先に読まれ、`config\` は読まれない。Keyhac のポータブルモードを、ファイル名だけ変えて残している。
 - `clipboard.json` と `settings.json` は、ソース版と同じ `%LOCALAPPDATA%` の下に置く。フォルダを写しても、コピーした内容が付いていかない。
 - ミューテックスもソース版と同じ。普段使いの exe とソース版の普段使いは同時に起動できず、普段使いの exe はソース版の `--dev` の間は休む。
 
@@ -164,7 +165,7 @@ exe にはコンソールがないので、メッセージボックス `keyrein 
 
 | 原因 | 終了コード | 出す所 |
 | --- | --- | --- |
-| `config\keymap.py` がない、引数の誤り | 2 | `keyrein/launch.py`。C に書くより、pytest で確かめやすい |
+| `config\keymap.yml` がない、引数の誤り | 2 | `keyrein/launch.py`。C に書くより、pytest で確かめやすい |
 | 例外 | 1 | `windows_app/src/launcher.c`。keyrein を import できない場合もあるため。トレースバックを `%LOCALAPPDATA%\keyrein\keyrein-error.log` にも書く |
 
 ### 使えないスクリプト

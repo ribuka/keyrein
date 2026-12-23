@@ -38,9 +38,9 @@ body:
   - type: textarea
     id: config
     attributes:
-      label: config.py の関係する部分
+      label: 設定ファイル（keymap.local.yml）の関係する部分
       description: 公開したくない内容は消す
-      render: python
+      render: yaml
   - type: textarea
     id: log
     attributes:

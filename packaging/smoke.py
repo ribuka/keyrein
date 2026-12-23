@@ -159,40 +159,20 @@ def _started(folder: Path, *arguments: str) -> Generator[subprocess.Popen[bytes]
         process.wait()
 
 
-def _write_config(path: Path, log: Path) -> None:
-    """Write a configuration that notes its own path when it is read.
-
-    Args:
-        path: The configuration to write.
-        log: The file it adds a line to.
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        f"with open({str(log)!r}, 'a', encoding='utf-8') as log:\n"
-        "    log.write(__file__ + '\\n')\n"
-        "def configure(keymap):\n"
-        "    pass\n",
-        encoding="utf-8",
-    )
-
-
-def _expect_config_read(
-    folder: Path, expected: Path, log: Path, *arguments: str
-) -> None:
-    """Start keyrein, and fail unless it read this configuration alone.
-
-    Args:
-        folder: The unpacked folder.
-        expected: The configuration it should read.
-        log: Where the configurations note their paths.
-        *arguments: The command-line arguments.
-    """
-    log.unlink(missing_ok=True)
-    with _started(folder, *arguments) as process:
-        # The configuration is read before the window opens.
-        _wait_for_window(process, CONSOLE_TITLE)
-    read = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
-    _expect("configurations read", read, [str(expected)])
+#: Prints which configuration keyrein reads, and the keys assigned in it.
+#: runtime\\python.exe does not look for modules where keyrein.exe does.
+_READ_CONFIG = """
+import sys
+from pathlib import Path
+root = Path(sys.executable).parents[1]
+sys.path += [str(root / "Lib" / "site-packages"), str(root / "app")]
+from keyhac.core import paths
+from desktop_io.vk import init_key_names
+from keyrein.keymap_file import read_keymap_file
+init_key_names("windows", "jis")
+chosen = Path(paths.resolve().config_path)
+print(chosen.name, *(item.key for item in read_keymap_file(chosen).assignments))
+"""
 
 
 def check_contents(folder: Path) -> None:
@@ -219,7 +199,7 @@ def check_contents(folder: Path) -> None:
             "keyhac-mcp-bridge.cmd",
         },
     )
-    _expect("config", _names(folder / "config"), {"keymap.py"})
+    _expect("config", _names(folder / "config"), {"keymap.yml"})
     _expect(
         "app",
         _names(folder / "app"),
@@ -307,33 +287,43 @@ def check_start(folder: Path) -> None:
 def check_local_config(folder: Path) -> None:
     """Check that the user's own configuration beside the exe is read.
 
+    The bundled Python reads it with the bundled code: keyrein.exe shows nothing
+    outside its console that tells which one it read.
+
     Args:
         folder: The unpacked folder.
     """
-    log = folder.parent / "read.txt"
-    local = folder / "config" / "keymap.local.py"
-    _write_config(local, log)
+    local = folder / "config" / "keymap.local.yml"
+    local.write_text("keys: {F13: F14}\n", encoding="utf-8")
+    python = folder / "runtime" / "python.exe"
     try:
-        _expect_config_read(folder, local, log)
+        result = subprocess.run(
+            [python, "-c", _READ_CONFIG],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     finally:
         local.unlink()
+    _expect("errors of reading the configuration", result.stderr, "")
+    _expect("configuration read", result.stdout, "keymap.local.yml F13\n")
 
 
 def check_config_argument(folder: Path) -> None:
-    """Check that ``--config`` reaches keyrein whole, and wins.
+    """Check that ``--config`` reaches keyrein whole.
+
+    A file that does not exist is created as a copy of the default one.
 
     Args:
         folder: The unpacked folder.
     """
-    log = folder.parent / "read.txt"
-    local = folder / "config" / "keymap.local.py"
-    given = folder.parent / "my configs" / "試す keymap.py"
-    _write_config(local, log)
-    _write_config(given, log)
-    try:
-        _expect_config_read(folder, given, log, "--config", str(given))
-    finally:
-        local.unlink()
+    given = folder.parent / "my configs" / "試す keymap.yml"
+    with _started(folder, "--config", str(given)) as process:
+        # The configuration is read before the window opens.
+        _wait_for_window(process, CONSOLE_TITLE)
+    created = given.read_bytes() if given.exists() else None
+    default = (folder / "config" / "keymap.yml").read_bytes()
+    _expect("configuration created", created, default)
 
 
 def check_missing_config(folder: Path) -> None:
@@ -342,7 +332,7 @@ def check_missing_config(folder: Path) -> None:
     Args:
         folder: The unpacked folder. Its default configuration is deleted.
     """
-    (folder / "config" / "keymap.py").unlink()
+    (folder / "config" / "keymap.yml").unlink()
     with _started(folder) as process:
         hwnd = _wait_for_window(process, FAILURE_TITLE)
         user32.PostMessageW(hwnd, _WM_CLOSE, 0, 0)
@@ -354,9 +344,9 @@ CHECKS: dict[str, Callable[[Path], None]] = {
     "contents": check_contents,
     "runtime\\python.exe": check_python,
     "start": check_start,
-    "keymap.local.py": check_local_config,
+    "keymap.local.yml": check_local_config,
     "--config": check_config_argument,
-    "missing keymap.py": check_missing_config,
+    "missing keymap.yml": check_missing_config,
 }
 
 

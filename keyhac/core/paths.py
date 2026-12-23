@@ -7,11 +7,11 @@ winning:
 1. **An explicit** ``--config PATH`` — the state files sit beside the named
    config, so a sandboxed or experimental run cannot touch the real
    ``~/.keyhac``.
-2. **Portable mode (Windows)** — a ``config.py`` sitting next to
+2. **Portable mode (Windows)** — a ``keymap.yml`` sitting next to
    ``Keyhac.exe`` makes the bundle's own directory the data directory.  This
    is keyhac-win 1.x's portable mode, unchanged in spirit: Keyhac on a USB
    stick carries its configuration and its clipboard history with it and
-   writes nothing into the user profile.  Dropping a ``config.py`` next to the
+   writes nothing into the user profile.  Dropping a ``keymap.yml`` next to the
    exe is the whole opt-in; deleting it reverts to ``~/.keyhac``.
 3. ``config/`` of the source checkout, or beside the exe — the default, with
    ``clipboard.json`` and ``settings.json`` under ``%LOCALAPPDATA%``
@@ -102,12 +102,12 @@ def bundle_dir() -> str | None:
 
 
 def portable_dir() -> str | None:
-    """The bundle directory when it holds a ``config.py`` (portable mode is
+    """The bundle directory when it holds a ``keymap.yml`` (portable mode is
     on), else None.  Presence of that file is the entire opt-in."""
     root = bundle_dir()
     if root is None:
         return None
-    if os.path.isfile(os.path.join(root, CONFIG_NAME)):
+    if os.path.isfile(os.path.join(root, locations.SHARED_CONFIG_NAME)):
         return root
     return None
 
@@ -132,6 +132,11 @@ def _config_dir() -> Path | None:
     return None if root is None else Path(root, "config")
 
 
+def shared_config() -> str:
+    """The configuration a new one is copied from."""
+    return str(locations.shared_config(_config_dir()))
+
+
 def resolve(config_arg: str | None = None, edition: Edition = EVERYDAY) -> Paths:
     """Decide where this run reads and writes.  ``config_arg`` is ``--config``
     as given on the command line (None when it was not).  Every other edition
@@ -146,6 +151,6 @@ def resolve(config_arg: str | None = None, edition: Edition = EVERYDAY) -> Paths
         return Paths(config_arg)
     portable = portable_dir()
     if portable is not None:
-        return Paths(os.path.join(portable, CONFIG_NAME), portable=True)
+        return Paths(os.path.join(portable, locations.SHARED_CONFIG_NAME), portable=True)
     return Paths(str(locations.find_config(edition, _config_dir())),
                  state_dir=state_dir)

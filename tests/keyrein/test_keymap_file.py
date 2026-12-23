@@ -1,0 +1,225 @@
+"""What is a mistake in a key assignment file, and how the user is told."""
+
+import logging
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from keyhac.core.clipboard_history import ClipboardHistory
+from tests.keyrein.conftest import Keyboard
+
+HOLDS = "keys:\n  Muhenkan: {hold: {layer: A}}\n"
+
+
+@pytest.fixture
+def complaints(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> Callable[[str | bytes], list[str]]:
+    """Provide a function that loads a wrong file, and lists what it is told.
+
+    Returns:
+        Takes the content of ``keymap.local.yml``.
+    """
+
+    def load(content: str | bytes) -> list[str]:
+        """Load it, and check that there is no traceback around the list."""
+        path = tmp_path / "keymap.local.yml"
+        path.write_bytes(content if isinstance(content, bytes) else content.encode())
+        caplog.clear()
+        assert not Keyboard(path).loaded
+        errors = [
+            record.getMessage()
+            for record in caplog.records
+            if record.levelno >= logging.ERROR
+        ]
+        assert len(errors) == 2
+        assert errors[1] == (
+            "The previous key tables stay active until the configuration loads."
+        )
+        first, *problems = errors[0].splitlines()
+        assert first == "Loading keymap.local.yml failed:"
+        return [problem.removeprefix("  ") for problem in problems]
+
+    return load
+
+
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [
+        # YAML itself
+        ("keys: {\n  H: Left\n", "line 3: expected ',' or '}', but got '<stream end>'"),
+        ("keys:\n\tH: Left", "line 2: found character '\\t' that cannot start any token"),
+        ("keys: {}\n---\nkeys: {}", "line 2: but found another document"),
+        (b"keys:\n  H: {text: \x82\xa0}", "line 2: the file is not in UTF-8"),
+        ("keys:\n  H: {text: \x07}", "line 2: a control character cannot be used here"),
+        ("keys:\n  H: *x", "line 2: found undefined alias 'x'"),
+        # the shape of the file
+        ("- H", "line 1: the file must be a list of 'name: value'"),
+        ("\nkey: {}", "line 2: unknown item in the file: key"),
+        ("keys:", "line 1: keys is empty"),
+        ("keys: Left", "line 1: keys must be a list of 'name: value'"),
+        ("keys: {}\nkeys: {}", "line 2: keys is already written on line 1"),
+        ("keys:\n  [H]: Left", "line 2: a name in keys must be a single value"),
+        ("keys:\n  '': Left", "line 2: a name in keys is empty"),
+        # keys
+        ("keys:\n  Lefft: H", "line 2: unknown key: Lefft"),
+        ("keys:\n  H: Lefft", "line 2: unknown key: Lefft"),
+        ("keys:\n  H: [A,\n    Lefft]", "line 3: unknown key: Lefft"),
+        ("keys:\n  Crtl-H: Left", "line 2: unknown modifier: Crtl"),
+        ("keys:\n  H: Crtl-Left", "line 2: unknown modifier: Crtl"),
+        ("keys:\n  Ctrl-: Left", "line 2: unknown key: Ctrl-"),
+        ("keys:\n  -H: Left", "line 2: unknown modifier: -H"),
+        ("keys:\n  O-H: Left", "line 2: unknown modifier: O"),
+        ("keys:\n  U-H: Left", "line 2: unknown modifier: U"),
+        ("keys:\n  H: D-Left", "line 2: unknown modifier: D"),
+        ("keys:\n  User0-H: Left", "line 2: unknown modifier: User0"),
+        ("keys:\n  Cmd-H: Left", "line 2: unknown modifier: Cmd"),
+        ("keys:\n  (0): Left", "line 2: unknown key: (0)"),
+        ("keys:\n  (256): Left", "line 2: unknown key: (256)"),
+        ("keys: {H: Left, H: Up}", "line 1: H is already assigned on line 1"),
+        ("keys:\n  H: Left\n  h: Up", "line 3: h is already assigned on line 2"),
+        (
+            "keys:\n  Enter: A\n  Return: B",
+            "line 3: Return is already assigned on line 2",
+        ),
+        ("keys:\n  C-A: B\n  Ctrl-A: C", "line 3: Ctrl-A is already assigned on line 2"),
+        (
+            "keys:\n  Ctrl-A: B\n  LCtrl-A: C",
+            "line 3: LCtrl-A is already assigned on line 2",
+        ),
+        # actions
+        ("keys:\n  H:", "line 2: an action is empty"),
+        ("keys:\n  H: []", "line 2: the list is empty"),
+        ("keys:\n  H: [A, [B]]", "line 2: a list cannot be in a list"),
+        ("keys:\n  H: [A, block]", "line 2: block cannot be in a list"),
+        ("keys:\n  H: {}", "line 2: an action is one of text, date, ime"),
+        ("keys:\n  H: {txt: a}", "line 2: unknown item in an action: txt"),
+        (
+            "keys:\n  H: {text: a, date: '%d'}",
+            "line 2: an action is one of text, date, ime",
+        ),
+        ("keys:\n  H: {text: }", "line 2: text is empty"),
+        ("keys:\n  H: {text: [a]}", "line 2: text must be a single value"),
+        ("keys:\n  H: {ime: toggle}", "line 2: ime must be on or off: toggle"),
+        ("keys:\n  H: {date: '%Q'}", "line 2: not a strftime format: %Q"),
+        # tap and hold
+        ("keys:\n  H: {tap: A}", "line 2: tap needs a hold beside it"),
+        ("keys:\n  H: {hold: {}}", "line 2: hold needs a layer"),
+        ("keys:\n  H: {hold: A}", "line 2: hold must be a list of 'name: value'"),
+        ("keys:\n  H: {hold: {layer: A}}", "line 2: unknown layer: A"),
+        (
+            "keys:\n  Ctrl-H: {hold: {layer: A}}\nlayers: {A: {keys: {B: C}}}",
+            "line 2: a key with modifiers cannot have a tap or a hold",
+        ),
+        (
+            "keys:\n  LWin: {hold: {layer: A}}\nlayers: {A: {keys: {B: C}}}",
+            "line 2: a Windows key cannot hold a layer",
+        ),
+        (
+            "keys:\n  H: {tap: block, hold: {layer: A}}\nlayers: {A: {keys: {B: C}}}",
+            "line 2: tap cannot be block; leave it out",
+        ),
+        (
+            "keys: {H: {tap: {tap: A}, hold: {layer: A}}}\nlayers: {A: {keys: {B: C}}}",
+            "line 1: unknown item in an action: tap",
+        ),
+        (
+            "keys:\n" + "".join(f"  F{n}: {{hold: {{layer: A}}}}\n" for n in (1, 2, 3))
+            + "layers: {A: {keys: {B: C}}}",
+            "line 4: only 2 keys can hold a layer: A",
+        ),
+        # layers
+        ("layers:\n  A:", "line 2: layer A is empty"),
+        ("layers:\n  A: {}", "line 2: layer A has no keys"),
+        ("layers:\n  A: {unlisted: block}", "line 2: layer A has no keys"),
+        (
+            "layers:\n  A: {unlisted: stop, keys: {B: C}}",
+            "line 2: unlisted must be block or pass: stop",
+        ),
+        (
+            "layers:\n  A: {keys: {B: C}}\n  A: {keys: {B: C}}",
+            "line 3: A is already written on line 2",
+        ),
+        (
+            "layers:\n" + "".join(f"  L{n}: {{keys: {{B: C}}}}\n" for n in range(5)),
+            "line 6: only 4 layers can be defined",
+        ),
+        (
+            "layers:\n  A:\n    keys:\n      B: {hold: {layer: A}}",
+            "line 4: tap and hold can only be in the top-level keys",
+        ),
+        (
+            HOLDS + "layers:\n  A:\n    keys:\n      Muhenkan: B",
+            "line 6: Muhenkan is the only key that holds layer A",
+        ),
+        # clipboard_history
+        (
+            "clipboard_history: {persist: off}",
+            "line 1: persist must be true or false: off",
+        ),
+        (
+            "clipboard_history: {max_items: 0}",
+            "line 1: max_items must be a whole number above 0: 0",
+        ),
+        (
+            "clipboard_history: {max_data_size: 10MB}",
+            "line 1: max_data_size must be a whole number above 0: 10MB",
+        ),
+        ("clipboard_history: {max_items: }", "line 1: max_items is empty"),
+        (
+            "clipboard_history: {size: 1}",
+            "line 1: unknown item in clipboard_history: size",
+        ),
+    ],
+)
+def test_a_mistake_is_told_with_its_line(
+    complaints: Callable[[str | bytes], list[str]], content: str | bytes, problem: str
+) -> None:
+    """Each mistake alone, and nothing else is told with it."""
+    assert complaints(content) == [problem]
+
+
+def test_every_mistake_is_told_in_the_order_of_the_file(
+    complaints: Callable[[str | bytes], list[str]],
+) -> None:
+    """The user corrects them in one go. A wrong key does not hide its action."""
+    text = """
+clipboard_history: {persist: maybe}
+layers:
+  Move:
+    unlisted: blok
+    keys:
+      H: Lefft
+      Enter: A
+      Return: B
+keys:
+  Muhenkann: {txt: a}
+  Henkann: {tap: Kanna, hold: {layer: Mov}}
+  Henkan: {tap: Kanna, hold: {layer: Mov}}
+"""
+    assert complaints(text) == [
+        "line 2: persist must be true or false: maybe",
+        "line 5: unlisted must be block or pass: blok",
+        "line 7: unknown key: Lefft",
+        "line 9: Return is already assigned on line 8",
+        "line 11: unknown item in an action: txt",
+        "line 11: unknown key: Muhenkann",
+        "line 12: unknown key: Henkann",
+        "line 12: unknown key: Kanna",
+        "line 12: unknown layer: Mov",
+        "line 13: unknown key: Kanna",
+        "line 13: unknown layer: Mov",
+    ]
+
+
+def test_one_mistake_keeps_all_of_the_file_from_taking_effect(tmp_path: Path) -> None:
+    """Also the settings that are right."""
+    path = tmp_path / "keymap.yml"
+    path.write_text("", encoding="utf-8")
+    board = Keyboard(path)
+    history = ClipboardHistory(None, str(tmp_path / "clipboard.json"))
+    board.keymap._clipboard_history = history
+    assert not board.reload("clipboard_history: {persist: false}\nkeys: {A: B, C: Dd}")
+    assert history.persist
+    assert board.tap("A") == ["A"]
