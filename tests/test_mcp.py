@@ -2361,13 +2361,7 @@ def test_a_packaged_install_with_no_alias_publishes_nothing(tmp_path,
     assert server_module.bridge_command() is None
 
 
-def test_stopping_removes_the_published_token(tmp_path, registry):
-    server = MCPServer(registry, str(tmp_path / "mcp.json"))
-    server.start()
-    path = server.endpoint_path
-    assert os.path.exists(path)
-    server.stop()
-    assert not os.path.exists(path), "a stale token file points at a dead port"
+# What stopping does to the published file is in tests/keyrein/.
 
 
 def test_it_binds_loopback_only(server):

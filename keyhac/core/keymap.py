@@ -1441,7 +1441,7 @@ class Keymap(Runtime):
         self._stop_mcp_server()
 
     def _stop_mcp_server(self) -> None:
-        """Stop the endpoint and remove its published token.
+        """Stop the endpoint, which makes its published token worthless.
         """
         timer, self._mcp_timer = self._mcp_timer, None
         if timer is not None:

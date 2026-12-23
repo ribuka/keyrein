@@ -26,9 +26,10 @@ side by side: the everyday one, and `keyrein (dev)` for trying things out.
 | `keymap.local.py` | both | the user's own keys |
 | `keymap.py` | both | the default, shared through git: do not put the user's own keys in it |
 
-When the running file is not the one the change belongs in, copy it to that name
-beside it, change the copy, and ask the user to restart that keyrein once: which
-file is read is decided at start-up. When you cannot tell whether a change is
+Make the change in the script it belongs in. If that script exists, edit only the
+lines the change needs, and never copy another one over it. If it does not, copy
+the running script to that name first, and ask the user to restart that keyrein
+once: which file is read is decided at start-up. When you cannot tell whether a change is
 only to be tried in `keyrein (dev)` or meant for every day, ask.
 
 ## Check the version before anything else

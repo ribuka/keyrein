@@ -33,7 +33,7 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 - 普段使いがこの機能より前の版だと、休まない。両方がキーを処理するので、普段使いを先に更新する。
 - `extensions/`、`requirements.txt`、`mcp.json` は、普段使いも開発版も同じ `config/` にある。`keyrein deps` と `keyhac-mcp-bridge` は、開発版と同じワークツリーから実行すれば、そのまま届く。
   - `--config` でほかの場所の設定を指した開発版では、どちらのコマンドにも同じ `--config <設定ファイル>` を付ける。
-  - 同じワークツリーで両方の MCP サーバーを有効にすると、`mcp.json` は後から有効にしたほうを指す。サーバーは、止まるときに自分が書いた `mcp.json` だけを消す。
+  - 同じワークツリーで両方の MCP サーバーを有効にすると、`mcp.json` は後から有効にしたほうを指す。止まったサーバーは `mcp.json` を消さない。もう一方のものを消さないようにするためで、残ったトークンは無効。ブリッジは「オフ」として扱う。
 
 しくみと理由：
 
@@ -83,7 +83,7 @@ git config core.hooksPath .githooks
 
 ## テスト
 
-- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1926、失敗 1、スキップ 154。
+- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1919、失敗 1、スキップ 154。
 - 失敗の 1 件は `tests/test_mcp.py::test_the_endpoint_file_is_private_and_complete`。本家のテストが `icacls` の日本語の出力を UTF-8 として読むため（Python 3.15 は UTF-8 が既定）。keyrein の不具合ではない。
 - RDP の切断中は、`tests/test_win_hook_recovery.py` の 3 件も失敗する。キーの入力がロック画面の側に移るため。接続中に実行する。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテスト。

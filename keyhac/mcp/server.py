@@ -512,8 +512,7 @@ class MCPServer:
         self._server.server_close()
         if self._thread is not None:
             self._thread.join(timeout=5)
-        # A dev and an everyday keyrein of one worktree share the file.
-        endpoint_file.withdraw(self.endpoint_path, self.token)
+        # The published file stays: see keyrein.endpoint_file.
 
     def _publish(self) -> None:
         """Write port + token where the bridge can find them, and nobody else.

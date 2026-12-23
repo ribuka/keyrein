@@ -1,13 +1,15 @@
 """The file with the MCP server's port and token."""
 
+import io
 import json
 import subprocess
 from pathlib import Path
-from typing import TextIO
 
 import pytest
 
 from keyhac.core.keymap import Keymap
+from keyhac.mcp import bridge
+from keyhac.mcp.server import MCPServer
 from keyhac.mcp.tools import ToolRegistry
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyrein import endpoint_file
@@ -62,76 +64,21 @@ def test_a_readable_file_left_behind_does_not_pass_on_its_rights(
     assert not _users_can_open(path)
 
 
-def test_a_stopping_server_takes_its_own_file_away(tmp_path: Path) -> None:
-    """The token of a server that is gone is of no use to a client."""
+def test_a_shorter_endpoint_leaves_nothing_of_the_earlier_one(tmp_path: Path) -> None:
+    """The file is written over, not replaced."""
     path = tmp_path / "mcp.json"
-    endpoint_file.publish(str(path), {"token": "everyday"})
-    endpoint_file.withdraw(str(path), "everyday")
-    assert not path.exists()
-
-
-def test_a_stopping_server_leaves_the_file_of_a_later_one(tmp_path: Path) -> None:
-    """The later one still runs, and its clients read the file on every request."""
-    path = tmp_path / "mcp.json"
-    endpoint_file.publish(str(path), {"token": "everyday"})
-    endpoint_file.publish(str(path), {"token": "dev"})
-    endpoint_file.withdraw(str(path), "everyday")
-    assert json.loads(path.read_text(encoding="utf-8")) == {"token": "dev"}
-
-
-@pytest.mark.parametrize("content", [None, "", "[]", "{}", '{"token": 1}'])
-def test_stopping_goes_on_whatever_is_in_the_file(
-    tmp_path: Path, content: str | None
-) -> None:
-    """The user or another program may have changed or deleted it."""
-    path = tmp_path / "mcp.json"
-    if content is not None:
-        path.write_text(content, encoding="utf-8")
-    endpoint_file.withdraw(str(path), "everyday")
-    assert path.exists() == (content is not None)
-
-
-def test_a_file_the_bridge_is_reading_is_replaced_once_it_is_done(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The bridge opens it on every request, and Windows refuses meanwhile."""
-    path = tmp_path / "mcp.json"
-    endpoint_file.publish(str(path), {"token": "everyday"})
-    bridge = path.open(encoding="utf-8")
-    monkeypatch.setattr(endpoint_file.time, "sleep", lambda _seconds: bridge.close())
+    endpoint_file.publish(str(path), {"token": "everyday", "bridge": "x" * 200})
     endpoint_file.publish(str(path), {"token": "dev"})
     assert json.loads(path.read_text(encoding="utf-8")) == {"token": "dev"}
 
 
-def test_a_stopping_server_waits_for_the_bridge_to_finish_reading(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Otherwise the token of a server that is gone would stay behind."""
+def test_a_file_the_bridge_is_reading_can_be_written(tmp_path: Path) -> None:
+    """The bridge opens it on every request, in the way ``open()`` does."""
     path = tmp_path / "mcp.json"
     endpoint_file.publish(str(path), {"token": "everyday"})
-    bridge = path.open(encoding="utf-8")
-    monkeypatch.setattr(endpoint_file.time, "sleep", lambda _seconds: bridge.close())
-    endpoint_file.withdraw(str(path), "everyday")
-    assert not path.exists()
-
-
-def test_nobody_publishes_between_the_look_and_the_deletion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The stopping server would delete the file of the one that did."""
-    path = tmp_path / "mcp.json"
-    endpoint_file.publish(str(path), {"token": "everyday"})
-    load = json.load
-
-    def publish_after_the_look(file: TextIO) -> object:
-        published = load(file)
-        with pytest.raises(PermissionError):
-            endpoint_file.publish(str(path), {"token": "dev"})
-        return published
-
-    monkeypatch.setattr(endpoint_file.json, "load", publish_after_the_look)
-    endpoint_file.withdraw(str(path), "everyday")
-    assert not path.exists()
+    with path.open(encoding="utf-8"):
+        endpoint_file.publish(str(path), {"token": "dev"})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"token": "dev"}
 
 
 @pytest.fixture
@@ -154,16 +101,43 @@ def test_a_server_that_could_not_publish_can_be_started_again(
     keymap: Keymap, tmp_path: Path
 ) -> None:
     """The switch must show off, and turning it off must not wait forever."""
-    path = tmp_path / "mcp.json"
-    path.write_text("{}", encoding="utf-8")
-    with path.open(encoding="utf-8"), pytest.raises(PermissionError):
+    in_the_way = tmp_path / "mcp.json"
+    in_the_way.mkdir()
+    with pytest.raises(PermissionError):
         keymap._start_mcp_server(timeout=None)
     assert not keymap._mcp_server_running
     keymap._stop_mcp_server()
+    in_the_way.rmdir()
     keymap._start_mcp_server(timeout=None)
     assert keymap._mcp_server_running
     keymap._stop_mcp_server()
-    assert not path.exists()
+
+
+def test_a_stopping_server_leaves_the_file_of_a_later_one(tmp_path: Path) -> None:
+    """The later one still runs, and its clients read the file on every request."""
+    path = tmp_path / "mcp.json"
+    everyday = MCPServer(ToolRegistry(None), str(path))
+    dev = MCPServer(ToolRegistry(None), str(path))
+    everyday.start()
+    dev.start()
+    everyday.stop()
+    assert json.loads(path.read_text(encoding="utf-8"))["token"] == dev.token
+    dev.stop()
+
+
+def test_the_bridge_takes_the_file_of_a_stopped_server_for_a_server_that_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The file stays, so its port must read as a switch that is off."""
+    server = MCPServer(ToolRegistry(None), str(tmp_path / "mcp.json"))
+    server.start()
+    server.stop()
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {}}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(request) + "\n"))
+    bridge.main(["--config", str(tmp_path / "keymap.py")])
+    answer = json.loads(capsys.readouterr().out)["result"]
+    assert answer["isError"]
+    assert "MCP Server" in answer["content"][0]["text"]
 
 
 def test_an_agent_can_ask_which_configuration_is_running(
