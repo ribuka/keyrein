@@ -492,7 +492,11 @@ class MCPServer:
         return self._server.server_address[1]
 
     def start(self) -> None:
-        self._publish()
+        try:
+            self._publish()
+        except OSError:
+            self._server.server_close()
+            raise
         self._thread = threading.Thread(
             target=self._server.serve_forever, name="keyhac-mcp", daemon=True)
         self._thread.start()

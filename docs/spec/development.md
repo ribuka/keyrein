@@ -83,7 +83,7 @@ git config core.hooksPath .githooks
 
 ## テスト
 
-- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1922、失敗 1、スキップ 154。
+- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1926、失敗 1、スキップ 154。
 - 失敗の 1 件は `tests/test_mcp.py::test_the_endpoint_file_is_private_and_complete`。本家のテストが `icacls` の日本語の出力を UTF-8 として読むため（Python 3.15 は UTF-8 が既定）。keyrein の不具合ではない。
 - RDP の切断中は、`tests/test_win_hook_recovery.py` の 3 件も失敗する。キーの入力がロック画面の側に移るため。接続中に実行する。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテスト。

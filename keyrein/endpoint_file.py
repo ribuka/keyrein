@@ -9,6 +9,8 @@ import ctypes
 import json
 import msvcrt
 import os
+import time
+from collections.abc import Callable
 from contextlib import suppress
 from ctypes import wintypes
 from pathlib import Path
@@ -41,6 +43,13 @@ kernel32.CreateFileW.argtypes = (
     wintypes.HANDLE,
 )
 kernel32.CreateFileW.restype = wintypes.HANDLE
+kernel32.SetFileInformationByHandle.argtypes = (
+    wintypes.HANDLE,
+    ctypes.c_int,
+    wintypes.LPVOID,
+    wintypes.DWORD,
+)
+kernel32.SetFileInformationByHandle.restype = wintypes.BOOL
 advapi32.OpenProcessToken.argtypes = (
     wintypes.HANDLE,
     wintypes.DWORD,
@@ -72,11 +81,20 @@ _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
 _MAX_TOKEN_USER_SIZE = 256
 _SDDL_REVISION_1 = 1
+_GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
+_DELETE = 0x00010000
 _FILE_SHARE_READ = 1
 _CREATE_NEW = 1
+_OPEN_EXISTING = 3
+_FILE_DISPOSITION_INFO = 4
 _FILE_ATTRIBUTE_NORMAL = 0x80
 _INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
+
+#: How long to wait for a file in use. The main thread waits, and with it every
+#: key, so this stays below the time limit of a key hook (300 ms).
+_IN_USE_SECONDS = 0.2
+_RETRY_SECONDS = 0.005
 
 
 def publish(path: str, endpoint: dict[str, object]) -> None:
@@ -85,10 +103,18 @@ def publish(path: str, endpoint: dict[str, object]) -> None:
     Args:
         path: The file.
         endpoint: What to write as JSON: ``token``, ``port``, and the rest.
+
+    Raises:
+        OSError: When another process keeps the file open, or the folder cannot
+            be written to.
     """
-    # Written over, a file would keep the access rights it was made with.
-    Path(path).unlink(missing_ok=True)
-    with os.fdopen(_create_private(path), "w", encoding="utf-8") as file:
+
+    def replace() -> int:
+        # Written over, a file would keep the access rights it was made with.
+        Path(path).unlink(missing_ok=True)
+        return _create_private(path)
+
+    with os.fdopen(_retry_while_in_use(replace), "w", encoding="utf-8") as file:
         json.dump(endpoint, file)
 
 
@@ -99,10 +125,38 @@ def withdraw(path: str, token: str) -> None:
         path: The file.
         token: The token of the server that is stopping.
     """
+
+    def delete_own() -> None:
+        # Nobody can replace the file between the look and the deletion: this
+        # handle does not share the right to delete it, which that takes.
+        descriptor = _open(path, _GENERIC_READ | _DELETE, _OPEN_EXISTING)
+        with os.fdopen(descriptor, encoding="utf-8") as file:
+            if json.load(file)["token"] == token:
+                _delete_on_close(file.fileno())
+
     with suppress(OSError, ValueError, KeyError, TypeError):
-        published = json.loads(Path(path).read_text(encoding="utf-8"))
-        if published["token"] == token:
-            Path(path).unlink()
+        _retry_while_in_use(delete_own)
+
+
+def _retry_while_in_use[T](attempt: Callable[[], T]) -> T:
+    """Call a function again while another process has the file open.
+
+    The bridge of an MCP client opens it on every request, for an instant.
+
+    Args:
+        attempt: The function.
+
+    Returns:
+        What it returned.
+    """
+    deadline = time.monotonic() + _IN_USE_SECONDS
+    while True:
+        try:
+            return attempt()
+        except (PermissionError, FileExistsError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(_RETRY_SECONDS)
 
 
 def _create_private(path: str) -> int:
@@ -127,19 +181,58 @@ def _create_private(path: str) -> int:
         attributes = _SecurityAttributes(
             ctypes.sizeof(_SecurityAttributes), descriptor, False
         )
-        handle = kernel32.CreateFileW(
-            path,
-            _GENERIC_WRITE,
-            _FILE_SHARE_READ,
-            ctypes.byref(attributes),
-            _CREATE_NEW,
-            _FILE_ATTRIBUTE_NORMAL,
-            None,
-        )
-        _check(handle != _INVALID_HANDLE_VALUE)
+        return _open(path, _GENERIC_WRITE, _CREATE_NEW, attributes)
     finally:
         kernel32.LocalFree(descriptor)
-    return msvcrt.open_osfhandle(handle, os.O_WRONLY)
+
+
+def _open(
+    path: str,
+    access: int,
+    disposition: int,
+    attributes: _SecurityAttributes | None = None,
+) -> int:
+    """Open a file that others may read meanwhile, but not write or delete.
+
+    Args:
+        path: The file.
+        access: The rights to open it with.
+        disposition: Whether to create it.
+        attributes: The access rights of a file it creates.
+
+    Returns:
+        A file descriptor.
+    """
+    handle = kernel32.CreateFileW(
+        path,
+        access,
+        _FILE_SHARE_READ,
+        ctypes.byref(attributes) if attributes is not None else None,
+        disposition,
+        _FILE_ATTRIBUTE_NORMAL,
+        None,
+    )
+    _check(handle != _INVALID_HANDLE_VALUE)
+    return msvcrt.open_osfhandle(
+        handle, os.O_WRONLY if access & _GENERIC_WRITE else os.O_RDONLY
+    )
+
+
+def _delete_on_close(descriptor: int) -> None:
+    """Have Windows delete an open file when it is closed.
+
+    Args:
+        descriptor: The file, opened with the right to delete it.
+    """
+    delete = wintypes.BOOL(True)
+    _check(
+        kernel32.SetFileInformationByHandle(
+            msvcrt.get_osfhandle(descriptor),
+            _FILE_DISPOSITION_INFO,
+            ctypes.byref(delete),
+            ctypes.sizeof(delete),
+        )
+    )
 
 
 def _user_sid() -> str:

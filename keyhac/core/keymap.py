@@ -1398,8 +1398,10 @@ class Keymap(Runtime):
 
         endpoint = os.path.join(
             os.path.dirname(self._config_path or ""), ENDPOINT_FILE)
-        self._mcp_server = MCPServer(ToolRegistry(self), endpoint, port=port)
-        self._mcp_server.start()
+        server = MCPServer(ToolRegistry(self), endpoint, port=port)
+        server.start()
+        # Only now: one that failed to start cannot be stopped.
+        self._mcp_server = server
 
         # A timer rather than a deadline checked at each request: what expiry
         # has to do here is *stop listening*, and nothing arrives to trigger a

@@ -17,9 +17,19 @@ file tools, call `describe_keymap`: its `config:` line is the full path of the
 one file the running keyrein reads. Never guess the path: there can be other
 scripts beside it, which this keyrein does not read and another keyrein does.
 
-When that file is `config/keymap.py`, it is shared through git. Copy it to
-`keymap.local.py` beside it, change that copy, and ask the user to restart
-keyrein once: which file is read is decided at start-up.
+In `config/`, the name of a script decides which keyrein reads it. Two can run
+side by side: the everyday one, and `keyrein (dev)` for trying things out.
+
+| Script | Read by | For |
+|---|---|---|
+| `keymap.dev.py` | `keyrein (dev)` only | something to try without touching the everyday keys |
+| `keymap.local.py` | both | the user's own keys |
+| `keymap.py` | both | the default, shared through git: do not put the user's own keys in it |
+
+When the running file is not the one the change belongs in, copy it to that name
+beside it, change the copy, and ask the user to restart that keyrein once: which
+file is read is decided at start-up. When you cannot tell whether a change is
+only to be tried in `keyrein (dev)` or meant for every day, ask.
 
 ## Check the version before anything else
 
