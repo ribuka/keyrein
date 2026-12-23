@@ -1,8 +1,8 @@
 /*
- * Keyhac.rc - resources compiled into Keyhac.exe (icon, manifest, version info).
+ * Keyhac.rc - resources compiled into keyrein.exe (icon, manifest, version info).
  *
- * "version_generated.h" is written by build.ps1 (from $Version /
- * keyhac/__init__.py's __version__) into the build's working directory
+ * "version_generated.h" is written by build.ps1 (from $Version / the VERSION
+ * file) into the build's working directory
  * alongside a copy of this .rc, Keyhac.manifest, and Keyhac.ico (staged from
  * the committed keyhac/ui/assets/keyhac.ico), so all the relative includes
  * below resolve there.
@@ -30,13 +30,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"   /* U.S. English, Unicode (1200) */
         BEGIN
-            VALUE "CompanyName",      "craftware"
-            VALUE "FileDescription",  "Keyhac - Python-scriptable keyboard customization"
+            VALUE "CompanyName",      "keyrein contributors"
+            VALUE "FileDescription",  "keyrein"
             VALUE "FileVersion",      KEYHAC_VER_STR
-            VALUE "InternalName",     "Keyhac"
-            VALUE "LegalCopyright",   "Copyright (c) craftware"
-            VALUE "OriginalFilename", "Keyhac.exe"
-            VALUE "ProductName",      "Keyhac"
+            VALUE "InternalName",     "keyrein"
+            VALUE "LegalCopyright",   "Copyright (c) craftware, keyrein contributors"
+            VALUE "OriginalFilename", "keyrein.exe"
+            VALUE "ProductName",      "keyrein"
             VALUE "ProductVersion",   KEYHAC_VER_STR
         END
     END

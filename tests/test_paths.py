@@ -13,6 +13,8 @@ def _make_bundle(root, with_config=True):
     """A directory shaped like the Windows bundle windows_app/build.ps1
     assembles: Keyhac.exe at the root, the app package under app\\keyhac."""
     (root / "app" / "keyhac").mkdir(parents=True)
+    (root / "config").mkdir()
+    (root / "config" / "keymap.py").write_text("")
     exe = root / "Keyhac.exe"
     exe.write_text("")
     if with_config:

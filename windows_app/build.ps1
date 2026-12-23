@@ -1,28 +1,29 @@
 <#
 .SYNOPSIS
-    Build the self-contained Keyhac Windows application bundle.
+    Build the self-contained keyrein Windows application bundle.
 
 .DESCRIPTION
-    Windows counterpart of macos_app/build.sh. Assembles build\Keyhac\
-    containing a compiled C launcher (Keyhac.exe), an embedded CPython (from
-    the python.org "embeddable" package matching the .venv's version), Keyhac's
-    own code, PuiKit, and all third-party dependencies.
+    Windows counterpart of macos_app/build.sh. Assembles build\keyrein\
+    containing a compiled C launcher (keyrein.exe), an embedded CPython (from
+    the python.org "embeddable" package matching the .venv's version), keyrein's
+    and Keyhac's code, the default configuration, PuiKit, and all third-party
+    dependencies.
     Structure ported from XeFM's windows_app/build.ps1.
 
     The embedded CPython is the free-threaded build (GIL off), like the macOS
     app's, so the .venv has to be one too: 'make venv' picks it (py -3.XXt).
 
 .PARAMETER Arch
-    The architecture the bundle is for: x64 (the default, in build\Keyhac) or
-    arm64 (in build\arm64\Keyhac). The .venv need not match it. When it does not,
+    The architecture the bundle is for: x64 (the default, in build\keyrein) or
+    arm64 (in build\arm64\keyrein). The .venv need not match it. When it does not,
     the build cross-compiles: the embeddable, the headers and import library
     (python.org's full package for the target) and the dependency wheels are
     all fetched for the target, at the versions the venv holds. So one machine
     of either architecture builds both.
 
 .PARAMETER Version
-    Version string embedded in Keyhac.exe (e.g. 2.0.0). Defaults to
-    keyhac/__init__.py's __version__.
+    Version string embedded in keyrein.exe (e.g. 2.0.0). Defaults to the
+    VERSION file.
 
 .PARAMETER PythonEmbedUrl
     Override the embeddable-package download URL (default: python.org, matching
@@ -30,7 +31,7 @@
     index-windows.json publishes; an override is not verified).
 
 .PARAMETER Zip
-    Also produce build\Keyhac-<version>-win-x64.zip (arm64: -win-arm64) for
+    Also produce build\keyrein-<version>-win-x64.zip (arm64: -win-arm64) for
     distribution.
 
 .PARAMETER Clean
@@ -87,13 +88,13 @@ $ProjectRoot = Split-Path -Parent $ScriptDir
 $SrcDir      = Join-Path $ScriptDir 'src'
 $ResDir      = Join-Path $ScriptDir 'resources'
 $BuildDir    = Join-Path $ScriptDir 'build'
-# Named Keyhac under either, because that is the folder a zip unpacks to.
+# Named keyrein under either, because that is the folder a zip unpacks to.
 $ArchDir     = if ($Arch -eq 'x64') { $BuildDir } else { Join-Path $BuildDir $Arch }
-$AppRoot     = Join-Path $ArchDir 'Keyhac'    # the distributable folder
+$AppRoot     = Join-Path $ArchDir 'keyrein'   # the distributable folder
 $ObjDir      = Join-Path $ArchDir 'obj'      # launcher intermediates
 $CacheDir    = Join-Path $ScriptDir '.cache'  # downloaded embeddable zips
 
-$AppName = 'Keyhac'
+$AppName = 'keyrein'
 
 function Info    ($m) { Write-Host "[INFO] $m" }
 function Success ($m) { Write-Host "[SUCCESS] $m" -ForegroundColor Green }
@@ -319,10 +320,14 @@ if (-not (Test-Path (Join-Path $PyLibs "$PyDllName.lib"))) {
 }
 
 # Resolve the version string to embed.
-if (-not $Version) {
-    $keyhacInit = Join-Path $ProjectRoot 'keyhac/__init__.py'
-    $m = Select-String -Path $keyhacInit -Pattern '^__version__\s*=\s*"([^"]+)"' | Select-Object -First 1
-    if ($m) { $Version = $m.Matches[0].Groups[1].Value } else { $Version = '0.0.0' }
+$OwnVersion = (Get-Content (Join-Path $ProjectRoot 'VERSION') -Raw).Trim()
+if (-not $Version) { $Version = $OwnVersion }
+
+# keyrein reads its version from this at run time, so one that is missing or
+# left by another version must not get into the bundle.
+$DistInfo = Join-Path $SitePkgs "keyrein-$OwnVersion.dist-info"
+if (-not (Test-Path $DistInfo)) {
+    Fail "keyrein $OwnVersion is not installed in the .venv ($DistInfo not found). Run 'uv sync' first."
 }
 Info "Bundle version: $Version"
 
@@ -413,7 +418,7 @@ if ($PythonEmbedUrl) {
 }
 
 # The whole embedded CPython goes under runtime\ (keeps the bundle root tidy).
-# Keyhac.exe delay-loads python3XXt.dll from here after adding runtime\ to the
+# keyrein.exe delay-loads python3XXt.dll from here after adding runtime\ to the
 # DLL search path - see launcher.c - so nothing from the runtime needs to sit
 # at the root next to the exe.
 $RuntimeDir = Join-Path $AppRoot 'runtime'
@@ -463,6 +468,20 @@ function Copy-Tree ($src, $dst) {
 
 Copy-Tree (Join-Path $ProjectRoot 'keyhac') (Join-Path $AppDir 'keyhac')
 Copy-Tree (Join-Path $ProjectRoot 'desktop_io') (Join-Path $AppDir 'desktop_io')
+Copy-Tree (Join-Path $ProjectRoot 'keyrein') (Join-Path $AppDir 'keyrein')
+
+# keyrein's package metadata, which holds its version. Not in Lib\site-packages:
+# the notices generator would list keyrein as third-party. Without the files uv
+# and pip wrote about this machine (direct_url.json has its path).
+$DistInfoDest = Join-Path $AppDir (Split-Path -Leaf $DistInfo)
+Copy-Tree $DistInfo $DistInfoDest
+'direct_url.json', 'uv_build.json', 'uv_cache.json' |
+    ForEach-Object { Join-Path $DistInfoDest $_ } | Where-Object { Test-Path $_ } | Remove-Item -Force
+
+# The default configuration alone: config\ may hold the builder's own as well.
+$ConfigDest = Join-Path $AppRoot 'config'
+New-Item -ItemType Directory -Force -Path $ConfigDest | Out-Null
+Copy-Item (Join-Path $ProjectRoot 'config\keymap.py') $ConfigDest
 
 # The MCP stdio bridge, as a console script.
 #
@@ -623,7 +642,7 @@ if (Test-Path $FontsOflCjk) {
     $NoticesExtras += @('--extra', "Noto Sans CJK JP fonts (SIL Open Font License 1.1)=$FontsOflCjk")
 }
 
-$NoticesArgs = @('--title', 'Keyhac', '--scan', $SitePkgsDest) + $NoticesExtras + @('--output', $NoticesOut)
+$NoticesArgs = @('--title', $AppName, '--scan', $SitePkgsDest) + $NoticesExtras + @('--output', $NoticesOut)
 & $VenvPy $NoticesScript @NoticesArgs
 if ($LASTEXITCODE -ne 0) { Fail 'Failed to generate third-party license notices (see errors above).' }
 
@@ -631,7 +650,8 @@ if ($LASTEXITCODE -ne 0) { Fail 'Failed to generate third-party license notices 
 # Step 6: Pre-compile app + deps to .pyc (launcher runs with write_bytecode=0)
 # ---------------------------------------------------------------------------
 Info 'Step 6: Pre-compiling Python files...'
-& $VenvPy -m compileall -q $AppDir $SitePkgsDest
+# -s: without this machine's path in the .pyc files.
+& $VenvPy -m compileall -q -s $AppRoot $AppDir $SitePkgsDest
 if ($LASTEXITCODE -ne 0) { Warn 'compileall reported problems (non-fatal).' }
 
 # ---------------------------------------------------------------------------
@@ -649,7 +669,7 @@ Copy-Item (Join-Path $ResDir 'Keyhac.manifest') $ObjDir -Force
 $IcoSource = Join-Path $ProjectRoot 'keyhac\ui\assets\keyhac.ico'
 if (-not (Test-Path $IcoSource)) { Fail "App icon not found at $IcoSource. Run 'make icons'." }
 Copy-Item $IcoSource (Join-Path $ObjDir 'Keyhac.ico') -Force
-# The icon is compiled into Keyhac.exe as a resource (see Keyhac.rc); the tray
+# The icon is compiled into keyrein.exe as a resource (see Keyhac.rc); the tray
 # still loads its own keyhac.ico from app\keyhac\ui\assets at runtime.
 
 # Generate version_generated.h from $Version (major,minor,patch,build).
@@ -671,8 +691,8 @@ $ResOut = Join-Path $ObjDir 'Keyhac.res'
 & rc.exe /nologo /fo $ResOut (Join-Path $ObjDir 'Keyhac.rc')
 if ($LASTEXITCODE -ne 0) { Fail 'rc.exe failed.' }
 
-# Compile + link the launcher -> Keyhac.exe (GUI subsystem, no console).
-# /MT (static CRT) so Keyhac.exe has no load-time DLL dependency of its own -
+# Compile + link the launcher -> keyrein.exe (GUI subsystem, no console).
+# /MT (static CRT) so keyrein.exe has no load-time DLL dependency of its own -
 # the whole CPython runtime, CRT included, lives under runtime\. python3XXt.dll
 # is delay-loaded (delayimp.lib) so it is not resolved until the launcher has
 # added runtime\ to the DLL search path.
@@ -710,7 +730,7 @@ Success "Built $ExeOut"
 
 # Compile + link the MCP stdio bridge -> keyhac-mcp-bridge.exe (CONSOLE
 # subsystem: an MCP client talks JSON-RPC over its stdin/stdout, so unlike
-# Keyhac.exe this one needs real standard handles). It embeds no Python - it
+# keyrein.exe this one needs real standard handles). It embeds no Python - it
 # execs runtime\python.exe - so it needs neither the Python headers nor the
 # delay-load machinery; /MT keeps it free of any load-time DLL of its own.
 $BridgeOut = Join-Path $AppRoot 'keyhac-mcp-bridge.exe'
@@ -734,13 +754,13 @@ Success "Built $BridgeOut"
 # ---------------------------------------------------------------------------
 if ($Zip) {
     $ZipSuffix = @{ x64 = 'win-x64'; arm64 = 'win-arm64' }[$Arch]
-    $ZipOut = Join-Path $BuildDir "Keyhac-$Version-$ZipSuffix.zip"
+    $ZipOut = Join-Path $BuildDir "$AppName-$Version-$ZipSuffix.zip"
     if (Test-Path $ZipOut) { Remove-Item -Force $ZipOut }
     Info "Creating $ZipOut"
     # Not Compress-Archive: Windows PowerShell 5.1's writes '\' into entry names,
     # which the zip format forbids - macOS/Linux unzip then drops most files and
     # makes folders with no permissions. Write the entries with '/' ourselves,
-    # under the same top-level Keyhac/ folder.
+    # under the same top-level keyrein/ folder.
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $RootName = Split-Path -Leaf $AppRoot

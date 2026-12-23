@@ -23,8 +23,8 @@ class Edition:
             session. Its existence also tells others that this edition is running.
         state_dir_name: The folder under ``%LOCALAPPDATA%`` for the clipboard history
             and the app settings.
-        config_names: The files in the checkout's ``config/`` this edition can run. Only
-            the first that exists is read.
+        config_names: The files in ``config/`` this edition can run. Only the first that
+            exists is read.
         tray_icon: The idle tray icon, a file in ``keyhac/ui/assets/``.
     """
 

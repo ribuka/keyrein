@@ -387,7 +387,7 @@ def test_dev_and_everyday_do_not_stop_each_other(mutex_name: str) -> None:
     everyday.release()
 
 
-def test_keyrein_outside_a_checkout_says_so_and_does_not_start(
+def test_keyrein_without_its_configuration_says_so_and_does_not_start(
     start: Callable[..., int],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -396,7 +396,7 @@ def test_keyrein_outside_a_checkout_says_so_and_does_not_start(
     """There is no configuration to run."""
     monkeypatch.setattr("keyrein.locations.CONFIG_DIR", tmp_path)
     assert start("--dev", "--no-ui") == 2
-    assert "keyrein needs a source checkout" in caplog.text
+    assert "keyrein needs its shared configuration" in caplog.text
 
 
 def test_the_dev_keyrein_looks_different_from_the_everyday_one(
