@@ -25,6 +25,15 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
   - 今の `desktop_io/` を残す。本家の修正は手作業で移すことになる。
 - `feef909` を取り込む試算では、`desktop_io/` の 14 ファイルと `tests/test_win_ime.py` が衝突した。`desktop_io/` 側で変えたのは `doc/` から `docs/` への参照だけなので、上の 2 つを選ぶなら本家に合わせて消してよい。
 
+## macOS 用のコードの削除（2026-12-23 ユーザー判断、未着手）
+
+- R01〜R06 の実装を始める前に、macOS 専用のファイルを消す。それまでは手を入れない。
+- 消すもの：`desktop_io/platform/mac/`、`keyhac/platform/mac/`、`macos_app/`、`examples/actions/mac/`、`tests/test_mac_*.py`、`tools/mac_*.py`、メニューバーのアイコン（`art/MenuExtraTemplate.svg`、`keyhac/ui/assets/MenuExtra*.png`）、`keyhac/ui/assets/keyhac.icns`。約 50 ファイル、1 万行。
+- 残すもの：Windows と共通のファイルに混ざった macOS 用の処理（約 45 ファイル）。Windows では動かず、消すと Windows 用の修正とも衝突しやすくなるため。
+- 消すファイルを使っているところは、あわせて直す。`pyproject.toml` のパッケージの一覧、`tools/make_icons.py`、`tests/` の一部など。
+- 本家は 90 日間の 440 コミットのうち 63 件で、macOS 専用のファイルを変えていた（2026-12-23 に集計）。更新を取り込むと衝突するが、下の手順の `git rm` に消したファイルを足せば、ほぼ機械的に片付く見込み。
+- 消すときに、`AGENTS.md` の「macOS のコードを消さない」という決まりも直す。
+
 ## 本家と変えている点
 
 | 対象 | 本家 | keyrein |

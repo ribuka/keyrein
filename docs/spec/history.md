@@ -10,3 +10,9 @@
 - 失敗の 1 件は `tests/test_action_authoring_evals.py::test_the_skill_and_its_references_exist`。本家のテストが文字コードを指定せずにファイルを読み、日本語の Windows では cp932 になるため。keyrein の不具合ではない。
 
 置き換えた理由：3.13 は、最初に作った環境の版をそのまま固定したもので、本家の版とは比べていなかった。今の決定は [development.md](development.md) にある。
+
+## macOS 用のコードを残す（2026-12-22 決定、2026-12-23 に置き換え）
+
+- Keyhac の macOS 用のコードは、消すと本家の更新のたびに衝突するので、残して手を入れない。
+
+置き換えた理由：macOS 専用のファイルの衝突は、取り込みの手順でもう一度消せば済み、残す理由としては弱かった。今の決定は [upstream.md](upstream.md) にある。
