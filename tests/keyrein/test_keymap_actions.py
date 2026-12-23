@@ -12,7 +12,6 @@ from desktop_io.vk import get_key_names
 from keyhac.actions import MoveWindow
 from keyhac.platform.fake import FakeImeProvider
 from keyrein import engine_actions, locations
-from keyrein.keymap_file import read_keymap_file
 from tests.keyrein.conftest import Desktop, FakeWindow, Keyboard
 
 Start = Callable[[str], Keyboard]
@@ -410,4 +409,4 @@ def test_an_example_of_the_manual_loads(tmp_path: Path, example: str) -> None:
     """Each block can be copied into a file as it is."""
     path = tmp_path / "keymap.local.yml"
     path.write_text(example, encoding="utf-8")
-    read_keymap_file(path)
+    assert Keyboard(path).loaded
