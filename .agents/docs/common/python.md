@@ -1,4 +1,4 @@
-<!-- source: ribuka/ddviz/.agents/docs/common/python.md @ 461d1b511373f43723c1286e6dcac55c5814bcdb -->
+<!-- source: ribuka/ddviz/.agents/docs/common/python.md @ b4e44045000ac5e1d01f165c32ee1277f7fce3f0 -->
 
 # Python coding
 
@@ -6,7 +6,7 @@ Follow [coding.md](coding.md) first; this file adds what is specific to Python.
 
 ## Rules
 
-- Add docstrings for all functions and classes with NumPy style.
+- Add docstrings for all functions and classes, in the style set by `convention` under `[tool.ruff.lint.pydocstyle]` in `pyproject.toml`.
 
 ## Structure
 

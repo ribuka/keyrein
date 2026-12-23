@@ -1,4 +1,4 @@
-<!-- source: ribuka/ddviz/.agents/docs/common/commit.md @ 461d1b511373f43723c1286e6dcac55c5814bcdb -->
+<!-- source: ribuka/ddviz/.agents/docs/common/commit.md @ b4e44045000ac5e1d01f165c32ee1277f7fce3f0 -->
 
 # Commit
 
