@@ -44,7 +44,8 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | ルートの README | 英語の `README.md` と日本語の `README.ja.md` | 日本語の `README.md` だけ（2026-12-22 ユーザー判断） |
 | 名前とフォルダ | `Keyhac`、`~/.keyhac` | `keyrein`、`~/.keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
 | Keyhac 1.x の設定を取り込む案内 | 初回の起動で出す | 出さない（`keyhac/main.py` から呼び出しを外した） |
-| `CONTRIBUTING.md`、`SECURITY.md`、Issue のテンプレート | Keyhac の窓口 | keyrein 用の日本語 |
+| `SECURITY.md`、Issue のテンプレート | Keyhac の窓口 | keyrein 用の日本語 |
+| `CONTRIBUTING.md` | Keyhac の開発への参加方法 | 外した（2026-12-23 ユーザー判断）。`AGENTS.md` と README に同じことが書いてあるため |
 | `docs/installation*.md` | 本家の配布物の入れ方 | keyrein 用に書き直した |
 | `docs/ai-integration*.md` | スキルを本家のリリースから入れる | このリポジトリで `tools/build_skill_bundle.py` を実行して作る。本家のものは `~/.keyhac` を操作するため |
 | 本家のサイト用のファイルと `docs/images/` | ある | 外した。Keyhac のバナーと画面の画像のため |
@@ -67,7 +68,7 @@ git fetch upstream
 git -c merge.directoryRenames=true -c merge.ours.driver=true merge --no-ff --no-commit upstream/main
 
 # 本家で変わると戻ってくる、外したファイルを消す
-git rm -rfq --ignore-unmatch README.ja.md PRIVACY.md _config.yml _layouts docs/images docs/config-py-template.md .claude/skills/keyhac-release .claude/skills/quality-loop
+git rm -rfq --ignore-unmatch README.ja.md CONTRIBUTING.md PRIVACY.md _config.yml _layouts docs/images docs/config-py-template.md .claude/skills/keyhac-release .claude/skills/quality-loop
 
 # 本家が足した doc/ への参照を探し、docs/ に直す（本家の URL は直さない）
 git grep -nE '(^|[^a-zA-Z0-9_])doc/'
