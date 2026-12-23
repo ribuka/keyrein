@@ -72,6 +72,7 @@ from keyhac.platform import worker_thread_context
 from keyhac.ui import runtime
 from keyhac.ui.frame import Frame, Separator
 from keyhac.ui.grips import MIN_UNITS, EdgeResizer
+from keyrein.identity import APP_NAME
 
 logger = log.getLogger("Chooser")
 
@@ -239,7 +240,7 @@ class ChooserWindow:
     which is also what the balloon places with."""
 
     def __init__(self, backend, items, on_selected=None, on_canceled=None,
-                 title="Keyhac", center_on=None, clamp_to=None, matcher=None,
+                 title=APP_NAME, center_on=None, clamp_to=None, matcher=None,
                  activates=False, badge_of=None,
                  pages=None, on_page=None, pending=None, background=None,
                  source_of=None, below=None, passes_through=None,

@@ -30,6 +30,7 @@ import time
 import tracemalloc
 
 from keyhac.core import diagnostics, log
+from keyrein.identity import APP_NAME
 from desktop_io.platform.base import ProcessMemory
 
 logger = log.getLogger("Memory")
@@ -317,7 +318,7 @@ class MemoryReporter:
         rows = self._history()
         self._write_history(folder, rows)
 
-        lines = diagnostics.header("Keyhac memory report")
+        lines = diagnostics.header(f"{APP_NAME} memory report")
         lines += self._reading_guide()
         lines += self._process_section(process, rows)
         lines += self._python_section(census, collected)
@@ -386,7 +387,7 @@ class MemoryReporter:
         return lines
 
     def _stores_section(self) -> list:
-        lines = ["", "== What Keyhac holds on to ==", ""]
+        lines = ["", f"== What {APP_NAME} holds on to ==", ""]
         for name, read in self._stores:
             try:
                 lines.append(f"{name}: {read()}")

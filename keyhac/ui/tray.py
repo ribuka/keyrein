@@ -11,6 +11,7 @@ from puikit import Menu, MenuItem, SEPARATOR
 
 from keyhac.core import log
 from keyhac.ui.appearance import FONT_SIZES, THEMES
+from keyrein.identity import APP_NAME
 
 logger = log.getLogger("Tray")
 
@@ -154,7 +155,7 @@ def install_tray(console, keymap, hook) -> None:
                      checked=lambda: memory_reports.tracking),
         )),
         SEPARATOR,
-        MenuItem("Quit Keyhac", on_select=console.backend.quit),
+        MenuItem(f"Quit {APP_NAME}", on_select=console.backend.quit),
     )
     indicator = _TrayIndicator(console, items)
     indicator.show((), 0)
@@ -215,7 +216,7 @@ class _TrayIndicator:
                 on_select=self._console.show_window))
         menu = Menu(*top, *([SEPARATOR] if top else []), *self._items)
 
-        tooltip = "Keyhac"
+        tooltip = APP_NAME
         if running:
             tooltip += f" — running {', '.join(running)}"
         if unread:
@@ -280,13 +281,13 @@ class PackageSync:
         logger.info("Python packages synced: "
                     f"{', '.join(outcome.installed) or 'nothing'}")
         if outcome.pruned:
-            logger.info("Already provided by Keyhac, left out: "
+            logger.info(f"Already provided by {APP_NAME}, left out: "
                         f"{', '.join(outcome.pruned)}")
         if outcome.pending_restart:
-            logger.info("The packages in use are replaced when Keyhac next starts.")
+            logger.info(f"The packages in use are replaced when {APP_NAME} next starts.")
             return
         logger.info("Packages already imported keep their old version until "
-                    "Keyhac restarts.")
+                    f"{APP_NAME} restarts.")
         self._keymap.configure()
 
 
@@ -363,7 +364,7 @@ class MemoryReports:
         on = not self._reporter.tracking
         self._reporter.set_tracking(on)
         logger.info(
-            "Tracking Python allocations. Keyhac is slower and uses more memory "
+            f"Tracking Python allocations. {APP_NAME} is slower and uses more memory "
             "until this is switched off. Write a memory report when there is "
             "something to see." if on else "No longer tracking Python allocations.")
 

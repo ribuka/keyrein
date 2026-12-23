@@ -189,6 +189,11 @@ markers = [
 [dependency-groups]
 dev = ["keyrein[dev]", "ruff>=0.14", "ty"]
 
+[tool.uv]
+# The version comes from VERSION, which uv does not watch by itself: without
+# this, `keyrein --help` keeps the old version after a bump.
+cache-keys = [{ file = "pyproject.toml" }, { file = "VERSION" }]
+
 [tool.ruff]
 include = ["keyrein/**/*.py", "tests/keyrein/**/*.py"]
 

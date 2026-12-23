@@ -522,7 +522,7 @@ def _running_action(name: str):
 #: gate writes by itself.
 #:
 #: openWorldHint defaults to true in the spec, so it is said explicitly: these
-#: tools touch this desktop and ~/.keyhac, a closed set. start_action is the
+#: tools touch this desktop and ~/.keyrein, a closed set. start_action is the
 #: exception - an action is arbitrary code, and may reach anything.
 READ_ONLY = {"readOnlyHint": True, "openWorldHint": False}
 
@@ -747,7 +747,7 @@ class ToolRegistry:
                  self.enable_content_access,
                  _writes(destructive=False, idempotent=True)),
             Tool("list_actions",
-                 "The action classes in ~/.keyhac/extensions/ - addressed as "
+                 "The action classes in ~/.keyrein/extensions/ - addressed as "
                  "module.Class - which are running now, and how the last run "
                  "of each ended. They need no config.py entry to be listed or "
                  "run; the operator's edit comes later, to put a working one "
@@ -833,14 +833,14 @@ class ToolRegistry:
                  self.describe_keymap,
                  READ_ONLY),
             Tool("read_config",
-                 "Read ~/.keyhac/config.py - the operator's own configuration: "
+                 "Read ~/.keyrein/config.py - the operator's own configuration: "
                  "key tables, bindings, and the lines that wire up actions. "
                  "Read it before proposing any change to it.",
                  {"type": "object", "properties": {}},
                  self.read_config,
                  READ_ONLY),
             Tool("write_config",
-                 "Replace ~/.keyhac/config.py, keeping a backup. Separate from "
+                 "Replace ~/.keyrein/config.py, keeping a backup. Separate from "
                  "write_extension because the stakes differ: a module in "
                  "extensions/ is inert until something names it, while this "
                  "file runs at every start and takes the operator's key "
@@ -854,7 +854,7 @@ class ToolRegistry:
                  self.write_config,
                  _writes(destructive=True, idempotent=True)),
             Tool("list_extensions",
-                 "The files in ~/.keyhac/extensions/, with what each one "
+                 "The files in ~/.keyrein/extensions/, with what each one "
                  "holds. list_actions shows what can be *run*; this shows what "
                  "is on disk, including helper modules that define no action "
                  "class and so never appear there.",
@@ -862,7 +862,7 @@ class ToolRegistry:
                  self.list_extensions,
                  READ_ONLY),
             Tool("read_extension",
-                 "Read a module in ~/.keyhac/extensions/ - the whole file, as "
+                 "Read a module in ~/.keyrein/extensions/ - the whole file, as "
                  "it is on disk right now. **Call this before changing an "
                  "action you did not write in this conversation**: "
                  "write_extension replaces the entire file, so editing one you "
@@ -877,7 +877,7 @@ class ToolRegistry:
                  self.read_extension,
                  READ_ONLY),
             Tool("write_extension",
-                 "Save an action module into ~/.keyhac/extensions/ - the whole "
+                 "Save an action module into ~/.keyrein/extensions/ - the whole "
                  "file, replacing whatever is there and keeping a backup. This "
                  "is how you close the loop yourself: write, start_action, "
                  "get_action_result, write again - no config.py edit and no "
@@ -894,7 +894,7 @@ class ToolRegistry:
                  self.write_extension,
                  _writes(destructive=True, idempotent=True)),
             Tool("delete_extension",
-                 "Remove a module from ~/.keyhac/extensions/ - **renamed to a "
+                 "Remove a module from ~/.keyrein/extensions/ - **renamed to a "
                  "timestamped .bak- beside it rather than unlinked**, so the "
                  "operator can put it back. For what an authoring session "
                  "leaves behind: a module written under the wrong name, a "
@@ -917,7 +917,7 @@ class ToolRegistry:
                  self.delete_extension,
                  _writes(destructive=True, idempotent=False)),
             Tool("reload_config",
-                 "Reload ~/.keyhac/config.py and report whether it loaded: the "
+                 "Reload ~/.keyrein/config.py and report whether it loaded: the "
                  "first line is `loaded`, or `FAILED to load` with the "
                  "traceback below it, and the previous key tables stay active "
                  "until it loads. Use it "
@@ -945,7 +945,7 @@ class ToolRegistry:
             if node is None:
                 raise RuntimeError(
                     "nothing readable has keyboard focus - nothing at all, or "
-                    "one of Keyhac's own windows, which these tools do not "
+                    "one of keyrein's own windows, which these tools do not "
                     "read; pass app= or title=, or call list_windows")
             return node
         window = self.ui.window(app=app, title=title)
@@ -1418,7 +1418,7 @@ class ToolRegistry:
         # the authoring window has closed under a run that already happened.
         run = capture.wait_for_run(name, waited)
         if run is None:
-            return (f"{name} has not been run since Keyhac started. "
+            return (f"{name} has not been run since keyrein started. "
                     f"start_action runs it.")
         # INFO by default (issue #71): an action typing its way through a form
         # leaves thousands of keymap DEBUG lines around the two INFO lines

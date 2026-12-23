@@ -27,6 +27,7 @@ from keyhac.core import log
 from keyhac.ui.appearance import WINDOW_SURFACE, style_new_panel
 from keyhac.ui.frame import Frame
 from keyhac.ui.text import lf_lines, one_line
+from keyrein.identity import APP_NAME
 
 logger = log.getLogger("Chooser")
 
@@ -126,7 +127,7 @@ class PreviewWindow:
             base_w, base_h = self._backend.base_size
             self._window = self._backend.create_window(
                 max(1, round(w / base_w)), max(1, round(h / base_h)),
-                title="Keyhac Preview",
+                title=f"{APP_NAME} Preview",
                 # Display-only: the chooser keeps every input there is.
                 style=WindowStyle(topmost=True, resizable=False, tool=True,
                                   activates=False, movable=False,

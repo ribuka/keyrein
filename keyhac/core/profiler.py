@@ -30,6 +30,7 @@ import threading
 import time
 
 from keyhac.core import diagnostics, log
+from keyrein.identity import APP_NAME
 
 logger = log.getLogger("Profiler")
 
@@ -247,7 +248,7 @@ class _Report:
         return f"{seconds:8.3f} s {share:5.1f}%"
 
     def _summary(self) -> list[str]:
-        lines = diagnostics.header("Keyhac profile")
+        lines = diagnostics.header(f"{APP_NAME} profile")
         lines += [
             f"Captured {self.wall:.1f} s, {self.samples} samples, "
             f"aiming for one every {self.interval * 1000:g} ms",

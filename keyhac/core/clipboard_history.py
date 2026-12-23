@@ -23,7 +23,7 @@ import re
 import time
 
 from desktop_io.platform.base import ClipboardProvider, ClipboardSnapshot
-from keyhac.core import log, permissions
+from keyhac.core import log, paths, permissions
 
 logger = log.getLogger("Clipboard")
 
@@ -97,7 +97,8 @@ class ClipboardHistory:
         lazydocs: ignore
         """
         self._provider = provider
-        self.filename = filename or os.path.expanduser("~/.keyhac/clipboard.json")
+        self.filename = filename or os.path.join(
+            paths.default_data_dir(), "clipboard.json")
         self.persist = True
         self._entries: collections.OrderedDict = collections.OrderedDict()
         #: The key of the entry the clipboard holds, CONCEALED, UNSUPPORTED,

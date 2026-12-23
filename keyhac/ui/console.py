@@ -29,6 +29,7 @@ from keyhac.core.keymap import _AUTHORING_WINDOW
 from keyhac.ui.appearance import WINDOW_SURFACE, Appearance
 from keyhac.ui.frame import Frame
 from keyhac.ui.text import one_line
+from keyrein.identity import APP_NAME
 
 logger = log.getLogger("Console")
 
@@ -143,11 +144,11 @@ class ConsoleWindow:
             "gui",
             width=100,
             height=30,
-            title="Keyhac",
+            title=APP_NAME,
             # The UI font shares the base font's size; log lines are a point
             # smaller (_log_style).
             base_font=self.appearance.base_font(),
-            frame_autosave_name="KeyhacConsole",
+            frame_autosave_name=f"{APP_NAME}Console",
             # tool: no taskbar button / Alt-Tab entry on Windows (no-op on
             # macOS) — the tray icon is the app's sole persistent presence,
             # mirroring what activation_policy="accessory" gives macOS.
@@ -467,7 +468,7 @@ class ConsoleWindow:
                     timeout=None if no_timeout else _AUTHORING_WINDOW)
                 logger.info(
                     "MCP server enabled with no timeout - it stays on until "
-                    "you turn it off or quit Keyhac."
+                    f"you turn it off or quit {APP_NAME}."
                     if no_timeout else
                     f"MCP server enabled for {_AUTHORING_WINDOW // 60} minutes.")
             else:

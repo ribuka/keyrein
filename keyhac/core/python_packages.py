@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Callable
 
 from keyhac.core import log, paths
+from keyrein.identity import APP_NAME
 
 logger = log.getLogger("PyPackages")
 
@@ -227,7 +228,7 @@ def _how_to_sync() -> str:
     if in_app_bundle():
         return "Choose Advanced > Sync Python Packages in the tray menu."
     return ("Choose Advanced > Sync Python Packages in the tray menu, or run "
-            "`keyhac deps sync`.")
+            "`keyrein deps sync`.")
 
 
 @dataclass
@@ -258,7 +259,7 @@ def check(layout: Layout, host: dict[str, str] | None = None) -> Status:
         others = sorted(p.name for p in layout.root.glob("[0-9]*.[0-9]*") if p.is_dir())
         if others:
             return Status(NEEDS_SYNC, f"{layout.requirements} was synced for Python "
-                          f"{', '.join(others)}, and Keyhac now runs on {layout.version}")
+                          f"{', '.join(others)}, and {APP_NAME} now runs on {layout.version}")
         return Status(NEEDS_SYNC, f"{layout.requirements} has not been synced yet")
     if stamp.get("platform") != platform_tag():
         return Status(FOREIGN, f"{layout.target} was synced for "
@@ -269,8 +270,8 @@ def check(layout: Layout, host: dict[str, str] | None = None) -> Status:
     if host is None:
         host = host_distributions(layout)
     if stamp.get("host") != _host_digest(host):
-        return Status(NEEDS_SYNC, "Keyhac's own packages changed since the last sync "
-                      "(an upgrade, or another Keyhac install sharing the directory)",
+        return Status(NEEDS_SYNC, f"{APP_NAME}'s own packages changed since the last sync "
+                      f"(an upgrade, or another {APP_NAME} install sharing the directory)",
                       loaded=True)
     return Status(IN_SYNC, loaded=True)
 
@@ -583,6 +584,6 @@ def _pip_install(layout, python, host, log, run, popen, opener) -> None:
     if code != 0:
         conflicts = _conflict_lines(output)
         if conflicts:
-            raise SyncError("a requirement conflicts with a package Keyhac itself "
+            raise SyncError(f"a requirement conflicts with a package {APP_NAME} itself "
                             "runs on, whose version wins: " + "; ".join(conflicts))
         raise SyncError(f"pip exited with code {code}")

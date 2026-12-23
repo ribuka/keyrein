@@ -17,10 +17,9 @@ import sys
 from keyhac import __version__
 from keyhac.core import log, paths, permissions
 from keyhac.core.keymap import Keymap
+from keyrein.identity import APP_NAME, version_text
 
 logger = log.getLogger("Main")
-
-WEBSITE_URL = "https://crftwr.github.io/keyhac/"
 
 
 def main() -> int:
@@ -36,12 +35,12 @@ def main() -> int:
         from keyhac.deps_cli import main as deps_main
         return deps_main(sys.argv[2:])
 
-    parser = argparse.ArgumentParser(prog="keyhac", description="Keyhac 2")
+    parser = argparse.ArgumentParser(prog=APP_NAME, description=version_text(__version__))
     parser.add_argument("-d", "--debug", action="store_true",
                         help="enable debug logging (key events, dispatch)")
     parser.add_argument("-c", "--config", metavar="PATH", default=None,
-                        help="config file path (default: ~/.keyhac/config.py, "
-                             "or the Keyhac.exe directory in Windows portable "
+                        help="config file path (default: ~/.keyrein/config.py, "
+                             "or the directory of the exe in Windows portable "
                              "mode; created from the template if missing)")
     parser.add_argument("--no-ui", action="store_true",
                         help="run without the console window (headless, logs to stderr)")
@@ -50,10 +49,9 @@ def main() -> int:
     log.set_debug(args.debug)
 
     # First line of every run, before anything that can fail: which build this
-    # is, and where its documentation is. The console window backfills the
-    # lines logged before it opened, so it heads that too - and a run that
-    # stops at the single-instance check or the accessibility prompt has still
-    # said which version stopped.
+    # is. The console window backfills the lines logged before it opened, so it
+    # heads that too - and a run that stops at the single-instance check or the
+    # accessibility prompt has still said which version stopped.
     #
     # A banner, not a record: no level and no source name in front of it. That
     # is what print() writes here, except that print() only becomes console
@@ -65,7 +63,7 @@ def main() -> int:
     # build, or an x64 one emulated on ARM, apart by eye.
     from keyhac.core.diagnostics import python_text
     log.Console.get_instance().write(
-        f"Keyhac {__version__} - {WEBSITE_URL}\n{python_text()}\n")
+        f"{version_text(__version__)}\n{python_text()}\n")
 
     if sys.platform == "darwin":
         platform_name = "mac"
@@ -83,7 +81,7 @@ def main() -> int:
     # opens). The lock object must stay referenced until the process ends.
     instance_lock = platform_module.acquire_instance_lock()
     if instance_lock is None:
-        logger.error("Keyhac is already running.")
+        logger.error(f"{APP_NAME} is already running.")
         if not args.no_ui:
             # Feedback for a double-click launch: surface the running
             # instance (its console may be hidden to the tray).
@@ -115,13 +113,6 @@ def main() -> int:
 
     if app_paths.portable:
         logger.info(f"Portable mode: using {app_paths.data_dir}")
-    elif platform_name == "windows" and not args.no_ui and not args.config:
-        # First run on a machine upgrading from Keyhac 1.x: offer to bring the
-        # old %APPDATA%\Keyhac config across before anything reads (or
-        # template-creates) the new one.  Needs a message box, so not in
-        # --no-ui runs; and an explicit --config asked for a specific setup,
-        # which a sandbox expects to start from the template.
-        platform_module.offer_config_migration(app_paths.config_path)
 
     hook, focus_provider, native_loop = platform_module.create_platform()
 
@@ -216,7 +207,7 @@ def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
     # ~10 Hz pump tick guarantees the Python-level handler runs promptly.
     signal.signal(signal.SIGINT, lambda sig, frame: console.quit())
 
-    logger.info(f"Keyhac 2 running ({platform_name}, config: {keymap._config_path}).")
+    logger.info(f"{APP_NAME} running ({platform_name}, config: {keymap._config_path}).")
 
     try:
         console.run()
@@ -225,7 +216,7 @@ def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
         keymap.clipboard_history.flush()
         console.close()
 
-    logger.info("Keyhac 2 stopped.")
+    logger.info(f"{APP_NAME} stopped.")
     return 0
 
 
@@ -247,7 +238,7 @@ def _run_headless(keymap, hook, loop, platform_name: str, clipboard_provider) ->
     loop.call_later(0.1, health_tick)
     signal.signal(signal.SIGINT, lambda sig, frame: loop.stop())
 
-    logger.info(f"Keyhac 2 running headless ({platform_name}, "
+    logger.info(f"{APP_NAME} running headless ({platform_name}, "
                 f"config: {keymap._config_path}). Press Ctrl+C to quit.")
 
     try:
@@ -256,7 +247,7 @@ def _run_headless(keymap, hook, loop, platform_name: str, clipboard_provider) ->
         hook.uninstall()
         keymap.clipboard_history.flush()
 
-    logger.info("Keyhac 2 stopped.")
+    logger.info(f"{APP_NAME} stopped.")
     return 0
 
 

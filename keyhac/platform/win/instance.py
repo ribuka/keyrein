@@ -17,11 +17,12 @@ import ctypes
 import sys
 
 from keyhac.core import log
+from keyrein.identity import APP_NAME, INSTANCE_MUTEX_NAME
 
 logger = log.getLogger("WinInstance")
 
 #: Session-local kernel object name (no Global\\ prefix on purpose).
-_MUTEX_NAME = "crftwr.Keyhac2.SingleInstance"
+_MUTEX_NAME = INSTANCE_MUTEX_NAME
 
 if sys.platform == "win32":
     from ctypes import wintypes
@@ -88,11 +89,11 @@ def notify_already_running() -> None:
     box.  The window is matched by PuiKit's window class *and* the console
     title - the class name is a PuiKit internal pinned here deliberately; if
     it ever changes, the fallback message box still gives feedback."""
-    hwnd = user32.FindWindowW("PuiKitWindowClass", "Keyhac")
+    hwnd = user32.FindWindowW("PuiKitWindowClass", APP_NAME)
     if hwnd:
         user32.ShowWindow(hwnd, SW_SHOW)
         user32.SetForegroundWindow(hwnd)
     else:
         user32.MessageBoxW(None,
-                           "Keyhac is already running (check the system tray).",
-                           "Keyhac", MB_ICONINFORMATION)
+                           f"{APP_NAME} is already running (check the system tray).",
+                           APP_NAME, MB_ICONINFORMATION)

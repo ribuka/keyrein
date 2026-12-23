@@ -35,7 +35,7 @@ def test_idle_is_the_plain_keycap_and_no_badge():
     console, indicator = _indicator()
     indicator.show((), 0)
     title, menu, tooltip, image = console.backend.tray_calls[-1]
-    assert image == tray._tray_image(busy=False) and tooltip == "Keyhac"
+    assert image == tray._tray_image(busy=False) and tooltip == "keyrein"
     assert console.backend.tray_badges[-1] is None
     assert _labels(menu) == ["Open Console"]
 

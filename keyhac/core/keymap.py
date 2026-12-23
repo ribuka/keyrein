@@ -20,7 +20,7 @@ from desktop_io.vk import get_key_names
 from desktop_io.key import KeyCondition, KeyTable
 from desktop_io.focus import FocusCondition
 from desktop_io.runtime import Runtime
-from keyhac.core import log, permissions
+from keyhac.core import log, paths, permissions
 from desktop_io.api_marks import deprecated_alias, follow_renamed_overrides
 from desktop_io.action import ThreadedAction
 from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
@@ -231,7 +231,8 @@ class Keymap(Runtime):
 
         super().__init__(hook, focus_provider, platform)
 
-        self._config_path = config_path or os.path.expanduser("~/.keyhac/config.py")
+        self._config_path = config_path or os.path.join(
+            paths.default_data_dir(), paths.CONFIG_NAME)
         self._template_path = template_path or os.path.join(
             os.path.dirname(os.path.dirname(__file__)), "_config.py")
 

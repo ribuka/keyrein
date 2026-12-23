@@ -59,6 +59,7 @@ import urllib.request
 
 from keyhac.core import paths
 from keyhac.mcp.server import ENDPOINT_FILE, PROTOCOL_VERSION, REQUEST_TIMEOUT
+from keyrein.identity import APP_NAME
 
 #: How long to wait on the daemon before answering the client ourselves. Half
 #: of a contract with the tools, which cap what they will deliberately block
@@ -104,11 +105,11 @@ def _no_daemon(path: str) -> str:
     Shared by the offline answers, the pump's errors and --tools, which all
     reach the same daemon and fail to find it the same way.
     """
-    return (f"Keyhac's MCP server is not answering, so none of its tools can "
-            f"run. Either Keyhac is not running, or its MCP server switch is "
+    return (f"{APP_NAME}'s MCP server is not answering, so none of its tools can "
+            f"run. Either {APP_NAME} is not running, or its MCP server switch is "
             f"off: it starts off every time, and it also closes itself an hour "
             f"after being switched on. Ask the operator to tick 'AI "
-            f"Integration: MCP Server' in Keyhac's console window, or 'AI "
+            f"Integration: MCP Server' in {APP_NAME}'s console window, or 'AI "
             f"Integration > MCP Server' in its tray menu, then try again. "
             f"(endpoint: {path})")
 
@@ -124,7 +125,7 @@ def _too_slow() -> str:
     a deep tree walk on a large application - rather than one that was asked
     to wait.
     """
-    return (f"Keyhac is running and did not answer within {TIMEOUT:.0f}s. The "
+    return (f"{APP_NAME} is running and did not answer within {TIMEOUT:.0f}s. The "
             f"call is still going on inside it - nothing was cancelled, and "
             f"the MCP server is on, so this is a slow call rather than a "
             f"missing one. Ask for less of the screen at once (a narrower "
@@ -214,14 +215,14 @@ def print_tools(path: str) -> int:
         with urllib.request.urlopen(_post(endpoint, body), timeout=TIMEOUT) as reply:
             served = json.loads(reply.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
-        sys.stderr.write(f"Keyhac returned HTTP {error.code}\n")
+        sys.stderr.write(f"{APP_NAME} returned HTTP {error.code}\n")
         return 1
     except (urllib.error.URLError, OSError, ValueError) as error:
-        sys.stderr.write(f"could not reach Keyhac: {error}\n")
+        sys.stderr.write(f"could not reach {APP_NAME}: {error}\n")
         return 1
 
     if "error" in served:
-        sys.stderr.write(f"Keyhac returned an error: "
+        sys.stderr.write(f"{APP_NAME} returned an error: "
                          f"{served['error'].get('message')}\n")
         return 1
 
@@ -237,9 +238,9 @@ def main(argv: list[str] | None = None) -> int:
         epilog="With no options it reads JSON-RPC on stdin and answers on "
                "stdout, which is what an MCP client wants. --tools is for a "
                "client that has a shell but no MCP transport, and unlike the "
-               "rest of --help it needs Keyhac running with its MCP server "
+               f"rest of --help it needs {APP_NAME} running with its MCP server "
                "switch on, since the daemon is what holds the tool list.")
-    parser.add_argument("--config", help="Path to config.py, when Keyhac runs "
+    parser.add_argument("--config", help=f"Path to config.py, when {APP_NAME} runs "
                                          "with a non-default one.")
     parser.add_argument("--tools", action="store_true",
                         help="Print the daemon's tool schemas as JSON and "
@@ -301,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
                 # tick one that is already ticked.
                 if request_id is not None:
                     _respond(message, _error(
-                        request_id, f"Keyhac returned HTTP {error.code}"))
+                        request_id, f"{APP_NAME} returned HTTP {error.code}"))
                 continue
             except (urllib.error.URLError, OSError) as error:
                 if _timed_out(error):

@@ -11,13 +11,14 @@ import argparse
 
 from keyhac.core import paths
 from keyhac.core import python_packages as pp
+from keyrein.identity import APP_NAME
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="keyhac deps",
+        prog=f"{APP_NAME} deps",
         description="Install the Python packages listed in "
-                    "~/.keyhac/requirements.txt where Keyhac can import them.")
+                    f"~/.keyrein/requirements.txt where {APP_NAME} can import them.")
     parser.add_argument("-c", "--config", metavar="PATH", default=None,
                         help="config file path; requirements.txt and "
                              "site-packages/ sit beside it")
@@ -51,10 +52,10 @@ def main(argv: list[str] | None = None, layout: pp.Layout | None = None) -> int:
     for line in result.installed:
         print(f"installed: {line}")
     if result.pruned:
-        print(f"provided by Keyhac itself: {', '.join(result.pruned)}")
+        print(f"provided by {APP_NAME} itself: {', '.join(result.pruned)}")
     if result.pending_restart:
         print(f"{layout.target} is in use; the new packages take its place "
-              "when Keyhac next starts")
+              f"when {APP_NAME} next starts")
     else:
         print(f"in sync: {layout.target}")
     return 0

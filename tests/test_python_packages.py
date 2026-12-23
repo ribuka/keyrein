@@ -78,7 +78,7 @@ class TestCheck:
     def test_the_command_is_named_only_where_it_exists(self, layout, monkeypatch):
         write_requirements(layout, "requests\n")
         monkeypatch.setattr(sys, "executable", "/venv/bin/python3.14")
-        assert "keyhac deps sync" in pp.check(layout, HOST).message
+        assert "keyrein deps sync" in pp.check(layout, HOST).message
         # The app bundles are desktop apps: there is no `keyhac` command.
         monkeypatch.setattr(sys, "executable",
                             "/Applications/Keyhac.app/Contents/MacOS/Keyhac")
@@ -108,7 +108,7 @@ class TestCheck:
         synced(layout, "requests\n")
         status = pp.check(layout, {**HOST, "pyobjc-core": "12.0"})
         assert status.state == pp.NEEDS_SYNC
-        assert "Keyhac's own packages" in status.reason
+        assert "keyrein's own packages" in status.reason
 
     def test_another_platform_is_not_loaded(self, layout):
         # One config runs on both OSes, so ~/.keyhac may come from the other.

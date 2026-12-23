@@ -1,7 +1,7 @@
-"""Keyhac 2 configuration file.
+"""keyrein configuration file.
 
-This file is copied to ~/.keyhac/config.py on first run.  Edit that copy —
-Keyhac reloads it from the tray menu or the console's hook toggle.
+This file is copied to ~/.keyrein/config.py on first run.  Edit that copy —
+keyrein reloads it from the tray menu or the console's hook toggle.
 
 The same file runs on Windows and macOS.  Where the OSes genuinely differ,
 branch on `keymap.platform`; the two constants set up at the top (MOD1, the
@@ -348,7 +348,7 @@ def configure(keymap):
         # Absent when running with --no-ui, so ask before using it.
         pop = getattr(keymap, "pop_balloon", None)
         if pop:
-            pop("hello", "Keyhac is running", 2.0)
+            pop("hello", "keyrein is running", 2.0)
 
     kt[f"{MOD1}-B"] = show_balloon
 
@@ -399,7 +399,7 @@ def configure(keymap):
     kt_terminal[f"{MOD1}-K"] = "Ctrl-K"     # clear, rather than "Down"
 
     # ---- An action written for you by an agent ------------------------
-    # It goes in ~/.keyhac/extensions/ as its own module, and while the MCP
+    # It goes in ~/.keyrein/extensions/ as its own module, and while the MCP
     # endpoint is on (AI Integration > MCP Server in the tray menu) an agent
     # writes and runs it there without touching this file.  Two lines put it
     # on a key of your own:

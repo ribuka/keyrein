@@ -188,7 +188,7 @@ def test_the_tray_menu_chooses_and_ticks(console, monkeypatch):
     top = [getattr(item, "label", "-") for item in menu.items]
     assert top == ["Open Console", "Edit Config", "Reload Config", "-",
                    "Keyboard Hook", "AI Integration", "-",
-                   "Appearance", "Advanced", "-", "Quit Keyhac"]
+                   "Appearance", "Advanced", "-", "Quit keyrein"]
     entries = {getattr(item, "label", "-"): item for item in menu.items}
 
     rows = entries["Appearance"].submenu.items

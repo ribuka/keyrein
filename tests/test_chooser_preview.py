@@ -51,7 +51,7 @@ def _key(chooser, key, char=None):
 
 def _preview_windows(backend):
     return [w for w in backend.windows
-            if w.title == "Keyhac Preview" and not w._closed]
+            if w.title == "keyrein Preview" and not w._closed]
 
 
 class TestPreviewWindow:

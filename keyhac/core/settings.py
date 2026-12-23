@@ -16,7 +16,7 @@ itself remembers between runs.
 import json
 import os
 
-from keyhac.core import log, permissions
+from keyhac.core import log, paths, permissions
 
 logger = log.getLogger("Settings")
 
@@ -27,7 +27,8 @@ class Settings:
     """Load-once, write-through JSON settings store."""
 
     def __init__(self, filename: str = None):
-        self.filename = filename or os.path.expanduser("~/.keyhac/settings.json")
+        self.filename = filename or os.path.join(
+            paths.default_data_dir(), "settings.json")
         self._data: dict = {}
         self._load()
 

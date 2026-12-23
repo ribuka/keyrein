@@ -27,6 +27,8 @@ offer that reads :func:`legacy_windows_data_dir` lives in
 import os
 import sys
 
+from keyrein.identity import DATA_DIR_NAME
+
 #: The configuration script's filename, in every mode.
 CONFIG_NAME = "config.py"
 
@@ -57,8 +59,8 @@ class Paths:
 
 
 def default_data_dir() -> str:
-    """``~/.keyhac`` — where Keyhac 2 keeps everything unless told otherwise."""
-    return os.path.expanduser(os.path.join("~", ".keyhac"))
+    """``~/.keyrein`` — where keyrein keeps everything unless told otherwise."""
+    return os.path.expanduser(os.path.join("~", DATA_DIR_NAME))
 
 
 def bundle_dir() -> str | None:

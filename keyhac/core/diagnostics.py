@@ -7,6 +7,8 @@ import sys
 import sysconfig
 import time
 
+from keyrein.identity import APP_NAME, version_text
+
 #: Roughly when Keyhac started: this module is imported while it starts up.
 #: A report needs an uptime, since what it investigates tends to grow with it.
 _STARTED = time.monotonic()
@@ -29,7 +31,7 @@ def new_folder(data_dir: str, kind: str) -> str:
 def header(title: str) -> list[str]:
     """The opening lines of a report."""
     import keyhac
-    lines = [title, "", f"Keyhac {keyhac.__version__}"]
+    lines = [title, "", version_text(keyhac.__version__)]
     try:
         import puikit
         lines.append(f"PuiKit {getattr(puikit, '__version__', '?')}")
@@ -37,7 +39,7 @@ def header(title: str) -> list[str]:
         pass
     lines.append(f"{python_text()} on {sys.platform}")
     lines.append(f"Written {time.strftime('%Y-%m-%d %H:%M:%S')}, "
-                 f"{uptime_text()} after Keyhac started")
+                 f"{uptime_text()} after {APP_NAME} started")
     return lines
 
 
