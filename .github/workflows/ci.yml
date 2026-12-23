@@ -38,16 +38,18 @@ jobs:
 
       # Also installs the Python of .python-version, and fails when uv.lock is out of date.
       - name: Install dependencies
+        id: install
         run: uv sync --locked
 
       - name: Lint
         run: uv run -m ruff check --output-format github .
 
       # The later checks run even when an earlier one failed, so that one run shows every problem.
+      # Without the locked environment they do not run: uv run would update uv.lock and check other versions.
       - name: Type check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run -m ty check --output-format github
 
       - name: Test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run -m pytest -m "not slow" --tb=short -q --durations=10
