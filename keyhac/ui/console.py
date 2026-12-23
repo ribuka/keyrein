@@ -11,7 +11,7 @@ ConsoleWindow with one PuiKit implementation:
 
 The console's backend owns the process's UI event loop; the keyboard hook
 shares the same native loop (CGEventTap run-loop source on macOS, the
-GetMessage pump on Windows).  A permanent animation-tick callback pumps new
+GetMessage pump on Windows).  A repeating timer callback pumps new
 log lines into the view and doubles as the hook health tick.
 """
 
@@ -31,6 +31,7 @@ from keyhac.ui.frame import Frame
 from keyhac.ui.text import one_line
 from keyrein.features import AI_INTEGRATION
 from keyrein.identity import APP_NAME
+from keyrein.repeat import repeat
 
 logger = log.getLogger("Console")
 
@@ -286,7 +287,7 @@ class ConsoleWindow:
             self._append_line(text, level)
         self._console.pull_lines()  # already shown via lines()
         self.panel.render()
-        self.backend.request_animation_ticks(self._on_pump_tick)
+        repeat(self.backend, _HEALTH_TICK_INTERVAL, self._on_pump_tick)
 
     def _fit_captions(self) -> None:
         """Fit the shared caption width to the widest caption as drawn (the
@@ -337,7 +338,7 @@ class ConsoleWindow:
         self.panel.render()
 
     def _on_pump_tick(self) -> bool:
-        """Permanent tick (PuiKit idle pump, ~10 Hz idle): pull new log lines,
+        """Repeating timer (keyrein.repeat, ~10 Hz): pull new log lines,
         refresh the inspector fields, run the hook health check."""
         changed = False
 
