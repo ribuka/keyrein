@@ -15,10 +15,16 @@ class _Failing:
     """A callback that raises on the calls it is told to, counting them all."""
 
     def __init__(self, *failing_calls: int) -> None:
+        """Start with no calls counted.
+
+        Args:
+            *failing_calls: Which calls raise, counted from 1.
+        """
         self.calls = 0
         self._failing_calls = failing_calls
 
     def __call__(self) -> None:
+        """Count the call, and raise if it is one of those told to."""
         self.calls += 1
         if self.calls in self._failing_calls:
             raise ValueError(f"call {self.calls}")
@@ -31,11 +37,25 @@ def backend() -> MemoryBackend:
 
 
 def _fire(backend: MemoryBackend, times: int) -> None:
+    """Let the interval pass again and again.
+
+    Args:
+        backend: The backend that holds the timers.
+        times: How many intervals pass.
+    """
     for _ in range(times):
         backend.fire_timers()
 
 
 def _errors(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    """Pick out what was logged as an error.
+
+    Args:
+        caplog: The log of the test.
+
+    Returns:
+        The records, oldest first.
+    """
     return [record for record in caplog.records if record.levelno >= logging.ERROR]
 
 
@@ -81,6 +101,8 @@ def test_a_failure_after_a_success_is_logged_again(backend: MemoryBackend, caplo
 
 
 class _Hook:
+    """A healthy keyboard hook that catches no keys."""
+
     installed = True
 
     def check_health(self) -> None:
@@ -88,6 +110,8 @@ class _Hook:
 
 
 class _Keymap:
+    """The one thing the console's periodic work asks of the engine."""
+
     _mcp_server_running = False
 
 
@@ -102,6 +126,14 @@ def console(backend: MemoryBackend, monkeypatch: pytest.MonkeyPatch) -> ConsoleW
 
 
 def _screen(backend: MemoryBackend) -> str:
+    """Read what is drawn now.
+
+    Args:
+        backend: The backend that was drawn on.
+
+    Returns:
+        The lines of the screen.
+    """
     return "\n".join(backend.snapshot())
 
 
