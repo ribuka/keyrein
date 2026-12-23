@@ -23,22 +23,15 @@ class NoCheckoutError(Exception):
 def find_config(edition: Edition, directory: Path | None = None) -> Path:
     """Choose the configuration file to run.
 
-    Parameters
-    ----------
-    edition : Edition
-        The edition that will run it.
-    directory : Path | None
-        The folder to look in; ``CONFIG_DIR`` when None.
+    Args:
+        edition: The edition that will run it.
+        directory: The folder to look in; ``CONFIG_DIR`` when None.
 
-    Returns
-    -------
-    Path
+    Returns:
         The first of the edition's files that exists. The others are not read.
 
-    Raises
-    ------
-    NoCheckoutError
-        When the folder does not hold the shared configuration.
+    Raises:
+        NoCheckoutError: When the folder does not hold the shared configuration.
     """
     directory = directory or CONFIG_DIR
     shared = directory / SHARED_CONFIG_NAME
@@ -51,14 +44,10 @@ def find_config(edition: Edition, directory: Path | None = None) -> Path:
 def state_dir(edition: Edition) -> Path:
     """Say where the edition keeps the clipboard history and the app settings.
 
-    Parameters
-    ----------
-    edition : Edition
-        The edition.
+    Args:
+        edition: The edition.
 
-    Returns
-    -------
-    Path
+    Returns:
         Its folder under ``%LOCALAPPDATA%``, which may not exist yet.
     """
     local = os.environ.get("LOCALAPPDATA")

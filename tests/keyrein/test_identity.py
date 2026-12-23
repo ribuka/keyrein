@@ -34,14 +34,10 @@ def test_help_introduces_the_app_as_keyrein() -> None:
 def _shown_strings(source: str) -> Iterator[str]:
     """Yield the string constants of a module that are not docstrings.
 
-    Parameters
-    ----------
-    source : str
-        The module's source code.
+    Args:
+        source: The module's source code.
 
-    Yields
-    ------
-    str
+    Yields:
         Each constant.
     """
     tree = ast.parse(source)

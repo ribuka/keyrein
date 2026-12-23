@@ -29,6 +29,7 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 
 - 開発版は、コンソールの題名とトレイに `keyrein (dev)` と出る。トレイアイコンは紫。普段使いのトレイは、休んでいる間 `paused while keyrein (dev) is running` と出る。
 - 開発版が動いている間は、「Keyboard hook」を外していても、応答しなくなっていても、普段使いは休み続ける。
+- 普段使いを起動しているワークツリーで `pyproject.toml` か `VERSION` が変わると、`uv run` は `keyrein.exe` を置き換えられずに失敗する（2026-12-23 に確認）。普段使いを終了してから `uv sync` を実行する。
 - 普段使いがこの機能より前の版だと、休まない。両方がキーを処理するので、普段使いを先に更新する。
 - `extensions/`、`requirements.txt`、`mcp.json` は、普段使いも開発版も同じ `config/` にある。`keyrein deps` と `keyhac-mcp-bridge` は、開発版と同じワークツリーから実行すれば、そのまま届く。
   - `--config` でほかの場所の設定を指した開発版では、どちらのコマンドにも同じ `--config <設定ファイル>` を付ける。

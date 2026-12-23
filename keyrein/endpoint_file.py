@@ -82,12 +82,9 @@ _INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
 def publish(path: str, endpoint: dict[str, object]) -> None:
     """Write the file, replacing the one of a server started earlier.
 
-    Parameters
-    ----------
-    path : str
-        The file.
-    endpoint : dict[str, object]
-        What to write as JSON: ``token``, ``port``, and the rest.
+    Args:
+        path: The file.
+        endpoint: What to write as JSON: ``token``, ``port``, and the rest.
     """
     # Written over, a file would keep the access rights it was made with.
     Path(path).unlink(missing_ok=True)
@@ -98,12 +95,9 @@ def publish(path: str, endpoint: dict[str, object]) -> None:
 def withdraw(path: str, token: str) -> None:
     """Delete the file, unless another server has published its own since.
 
-    Parameters
-    ----------
-    path : str
-        The file.
-    token : str
-        The token of the server that is stopping.
+    Args:
+        path: The file.
+        token: The token of the server that is stopping.
     """
     with suppress(OSError, ValueError, KeyError, TypeError):
         published = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -114,14 +108,10 @@ def withdraw(path: str, token: str) -> None:
 def _create_private(path: str) -> int:
     """Create a file only this user, administrators, and Windows can open.
 
-    Parameters
-    ----------
-    path : str
-        The file, which must not exist.
+    Args:
+        path: The file, which must not exist.
 
-    Returns
-    -------
-    int
+    Returns:
         A file descriptor open for writing.
     """
     # P: protected, so that the folder adds nothing. FA: full access for

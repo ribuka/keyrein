@@ -54,10 +54,8 @@ class Everyday:
     def __init__(self, config: Path) -> None:
         """Load the configuration; the hook is not installed yet.
 
-        Parameters
-        ----------
-        config : Path
-            Where to write the configuration.
+        Args:
+            config: Where to write the configuration.
         """
         config.write_text(CONFIG, encoding="utf-8")
         self.dev_runs = False
@@ -80,9 +78,7 @@ class Everyday:
     def press(self, *keys: int) -> list[bool]:
         """Press the keys in order and release them in reverse.
 
-        Returns
-        -------
-        list[bool]
+        Returns:
             Whether each event was consumed.
         """
         self.hook.sent.clear()
@@ -109,9 +105,7 @@ class Everyday:
 def everyday(tmp_path: Path) -> Everyday:
     """Provide an everyday keyrein.
 
-    Returns
-    -------
-    Everyday
+    Returns:
         With its hook not installed.
     """
     return Everyday(tmp_path / "config.py")
@@ -183,9 +177,7 @@ class _Backend(MemoryBackend):
 def run_console(monkeypatch: pytest.MonkeyPatch, sigint: None) -> Callable[..., None]:
     """Provide a function that runs keyrein with its window, in memory.
 
-    Returns
-    -------
-    Callable[..., None]
+    Returns:
         Runs the given function in place of the event loop, as the everyday
         edition unless told another.
     """
@@ -347,9 +339,7 @@ def start(monkeypatch: pytest.MonkeyPatch, mutex_name: str) -> Callable[..., int
     The dev edition gets a mutex of the test's own, since the real one would
     pause the keyrein in use on this PC.
 
-    Returns
-    -------
-    Callable[..., int]
+    Returns:
         Takes the arguments and returns the exit code.
     """
     monkeypatch.setattr("keyhac.tls.use_os_trust_store", lambda: None)

@@ -21,9 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Stand in for the checkout's ``config/``, so the developer's own is not read.
 
-    Returns
-    -------
-    Path
+    Returns:
         The folder, holding only the shared configuration.
     """
     folder = tmp_path / "checkout" / "config"
@@ -37,9 +35,7 @@ def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def local_app_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point the home and ``%LOCALAPPDATA%`` at empty folders.
 
-    Returns
-    -------
-    Path
+    Returns:
         The local app data folder.
     """
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))

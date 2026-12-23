@@ -17,21 +17,15 @@ REPOSITORY_URL = "https://github.com/ribuka/keyrein"
 class Edition:
     """One of the keyreins that can run side by side, and what is its own.
 
-    Attributes
-    ----------
-    name : str
-        What the user sees: the window title, the tray, the log.
-    mutex_name : str
-        The Windows mutex that keeps a second one from starting in a session.
-        Its existence also tells others that this edition is running.
-    state_dir_name : str
-        The folder under ``%LOCALAPPDATA%`` for the clipboard history and the
-        app settings.
-    config_names : tuple[str, ...]
-        The files in the checkout's ``config/`` this edition can run. Only the
-        first that exists is read.
-    tray_icon : str
-        The idle tray icon, a file in ``keyhac/ui/assets/``.
+    Attributes:
+        name: What the user sees: the window title, the tray, the log.
+        mutex_name: The Windows mutex that keeps a second one from starting in a
+            session. Its existence also tells others that this edition is running.
+        state_dir_name: The folder under ``%LOCALAPPDATA%`` for the clipboard history
+            and the app settings.
+        config_names: The files in the checkout's ``config/`` this edition can run. Only
+            the first that exists is read.
+        tray_icon: The idle tray icon, a file in ``keyhac/ui/assets/``.
     """
 
     name: str
@@ -63,16 +57,11 @@ DEV = Edition(
 def version_text(keyhac_version: str, name: str = APP_NAME) -> str:
     """Say which build is running.
 
-    Parameters
-    ----------
-    keyhac_version : str
-        The version of Keyhac this build is based on.
-    name : str
-        The name of the edition.
+    Args:
+        keyhac_version: The version of Keyhac this build is based on.
+        name: The name of the edition.
 
-    Returns
-    -------
-    str
+    Returns:
         Both versions, such as ``keyrein 0.1.0 (Keyhac 2.10.1)``.
     """
     return f"{name} {version(APP_NAME)} (Keyhac {keyhac_version})"

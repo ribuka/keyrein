@@ -35,14 +35,10 @@ def mutex_exists(name: str) -> bool:
     Takes about 2 microseconds, so a key hook callback can ask. Windows closes
     the mutex however its process ends.
 
-    Parameters
-    ----------
-    name : str
-        The name of the mutex.
+    Args:
+        name: The name of the mutex.
 
-    Returns
-    -------
-    bool
+    Returns:
         True also when the mutex cannot be opened for another reason than not
         existing, such as one made by a process running as administrator.
     """
@@ -61,10 +57,8 @@ class StandAside:
     a switch is already right, and on a timer, so that a modifier the dev one
     left held is let go of without waiting for a key.
 
-    Attributes
-    ----------
-    active : bool
-        Whether the last check found the dev keyrein running.
+    Attributes:
+        active: Whether the last check found the dev keyrein running.
     """
 
     def __init__(
@@ -72,14 +66,10 @@ class StandAside:
     ) -> None:
         """Start out handling the keys.
 
-        Parameters
-        ----------
-        keymap : Keymap
-            The engine that stands aside.
-        hook : WinInputHook
-            Its keyboard hook.
-        dev_is_running : Callable[[], bool]
-            Asked on every check.
+        Args:
+            keymap: The engine that stands aside.
+            hook: Its keyboard hook.
+            dev_is_running: Asked on every check.
         """
         self.active = False
         self._keymap = keymap
@@ -89,9 +79,7 @@ class StandAside:
     def check(self) -> bool:
         """Follow the dev keyrein's start or end.
 
-        Returns
-        -------
-        bool
+        Returns:
             Whether to leave the keys alone now.
         """
         running = self._dev_is_running()

@@ -13,9 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def _git(folder: Path, *arguments: str) -> str:
     """Run git without the settings of the user or the calling repository.
 
-    Returns
-    -------
-    str
+    Returns:
         What it wrote to stderr.
     """
     environ = {
@@ -40,9 +38,7 @@ def _git(folder: Path, *arguments: str) -> str:
 def clone(tmp_path: Path) -> Path:
     """Make a repository with the hook turned on.
 
-    Returns
-    -------
-    Path
+    Returns:
         Its main worktree.
     """
     main = tmp_path / "main worktree"
@@ -60,9 +56,7 @@ def clone(tmp_path: Path) -> Path:
 def _add_worktree(clone: Path) -> Path:
     """Add a worktree beside the clone.
 
-    Returns
-    -------
-    Path
+    Returns:
         The ``keymap.local.py`` it has or would have.
     """
     _git(clone, "worktree", "add", "../new", "-b", "new")

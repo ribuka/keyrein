@@ -16,9 +16,7 @@ from keyrein import endpoint_file
 def shared_folder(tmp_path: Path) -> Path:
     """Make a folder every account of the PC can read, as one outside the profile is.
 
-    Returns
-    -------
-    Path
+    Returns:
         The folder.
     """
     folder = tmp_path / "config"
@@ -32,9 +30,7 @@ def shared_folder(tmp_path: Path) -> Path:
 def _users_can_open(path: Path) -> bool:
     """Say whether the Users group appears in the file's access rights.
 
-    Returns
-    -------
-    bool
+    Returns:
         True when it does.
     """
     saved = path.parent / "acl.txt"

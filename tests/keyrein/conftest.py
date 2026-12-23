@@ -24,10 +24,8 @@ class MutexHolder:
     def __init__(self, name: str) -> None:
         """Start the process, and return once it holds the mutex.
 
-        Parameters
-        ----------
-        name : str
-            The name of the mutex.
+        Args:
+            name: The name of the mutex.
         """
         self._process = subprocess.Popen(
             [sys.executable, "-c", _HOLD_MUTEX, name],
@@ -53,9 +51,7 @@ class MutexHolder:
 def mutex_name() -> str:
     """Name a mutex no running keyrein uses.
 
-    Returns
-    -------
-    str
+    Returns:
         A name of this test's own.
     """
     return f"keyrein.pytest.{uuid.uuid4()}"
@@ -65,9 +61,7 @@ def mutex_name() -> str:
 def hold_mutex(mutex_name: str) -> Iterator[Callable[[], MutexHolder]]:
     """Provide a function that starts a process holding the mutex.
 
-    Yields
-    ------
-    Callable[[], MutexHolder]
+    Yields:
         Starts one. Those left running are ended after the test.
     """
     started: list[MutexHolder] = []
