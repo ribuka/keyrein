@@ -3,7 +3,7 @@
 Python で設定を書く、Windows 用のキーボードカスタマイズアプリ。レイヤー、マクロ、IME の切り替えを、リモートデスクトップ（RDP）越しでも使えるようにすることを目指している。
 
 - 開発中（0.x）。exe やインストーラーはまだなく、ソースから起動する。
-- 対象は Windows だけ。macOS は対象外で、元にした Keyhac の macOS 用のコードが残っているが、動作の確認も修正もしない。
+- 対象は Windows だけ。macOS では動かないので、元にした [Keyhac 2](https://github.com/crftwr/keyhac) を使う。
 
 ## Quickstart
 

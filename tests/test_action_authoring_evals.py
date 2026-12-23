@@ -42,8 +42,8 @@ ACTIONS = sorted(p for p in EXAMPLES.rglob("*.py")
 def test_the_examples_were_found_at_all():
     """Guards the glob: a layout change that empties it must fail loudly rather
     than silently checking nothing, which is the failure mode it exists to fix."""
-    assert len(ACTIONS) >= 6
-    assert {p.parent.name for p in ACTIONS} == {"mac", "win"}
+    assert len(ACTIONS) >= 5
+    assert {p.parent.name for p in ACTIONS} == {"win"}
 
 
 @pytest.mark.parametrize("action", ACTIONS, ids=lambda p: f"{p.parent.name}/{p.name}")

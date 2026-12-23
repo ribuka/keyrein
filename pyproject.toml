@@ -138,13 +138,11 @@ Upstream = "https://github.com/crftwr/keyhac"
 packages = [
     "desktop_io",
     "desktop_io.platform",
-    "desktop_io.platform.mac",
     "desktop_io.platform.win",
     "keyhac",
     "keyhac.core",
     "keyhac.mcp",
     "keyhac.platform",
-    "keyhac.platform.mac",
     "keyhac.platform.win",
     "keyhac.ui",
     "keyrein",

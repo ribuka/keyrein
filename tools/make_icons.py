@@ -7,12 +7,6 @@ same on macOS and Windows with no image tooling installed:
 
 - ``art/icon.svg`` — the color keycap (keyhac-win's app-icon design).
   Rendered here into every raster target.
-- ``art/MenuExtraTemplate.svg`` — the macOS menu bar extra (line-art
-  keycap, template alpha). Rendered here into the 1x/2x PNG pair; it is
-  deliberately *not* loaded as SVG at runtime — macOS caches a
-  system-side rasterization of vector status-item images by file
-  identity, and an in-place edit of the SVG left menu bars compositing
-  the stale raster of the old artwork (see the comment in the SVG).
 
 Raster targets (all checked in; re-run only when the artwork changes):
 
@@ -20,18 +14,10 @@ Raster targets (all checked in; re-run only when the artwork changes):
   16/20/24/32/40/48 px as classic 32bpp BMP entries (the tray's small-icon
   metric across DPI scales, maximum shell compatibility), 64/128/256 px as
   PNG entries (Vista+) for Explorer's large views.
-- ``keyhac/ui/assets/keyhac.icns`` — macOS app icon for the bundled app
-  (docs/dev/packaging.md), PNG entries in the ic07-ic14 slots, 32 to 1024 px.
-- ``keyhac/ui/assets/MenuExtraTemplate.png`` + ``@2x`` — the menu bar
-  extra at 19x18 pt (the 19x18 canvas at exact 1x/2x scale; puikit's
-  tray loader pairs the @2x sibling and applies the AppKit "…Template"
-  naming convention).
-- ``keyhac/ui/assets/MenuExtraBusyTemplate.png`` + ``@2x`` and
-  ``keyhac/ui/assets/keyhac-busy.ico`` — the tray while an action runs
-  (issue #141). *Derived* from the two masters above rather than kept as
-  SVGs of their own, so the busy keycap cannot drift from the normal one:
-  the menu bar extra gets its key top filled with ink (a template is shape
-  only), the tray icon its key top recolored amber.
+- ``keyhac/ui/assets/keyhac-busy.ico`` — the tray while an action runs
+  (issue #141). *Derived* from the master above rather than kept as an SVG
+  of its own, so the busy keycap cannot drift from the normal one: its key
+  top is recolored amber.
 - ``windows_app/resources/Assets/*.png`` — the MSIX / Microsoft Store
   tiles (``windows_app/build_msix.ps1`` copies the directory into the
   package payload): the scale-100 sizes the AppxManifest references,
@@ -250,29 +236,12 @@ def build():
     ico = ico_bytes(bmp_images=[render(s) for s in (16, 20, 24, 32, 40, 48)],
                     png_images=[render(s) for s in (64, 128, 256)])
 
-    # macOS app icon.
-    sizes = sorted({size for size, _t in _ICNS_SLOTS})
-    icns = icns_bytes({s: render(s) for s in sizes})
-
-    # macOS menu bar extra: the 19x18 canvas renders at exactly scale 1
-    # (38x36 at exactly 2).
-    template = (ART / "MenuExtraTemplate.svg").read_text(encoding="utf-8")
-    busy_template = _busy_template(template)
     busy = _busy_icon(source)
     busy_ico = ico_bytes(
         bmp_images=[svgrender.render(busy, s) for s in (16, 20, 24, 32, 40, 48)])
 
     return {
         ASSETS / "keyhac.ico": ico,
-        ASSETS / "keyhac.icns": icns,
-        ASSETS / "MenuExtraTemplate.png":
-            png_bytes(svgrender.render(template, 19, 18)),
-        ASSETS / "MenuExtraTemplate@2x.png":
-            png_bytes(svgrender.render(template, 38, 36)),
-        ASSETS / "MenuExtraBusyTemplate.png":
-            png_bytes(svgrender.render(busy_template, 19, 18)),
-        ASSETS / "MenuExtraBusyTemplate@2x.png":
-            png_bytes(svgrender.render(busy_template, 38, 36)),
         ASSETS / "keyhac-busy.ico": busy_ico,
         # MSIX / Microsoft Store tiles (referenced by the AppxManifest that
         # windows_app/build_msix.ps1 emits).
