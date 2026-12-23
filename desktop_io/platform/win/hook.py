@@ -720,6 +720,9 @@ class WinInputHook(InputHook):
         events += [(vk, False) for vk in held]
         self.send(events)
 
+    def is_pressed(self, vk: int) -> bool:
+        return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
     def keyboard_layout(self) -> str:
         # GetKeyboardType(0) == 7 means a Japanese keyboard (keyhac-win rule)
         return "jis" if user32.GetKeyboardType(0) == 7 else "ansi"

@@ -121,6 +121,10 @@ class _Application(FakeInputHook):
             self._receive(code, down)
         super().send(events, replay)
 
+    def is_pressed(self, vk: int) -> bool:
+        """Tell what Windows would: a press keyrein took is not known to it."""
+        return get_key_names().vk_to_str(vk) in self.held
+
     def send_text(self, s: str) -> None:
         """Note the text keyrein types."""
         self.received.append(repr(s))
@@ -128,7 +132,7 @@ class _Application(FakeInputHook):
 
     def key(self, vk: int, down: bool, kind: str = "real") -> bool:
         """Press or release a key, and note it unless keyrein takes it."""
-        consumed = super().key(vk, down, kind)
+        consumed = self.installed and super().key(vk, down, kind)
         if not consumed:
             self._receive(vk, down)
         return consumed

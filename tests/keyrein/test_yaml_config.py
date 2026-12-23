@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from desktop_io.platform.win import hook
 from desktop_io.vk import get_key_names
 from keyhac.core.clipboard_history import ClipboardHistory
 from keyhac.core.keymap import Keymap
@@ -317,41 +318,80 @@ def test_a_reload_does_not_forget_a_blocked_key(keyboard: Start) -> None:
     assert board.released[-1] == "F13"
 
 
-def test_a_release_missed_while_the_hook_was_off_does_not_matter(
-    keyboard: Start,
-) -> None:
-    """The next press decides anew, whether the last one was blocked or not."""
-    board = keyboard(BLOCKING)
+class _Switch:
+    """The console's check box for the keyboard hook."""
 
-    def release_while_off(*names: str) -> None:
-        """Turn the hook off, release the keys, and turn it on, as the console does."""
-        board.hook.uninstall()
-        board.hook.held -= set(names)
-        assert board.keymap.configure()
-        board.hook.install(
-            board.keymap._on_key_event,
-            board.keymap._on_hook_restored,
-            board.keymap._on_mouse_event,
+    def __init__(self, board: Keyboard) -> None:
+        """Start with the hook on."""
+        self._board = board
+
+    def off(self) -> None:
+        """Take the hook out: the application gets every key from now on."""
+        self._board.hook.uninstall()
+
+    def on(self) -> None:
+        """Load the configuration, and put the hook back."""
+        keymap = self._board.keymap
+        assert keymap.configure()
+        self._board.hook.install(
+            keymap._on_key_event, keymap._on_hook_restored, keymap._on_mouse_event
         )
 
+
+def test_a_key_seen_before_the_hook_was_off_can_be_blocked(keyboard: Start) -> None:
+    """Its release was missed, and the next press is blocked as a whole."""
+    board = keyboard(BLOCKING)
+    switch = _Switch(board)
     assert board.down("Space") == ["Space"]
-    release_while_off("Space")
+    switch.off()
+    board.up("Space")
+    switch.on()
     board.released.clear()
     assert board.tap("Muhenkan", "Space") == []
     assert "Space" not in board.released
 
+
+def test_a_key_blocked_before_the_hook_was_off_is_seen_released(
+    keyboard: Start,
+) -> None:
+    """The application got a press of it while the hook was off."""
+    board = keyboard(BLOCKING)
+    switch = _Switch(board)
     board.down("Muhenkan", "Space")
-    release_while_off("Muhenkan", "Space")
-    assert board.tap("Space") == ["Space"]
+    switch.off()
+    board.up("Space", "Muhenkan")
+    assert board.down("Space") == ["Space"]
+    switch.on()
+    board.up("Space")
     assert board.held == set()
 
 
+def test_a_key_whose_repeats_are_blocked_is_seen_released(keyboard: Start) -> None:
+    """Ctrl + Space is not assigned; Space alone is, and is what repeats later."""
+    board = keyboard("keys: {Space: block}")
+    assert board.down("LCtrl", "Space") == ["Ctrl-Space"]
+    board.up("LCtrl")
+    assert board.down("Space", "Space") == []
+    board.up("Space")
+    assert board.held == set()
+
+
+@pytest.mark.parametrize(
+    ("state", "pressed"), [(0, False), (1, False), (-0x8000, True), (-0x7FFF, True)]
+)
+def test_windows_is_asked_whether_a_key_is_down_now(
+    monkeypatch: pytest.MonkeyPatch, state: int, pressed: bool
+) -> None:
+    """The lowest bit only says that it was pressed at some time before."""
+    monkeypatch.setattr(hook.user32, "GetAsyncKeyState", lambda _code: state)
+    assert hook.WinInputHook().is_pressed(0x20) is pressed
+
+
 def test_a_key_held_since_before_the_layer_is_seen_released(keyboard: Start) -> None:
-    """The application saw it pressed, and only the layer key repeats after that."""
+    """The application saw it pressed, whatever the layer does with its repeats."""
     board = keyboard(BLOCKING)
     assert board.down("Z") == ["Z"]
-    assert board.down("Muhenkan", "Muhenkan") == []
-    assert board.held == {"Z"}
+    assert board.down("Muhenkan", "Z") == []
     board.up("Z", "Muhenkan")
     assert board.held == set()
 

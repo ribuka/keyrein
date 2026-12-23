@@ -149,26 +149,7 @@ class YamlConfig:
         if key.oneshot:
             return None
         if not key.down:
-            if key.vk not in keymap.blocked_keys:
-                return None
-            keymap.blocked_keys.remove(key.vk)
-            return _do_nothing
-        action = self._press_in_layer(keymap, key)
-        if action is None:
-            # Its release may have been missed, while the hook was off.
-            keymap.blocked_keys.discard(key.vk)
-        return action
-
-    def _press_in_layer(self, keymap: "Keymap", key: KeyCondition) -> object | None:
-        """Answer for the press of a key, as `layer_action` does.
-
-        Args:
-            keymap: The engine.
-            key: The key, with the modifiers held.
-
-        Returns:
-            What to do, or None to leave the key alone.
-        """
+            return _release(keymap, key.vk)
         layer = self._active_layer(key.mod)
         if layer is None:
             return None
@@ -272,6 +253,26 @@ def _now() -> datetime.datetime:
 
 def _do_nothing() -> None:
     """Take the key, and send nothing."""
+
+
+def _release(keymap: "Keymap", code: int) -> Callable[[], None] | None:
+    """Answer for the release of a key: a blocked one is kept back as well.
+
+    Windows is asked too. A key it takes for held was let through at some point,
+    before a repeat of it was blocked or while the hook was off, and would stay
+    held in the application without its release.
+
+    Args:
+        keymap: The engine.
+        code: The virtual key code of the key.
+
+    Returns:
+        What to do, or None to leave the release alone.
+    """
+    if code not in keymap.blocked_keys:
+        return None
+    keymap.blocked_keys.remove(code)
+    return None if keymap._hook.is_pressed(code) else _do_nothing
 
 
 def _blocking(keymap: "Keymap", code: int) -> Callable[[], None]:

@@ -240,7 +240,7 @@ class Keymap(Runtime):
             os.path.dirname(os.path.dirname(__file__)), "_config.py")
 
         self.config = None                  # what configure() loaded last
-        self.blocked_keys = set()           # held down, and kept from the application
+        self.blocked_keys = set()           # pressed last without the application seeing it
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable
