@@ -13,11 +13,8 @@ Python で設定を書く、Windows 用のキーボードカスタマイズア�
 ソースから起動するには、[uv](https://docs.astral.sh/uv/) を入れて、次を実行する。
 
 ```powershell
-# 依存パッケージを入れる
-uv sync
-
-# 起動する
-uv run keyrein
+# 起動する（初回は依存パッケージも入る）
+uv run --no-dev keyrein
 ```
 
 - 最初は `config/keymap.py` の割り当てで動く。自分用にするには、`config/keymap.local.py` に写して起動し直す。その後は、トレイのメニューの Edit Config で編集し、Reload Config で反映する。

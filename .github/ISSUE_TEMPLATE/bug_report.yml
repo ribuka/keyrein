@@ -45,5 +45,5 @@ body:
     id: log
     attributes:
       label: コンソールの出力
-      description: "`uv run keyrein -d` で起動すると詳しく出る。押したキーも記録されるので、公開したくない内容は消す"
+      description: "`uv run --no-dev keyrein -d` で起動すると詳しく出る。押したキーも記録されるので、公開したくない内容は消す"
       render: text
