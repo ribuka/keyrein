@@ -24,7 +24,7 @@ uv run keyrein --dev
 uv run keyrein --dev --config <設定ファイル>
 
 # 応答しなくなった開発版を強制終了する。普段使いは自動で処理を再開する
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name='python.exe' or name='keyrein.exe'\" | Where-Object CommandLine -match 'keyrein.*--dev' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
+powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Name -in python.exe,keyrein.exe | Where-Object CommandLine -match keyrein.*--dev | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }'
 ```
 
 - 開発版は、コンソールの題名とトレイに `keyrein (dev)` と出る。トレイアイコンは紫。普段使いのトレイは、休んでいる間 `paused while keyrein (dev) is running` と出る。
@@ -41,6 +41,12 @@ powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"name='py
 - 調べる場所は `Keymap._on_key_event()` の先頭。フックは `main.py` の 2 か所と `console.py` の `_on_hook_toggle()` で付けていて、どれもこのメソッドを渡している。
 - 調べるのにかかる時間（2026-12-23、Python 3.15.3t、10 万回を 3 回ずつ）：中央値 1.4〜2.2 µs、99.9% が 8 µs 未満、最大 160 µs。フックの制限時間の約 300 ms に対して十分短い。
 - 休み始めと再開のたびに、エンジンの修飾キー、単押し、マルチストロークの状態を消し、Windows が押下中とみなす修飾キーを離す。その間も押し続けていた修飾キーは、押し直しが要る。
+- 実機で確かめたこと（2026-12-23、RDP を接続した開発用の PC。キーは同じ PC のプログラムから自前のウィンドウに送った）：
+  - 開発版の起動中は開発版の割り当てだけが効き、普段使いにだけある割り当ては元のキーのまま届いた。
+  - 開発版の正常終了と強制終了の後は、どちらも普段使いの割り当てが操作なしで効いた。
+  - 開発版が送った Shift を押したままにして強制終了しても、Shift は離された。どの場面でも、押されたままのキーは残らなかった。
+  - 2 つ目の開発版は終了コード 1 で終わり、先に動いている開発版の窓だけが前に出た。トレイでは紫と青緑のアイコンが並んだ。
+  - 接続元のキーボードから RDP 越しに打った場合は、まだ確かめていない。
 
 ## 設定とデータの置き場所（2026-12-23 ユーザー判断）
 
@@ -73,8 +79,9 @@ git config core.hooksPath .githooks
 
 ## テスト
 
-- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1874、失敗 1、スキップ 154。
+- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1912、失敗 1、スキップ 154。
 - 失敗の 1 件は `tests/test_mcp.py::test_the_endpoint_file_is_private_and_complete`。本家のテストが `icacls` の日本語の出力を UTF-8 として読むため（Python 3.15 は UTF-8 が既定）。keyrein の不具合ではない。
+- RDP の切断中は、`tests/test_win_hook_recovery.py` の 3 件も失敗する。キーの入力がロック画面の側に移るため。接続中に実行する。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテスト。
 - 複数のプロセスに分けるときは、それぞれの中でテストのファイルを名前順に並べる。`tests/test_win_uielement.py` の後に `tests/test_api_snapshot.py` を実行すると、前者が `Keymap.get_instance` を元と違う形で戻すため失敗する。
 - CI はまだない。本家にもなく、本家はリリースの前に仮想マシンで全件を実行している（[testing.md](../dev/testing.md)）。

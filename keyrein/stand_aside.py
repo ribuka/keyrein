@@ -7,11 +7,15 @@ handled by the everyday one, which hides the failure.
 import ctypes
 from collections.abc import Callable
 from ctypes import wintypes
+from typing import TYPE_CHECKING
 
-from desktop_io.platform.win.hook import WinInputHook
 from keyhac.core import log
 from keyhac.core.keymap import Keymap
 from keyrein.identity import DEV
+
+if TYPE_CHECKING:
+    # keyhac must be imported before desktop_io, which importing this would not do.
+    from desktop_io.platform.win.hook import WinInputHook
 
 logger = log.getLogger("StandAside")
 
@@ -64,7 +68,7 @@ class StandAside:
     """
 
     def __init__(
-        self, keymap: Keymap, hook: WinInputHook, dev_is_running: Callable[[], bool]
+        self, keymap: Keymap, hook: "WinInputHook", dev_is_running: Callable[[], bool]
     ) -> None:
         """Start out handling the keys.
 
