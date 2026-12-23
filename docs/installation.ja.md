@@ -28,6 +28,8 @@ keyrein は自分からはインターネットに接続しません。例外は
 
 更新するには、keyrein を終了し、`keyrein` フォルダの中の `config\` 以外を消してから、新しい zip を上に展開します。
 [ポータブルモード](#ポータブルモード-windows)では、そこに書いたファイルも残します。
+`--config` で指定する設定ファイルを `keyrein` フォルダの中に置いているときは、そのファイルと、隣にある
+`clipboard.json`、`settings.json`、`extensions\`、`requirements.txt` も残します。
 `config\keymap.py` は置き換わるので、自分用の割り当ては `config\keymap.local.py` に書きます。
 
 ### ソース

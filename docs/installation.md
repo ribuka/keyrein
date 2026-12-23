@@ -28,7 +28,9 @@ There is no installer. Unpack a zip and run it:
 - Options such as `--config PATH` work as they do from source: `keyrein.exe --config PATH`.
 
 To update, quit keyrein, delete everything in the `keyrein` folder except `config\`, and unpack the new zip over it. In
-[portable mode](#portable-mode-windows), keep the files listed there too. `config\keymap.py` is replaced, so put your own
+[portable mode](#portable-mode-windows), keep the files listed there too. If the file you name with `--config` is in the
+`keyrein` folder, keep it and everything beside it that keyrein wrote (`clipboard.json`, `settings.json`) or you added
+(`extensions\`, `requirements.txt`). `config\keymap.py` is replaced, so put your own
 assignments in `config\keymap.local.py`.
 
 ### From source

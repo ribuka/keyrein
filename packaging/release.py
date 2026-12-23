@@ -9,17 +9,21 @@ Two commands, each run with ``uv run --no-project packaging/release.py``:
 - ``publish --tag v<VERSION> --zip <zip>`` creates the release as a draft
   when there is none (it reuses a draft left by an earlier run), attaches the
   zip (replacing one of the same name) and then publishes the draft. When the
-  release is already published, it only replaces the zip. If a step fails, it
-  stops with exit code 1 before the release is published.
+  release is already published, it only replaces the zip, and never leaves the
+  release without one. If a step fails, it stops with exit code 1 before the
+  release is published.
 
 ``gh`` needs ``GH_TOKEN`` and, outside a checkout, ``GH_REPO``.
 """
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 Gh = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
@@ -58,12 +62,15 @@ def _failure(args: list[str], done: subprocess.CompletedProcess[str]) -> GhError
     return GhError(f"gh {command} failed ({done.returncode}): {done.stderr.strip()}")
 
 
-def _check(gh: Gh, args: list[str]) -> None:
+def _check(gh: Gh, args: list[str]) -> str:
     """Run ``gh`` and fail unless it exits with 0.
 
     Args:
         gh: Runs ``gh``.
         args: The arguments after ``gh``.
+
+    Returns:
+        Its standard output.
 
     Raises:
         GhError: When it exits with another code.
@@ -71,6 +78,7 @@ def _check(gh: Gh, args: list[str]) -> None:
     done = gh(args)
     if done.returncode != 0:
         raise _failure(args, done)
+    return done.stdout
 
 
 def release_state(gh: Gh, tag: str) -> str:
@@ -108,7 +116,52 @@ def should_build(state: str, event: str) -> bool:
     return not (state == PUBLISHED and event == "push")
 
 
-def publish(gh: Gh, tag: str, zip_path: str) -> None:
+def _asset_urls(gh: Gh, tag: str) -> dict[str, str]:
+    """List the files attached to a release.
+
+    Args:
+        gh: Runs ``gh``.
+        tag: The tag of the release.
+
+    Returns:
+        The API URL of each file, by name.
+    """
+    out = _check(gh, ["release", "view", tag, "--json", "assets"])
+    return {asset["name"]: asset["apiUrl"] for asset in json.loads(out)["assets"]}
+
+
+def _replace_zip(gh: Gh, tag: str, zip_path: Path) -> None:
+    """Replace the zip of a published release, which users may be downloading.
+
+    ``--clobber`` deletes the old file before it uploads the new one, so a failed
+    upload would leave none. Here the new one is uploaded under another name first.
+
+    Args:
+        gh: Runs ``gh``.
+        tag: The tag of the release.
+        zip_path: The new zip.
+
+    Raises:
+        GhError: When a ``gh`` command fails; the release then still has a zip.
+    """
+    final = zip_path.name
+    staged = f"{zip_path.stem}.new.zip"
+    attached = _asset_urls(gh, tag)
+    if final not in attached:
+        # An earlier run stopped halfway: the zip it uploaded is still `staged`.
+        _check(gh, ["release", "upload", tag, str(zip_path)])
+        if staged in attached:
+            _check(gh, ["release", "delete-asset", tag, staged, "--yes"])
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        copy = shutil.copyfile(zip_path, Path(folder) / staged)
+        _check(gh, ["release", "upload", tag, str(copy), "--clobber"])
+    url = _asset_urls(gh, tag)[staged]
+    _check(gh, ["release", "delete-asset", tag, final, "--yes"])
+    _check(gh, ["api", "--method", "PATCH", url, "-f", f"name={final}"])
+
+
+def publish(gh: Gh, tag: str, zip_path: Path) -> None:
     """Attach the zip to the release of a tag and publish it.
 
     Args:
@@ -120,12 +173,14 @@ def publish(gh: Gh, tag: str, zip_path: str) -> None:
         GhError: When a ``gh`` command fails; the release is then not published.
     """
     state = release_state(gh, tag)
+    if state == PUBLISHED:
+        _replace_zip(gh, tag, zip_path)
+        return
     if state == NONE:
         create = ["release", "create", tag, "--draft", "--verify-tag"]
         _check(gh, [*create, "--title", tag, "--generate-notes"])
-    _check(gh, ["release", "upload", tag, zip_path, "--clobber"])
-    if state != PUBLISHED:
-        _check(gh, ["release", "edit", tag, "--draft=false"])
+    _check(gh, ["release", "upload", tag, str(zip_path), "--clobber"])
+    _check(gh, ["release", "edit", tag, "--draft=false"])
 
 
 def main(argv: Sequence[str] | None = None, gh: Gh = run_gh) -> int:
@@ -147,7 +202,7 @@ def main(argv: Sequence[str] | None = None, gh: Gh = run_gh) -> int:
     )
     publish_parser = commands.add_parser("publish")
     publish_parser.add_argument("--tag", required=True)
-    publish_parser.add_argument("--zip", required=True)
+    publish_parser.add_argument("--zip", required=True, type=Path)
     args = parser.parse_args(argv)
 
     try:

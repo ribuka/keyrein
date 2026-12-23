@@ -21,10 +21,6 @@
     all fetched for the target, at the versions the venv holds. So one machine
     of either architecture builds both.
 
-.PARAMETER Version
-    Version string embedded in keyrein.exe (e.g. 2.0.0). Defaults to the
-    VERSION file.
-
 .PARAMETER PythonEmbedUrl
     Override the embeddable-package download URL (default: python.org, matching
     the venv's exact version, verified against the SHA-256 python.org's
@@ -46,7 +42,7 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File windows_app\build.ps1
-    powershell -ExecutionPolicy Bypass -File windows_app\build.ps1 -Version 2.0.0 -Zip
+    powershell -ExecutionPolicy Bypass -File windows_app\build.ps1 -Zip
     powershell -ExecutionPolicy Bypass -File windows_app\build.ps1 -Arch arm64 -Zip
     powershell -ExecutionPolicy Bypass -File windows_app\build.ps1 -Install
 #>
@@ -54,7 +50,6 @@
 param(
     [ValidateSet('x64', 'arm64')]
     [string]$Arch = 'x64',
-    [string]$Version,
     [string]$PythonEmbedUrl,
     [switch]$Zip,
     [switch]$Clean,
@@ -319,15 +314,14 @@ if (-not (Test-Path (Join-Path $PyLibs "$PyDllName.lib"))) {
     Fail "$PyDllName.lib not found under $PyLibs."
 }
 
-# Resolve the version string to embed.
-$OwnVersion = (Get-Content (Join-Path $ProjectRoot 'VERSION') -Raw).Trim()
-if (-not $Version) { $Version = $OwnVersion }
+# The version string to embed.
+$Version = (Get-Content (Join-Path $ProjectRoot 'VERSION') -Raw).Trim()
 
 # keyrein reads its version from this at run time, so one that is missing or
 # left by another version must not get into the bundle.
-$DistInfo = Join-Path $SitePkgs "keyrein-$OwnVersion.dist-info"
+$DistInfo = Join-Path $SitePkgs "keyrein-$Version.dist-info"
 if (-not (Test-Path $DistInfo)) {
-    Fail "keyrein $OwnVersion is not installed in the .venv ($DistInfo not found). Run 'uv sync' first."
+    Fail "keyrein $Version is not installed in the .venv ($DistInfo not found). Run 'uv sync' first."
 }
 Info "Bundle version: $Version"
 

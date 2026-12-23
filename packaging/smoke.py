@@ -245,6 +245,29 @@ def check_contents(folder: Path) -> None:
     _expect("file information", {name: info[name] for name in expected}, expected)
 
 
+def check_python(folder: Path) -> None:
+    """Check the Python that **Sync Python Packages** runs pip on.
+
+    keyrein.exe loads the DLL beside it, so keyrein starts without this one.
+
+    Args:
+        folder: The unpacked folder.
+    """
+    code = (
+        "import platform, sysconfig;"
+        "print(platform.python_version(), platform.machine(),"
+        " 'free-threaded', sysconfig.get_config_var('Py_GIL_DISABLED'))"
+    )
+    bundled, ours = (
+        subprocess.run(
+            [python, "-c", code], capture_output=True, text=True, check=False
+        )
+        for python in (folder / "runtime" / "python.exe", sys.executable)
+    )
+    _expect("errors of runtime\\python.exe", bundled.stderr, "")
+    _expect("runtime\\python.exe", bundled.stdout, ours.stdout)
+
+
 def _file_info(path: Path) -> dict[str, object]:
     """Read the version information of an exe.
 
@@ -327,6 +350,7 @@ def check_missing_config(folder: Path) -> None:
 #: In this order: the contents before anything ran, the deletion last.
 CHECKS: dict[str, Callable[[Path], None]] = {
     "contents": check_contents,
+    "runtime\\python.exe": check_python,
     "start": check_start,
     "keymap.local.py": check_local_config,
     "--config": check_config_argument,

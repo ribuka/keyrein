@@ -4,6 +4,7 @@ import importlib.util
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 TAG = "v9.9.9"
 ZIP = "keyrein-9.9.9-win-x64.zip"
-PUBLISH = ["publish", "--tag", TAG, "--zip", ZIP]
+STAGED = "keyrein-9.9.9-win-x64.new.zip"
 
 
 def _load_release() -> ModuleType:
@@ -38,19 +39,23 @@ release = _load_release()
 class FakeGh:
     """A ``gh`` that records the commands and keeps the state of one release."""
 
-    def __init__(self, state: str, fail: str | None = None) -> None:
+    def __init__(
+        self, state: str, fail: str | None = None, assets: tuple[str, ...] = ()
+    ) -> None:
         """Start with a release in this state.
 
         Args:
             state: ``none``, ``draft`` or ``published``.
-            fail: The ``gh release`` subcommand that fails, such as ``upload``.
+            fail: The command that fails, such as ``upload`` or ``api``.
+            assets: The names of the files attached to the release.
         """
         self.state = state
         self.fail = fail
+        self.assets = dict.fromkeys(assets, "old")
         self.calls: list[str] = []
 
     def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
-        """Run a ``gh release`` command against the fake release.
+        """Run a command against the fake release.
 
         Args:
             args: The arguments after ``gh``.
@@ -58,63 +63,95 @@ class FakeGh:
         Returns:
             The result the real ``gh`` would give.
         """
-        assert args[0] == "release"
-        assert args[2] == TAG
-        command = args[1]
+        command = args[0]
+        if command == "release":
+            assert args[2] == TAG
+            command = args[1]
         self.calls.append(command)
-        if command == self.fail:
+        failed = command == self.fail
+        if command == "upload" and "--clobber" in args:
+            # As the real one does: the old file goes before the upload.
+            self.assets.pop(Path(args[3]).name, None)
+        if failed:
             return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
-        if command == "view":
-            return self._view(args)
-        if command == "create":
-            assert self.state == "none"
-            assert args[3:] == [
-                "--draft",
-                "--verify-tag",
-                "--title",
-                TAG,
-                "--generate-notes",
-            ]
-            self.state = "draft"
-        elif command == "upload":
-            assert self.state != "none"
-            assert args[3:] == [ZIP, "--clobber"]
-        elif command == "edit":
-            assert args[3:] == ["--draft=false"]
-            self.state = "published"
-        return subprocess.CompletedProcess(args, 0, "", "")
-
-    def _view(self, args: list[str]) -> subprocess.CompletedProcess[str]:
-        """Answer ``gh release view``.
-
-        Args:
-            args: The arguments after ``gh``.
-
-        Returns:
-            The result the real ``gh`` would give.
-        """
-        if self.state == "none":
+        if command == "view" and self.state == "none":
             return subprocess.CompletedProcess(args, 1, "", "release not found\n")
-        out = json.dumps({"isDraft": self.state == "draft"})
-        return subprocess.CompletedProcess(args, 0, out, "")
+        out = getattr(self, "_" + command.replace("-", "_"))(args)
+        return subprocess.CompletedProcess(args, 0, out or "", "")
+
+    def _view(self, args: list[str]) -> str:
+        """Answer with the one field asked for."""
+        if args[3:] == ["--json", "isDraft"]:
+            return json.dumps({"isDraft": self.state == "draft"})
+        assert args[3:] == ["--json", "assets"]
+        assets = [{"name": name, "apiUrl": f"url/{name}"} for name in self.assets]
+        return json.dumps({"assets": assets})
+
+    def _create(self, args: list[str]) -> None:
+        """Make the draft."""
+        assert self.state == "none"
+        expected = ["--draft", "--verify-tag", "--title", TAG, "--generate-notes"]
+        assert args[3:] == expected
+        self.state = "draft"
+
+    def _upload(self, args: list[str]) -> None:
+        """Attach a file, which must not be there any more."""
+        assert self.state != "none"
+        file = Path(args[3])
+        assert file.name not in self.assets
+        self.assets[file.name] = file.read_text(encoding="utf-8")
+
+    def _delete_asset(self, args: list[str]) -> None:
+        """Remove a file."""
+        assert args[4:] == ["--yes"]
+        del self.assets[args[3]]
+
+    def _api(self, args: list[str]) -> None:
+        """Rename a file."""
+        assert args[1:3] == ["--method", "PATCH"]
+        assert args[4] == "-f"
+        new = args[5].removeprefix("name=")
+        assert new not in self.assets
+        self.assets[new] = self.assets.pop(args[3].removeprefix("url/"))
+
+    def _edit(self, args: list[str]) -> None:
+        """Publish the draft."""
+        assert args[3:] == ["--draft=false"]
+        self.state = "published"
+
+
+@pytest.fixture
+def publish(tmp_path: Path) -> Callable[[FakeGh], int]:
+    """Provide a function that runs ``release.py publish`` with a new zip.
+
+    Returns:
+        Takes the fake ``gh`` and returns the exit code.
+    """
+    new = tmp_path / ZIP
+    new.write_text("new", encoding="utf-8")
+    return lambda gh: release.main(["publish", "--tag", TAG, "--zip", str(new)], gh=gh)
 
 
 @pytest.mark.parametrize(
-    ("state", "calls"),
+    ("state", "assets", "calls"),
     [
-        ("none", ["view", "create", "upload", "edit"]),
-        ("draft", ["view", "upload", "edit"]),
-        ("published", ["view", "upload"]),
+        ("none", (), ["view", "create", "upload", "edit"]),
+        ("draft", (), ["view", "upload", "edit"]),
+        ("draft", (ZIP,), ["view", "upload", "edit"]),
     ],
 )
 def test_the_zip_is_attached_before_the_release_is_published(
-    state: str, calls: list[str]
+    publish: Callable[[FakeGh], int],
+    state: str,
+    assets: tuple[str, ...],
+    calls: list[str],
 ) -> None:
-    """A draft left by a failed run is reused; a published one gets the zip only."""
-    gh = FakeGh(state)
-    assert release.main(PUBLISH, gh=gh) == 0
+    """A draft left by a failed run is reused, with or without a zip."""
+    gh = FakeGh(state, assets=assets)
+    assert publish(gh) == 0
     assert gh.calls == calls
     assert gh.state == "published"
+    assert gh.assets == {ZIP: "new"}
 
 
 @pytest.mark.parametrize(
@@ -127,11 +164,10 @@ def test_the_zip_is_attached_before_the_release_is_published(
         ("draft", "view", ["view"], "draft"),
         ("draft", "upload", ["view", "upload"], "draft"),
         ("draft", "edit", ["view", "upload", "edit"], "draft"),
-        ("published", "view", ["view"], "published"),
-        ("published", "upload", ["view", "upload"], "published"),
     ],
 )
 def test_a_failure_stops_before_the_release_is_published(
+    publish: Callable[[FakeGh], int],
     capsys: pytest.CaptureFixture[str],
     state: str,
     fail: str,
@@ -140,10 +176,38 @@ def test_a_failure_stops_before_the_release_is_published(
 ) -> None:
     """Also a failure to read the state, which must not count as no release."""
     gh = FakeGh(state, fail)
-    assert release.main(PUBLISH, gh=gh) == 1
+    assert publish(gh) == 1
     assert gh.calls == calls
     assert gh.state == left
     assert "HTTP 502" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "assets", [(ZIP,), (), (STAGED,), (ZIP, STAGED)], ids=lambda names: "+".join(names)
+)
+def test_a_published_release_only_gets_the_new_zip(
+    publish: Callable[[FakeGh], int], assets: tuple[str, ...]
+) -> None:
+    """Whatever an earlier run that failed halfway left behind."""
+    gh = FakeGh("published", assets=assets)
+    assert publish(gh) == 0
+    assert gh.assets == {ZIP: "new"}
+    assert not {"create", "edit"} & set(gh.calls)
+
+
+@pytest.mark.parametrize("assets", [(ZIP,), (STAGED,), (ZIP, STAGED)])
+@pytest.mark.parametrize("fail", ["view", "upload", "delete-asset", "api"])
+def test_a_published_release_is_never_left_without_a_zip(
+    publish: Callable[[FakeGh], int], fail: str, assets: tuple[str, ...]
+) -> None:
+    """Users download it while a rebuilt one replaces it; a retry finishes the job."""
+    gh = FakeGh("published", fail, assets)
+    code = publish(gh)
+    assert code == (1 if fail in gh.calls else 0)
+    assert gh.assets
+    gh.fail = None
+    assert publish(gh) == 0
+    assert gh.assets == {ZIP: "new"}
 
 
 @pytest.mark.parametrize(
