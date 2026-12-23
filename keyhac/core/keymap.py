@@ -1393,6 +1393,11 @@ class Keymap(Runtime):
         """
         if self._mcp_server is not None:
             return
+        from keyrein.features import AI_INTEGRATION
+        if not AI_INTEGRATION:
+            # A configuration can call this too, not only the switch.
+            logger.warning("The AI integration is not available in keyrein.")
+            return
         from keyhac.mcp.server import ENDPOINT_FILE, MCPServer
         from keyhac.mcp.tools import ToolRegistry
 

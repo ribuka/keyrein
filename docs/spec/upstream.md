@@ -44,7 +44,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | 名前 | `Keyhac` | `keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
 | 設定とデータの置き場所 | どちらも `~/.keyhac` | 設定はワークツリーの `config/`、データは `%LOCALAPPDATA%`（[development.md](development.md)） |
 | `--dev` | ない | 普段使いを休ませて開発版を試す（[development.md](development.md)）。Keyhac 側に足したのは、`Keymap._on_key_event()` の先頭の判定と、名前やアイコンを受け取る引数 |
-| AI 連携（MCP サーバー） | トレイとコンソールにスイッチがある | スイッチを出さず、使えないようにした（2026-12-23 ユーザー判断）。理由は下の「AI 連携」 |
+| AI 連携（MCP サーバー） | トレイとコンソールにスイッチがある | スイッチを出さず、設定から呼んでも起動しない（2026-12-23 ユーザー判断）。理由は下の「AI 連携」 |
 | Keyhac 1.x の設定を取り込む案内 | 初回の起動で出す | 出さない（`keyhac/main.py` から呼び出しを外した） |
 | `SECURITY.md`、Issue のテンプレート | Keyhac の窓口 | keyrein 用の日本語 |
 | `CONTRIBUTING.md` | Keyhac の開発への参加方法 | 外した（2026-12-23 ユーザー判断）。`AGENTS.md` と README に同じことが書いてあるため |

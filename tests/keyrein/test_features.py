@@ -58,6 +58,20 @@ def test_the_ai_integration_has_no_switch(
     assert _offers_ai_integration(tmp_path / "config.py", monkeypatch) == set()
 
 
+def test_a_configuration_cannot_start_the_ai_server(tmp_path: Path) -> None:
+    """Keyhac's old public name for it is still there, and would write a token."""
+    config = tmp_path / "config.py"
+    config.write_text(
+        "def configure(keymap):\n    keymap.start_mcp_server()\n", encoding="utf-8"
+    )
+    keymap = Keymap(
+        FakeInputHook(), FakeFocusProvider(), "windows", config_path=str(config)
+    )
+    assert keymap.configure()
+    assert not keymap._mcp_server_running
+    assert not (tmp_path / "mcp.json").exists()
+
+
 def test_one_constant_brings_the_switch_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
