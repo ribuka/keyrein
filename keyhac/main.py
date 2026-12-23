@@ -18,7 +18,7 @@ from keyhac import __version__
 from keyhac.core import log, paths, permissions
 from keyhac.core.keymap import Keymap
 from keyrein.identity import APP_NAME, DEV, EVERYDAY, version_text
-from keyrein.locations import MissingConfigError
+from keyrein.locations import ConfigPathError, check_config_argument
 
 logger = log.getLogger("Main")
 
@@ -40,14 +40,14 @@ def main() -> int:
     parser.add_argument("-d", "--debug", action="store_true",
                         help="enable debug logging (key events, dispatch)")
     parser.add_argument("-c", "--config", metavar="PATH", default=None,
-                        help="config file path (default: keymap.local.py, else "
-                             "keymap.py, in config/ of the source checkout or "
-                             "beside keyrein.exe; a PATH that does not exist is "
-                             "created from the template)")
+                        help="key assignment file, .yml (default: keymap.local.yml, "
+                             "else keymap.yml, in config/ of the source checkout "
+                             "or beside keyrein.exe; a PATH that does not exist "
+                             "is created as a copy of keymap.yml)")
     parser.add_argument("--dev", action="store_true",
                         help=f"run as {DEV.name}, beside the {APP_NAME} in daily "
                              "use, which leaves the keys alone meanwhile; "
-                             "config/keymap.dev.py comes first if it exists")
+                             "config/keymap.dev.yml comes first if it exists")
     parser.add_argument("--no-ui", action="store_true",
                         help="run without the console window (headless, logs to stderr)")
     args = parser.parse_args()
@@ -82,13 +82,14 @@ def main() -> int:
         logger.error(f"Unsupported platform: {sys.platform}")
         return 1
 
-    # Where config.py and the state files live: --config, else Windows portable
-    # mode (a config.py next to Keyhac.exe), else config/ of the checkout
+    # Where keymap.yml and the state files live: --config, else Windows portable
+    # mode (a keymap.yml next to keyrein.exe), else config/ of the checkout
     # or beside the exe.
     # Before the std-stream redirect, so the error still lands on stderr.
     try:
+        check_config_argument(args.config)
         app_paths = paths.resolve(args.config, edition)
-    except MissingConfigError as e:
+    except ConfigPathError as e:
         logger.error(str(e))
         return 2
 
@@ -130,7 +131,8 @@ def main() -> int:
     hook, focus_provider, native_loop = platform_module.create_platform()
 
     keymap = Keymap(hook, focus_provider, platform_name,
-                    config_path=app_paths.config_path)
+                    config_path=app_paths.config_path,
+                    template_path=paths.shared_config())
 
     # Clipboard history + app control (platform services above the hook)
     from keyhac.core.clipboard_history import ClipboardHistory

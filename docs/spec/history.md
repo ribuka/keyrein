@@ -46,3 +46,10 @@
 - `keyrein/` と、keyrein のパッケージ情報（dist-info）を同梱する。起動時に `keyrein.identity` が版をそこから読むので、ないと起動しない。
 
 置き換えた理由：GitHub Actions のランナーには `cl.exe` があり、ビルドと起動の確認ができるため、zip に関わるところを直した。インストーラーと `Makefile` は Keyhac のまま残した。今の決定は [development.md](development.md) にある。
+
+## 設定は Python で書く（2026-12-22 決定、2026-12-24 に置き換え）
+
+- 設定の書き方（`from keyhac import *`、`define_keytable(app="Keyhac", title="Chooser")`）は変えない。Keyhac の資料をそのまま使えるようにするため。
+- ファイルの名前は `config/keymap.dev.py`、`config/keymap.local.py`、`config/keymap.py`。exe の隣に `config.py` を置くと、ポータブルモードになる。
+
+置き換えた理由：割り当ては対応表なのに、`import` や `lambda` が要り、キー名の書き間違いは、そのキーを押すまで分からなかった。GUI での編集にも、プログラムで安全に書き換えられる形式が要る。今の決定は [keymap.md](keymap.md) にある。

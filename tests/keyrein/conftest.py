@@ -1,13 +1,18 @@
-"""Shared setup for keyrein's tests: a named mutex another process holds."""
+"""Shared setup for keyrein's tests: a mutex another process holds, a fake keyboard."""
 
 import os
 import signal
 import subprocess
 import sys
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
 
 import pytest
+
+from desktop_io.vk import get_key_names
+from keyhac.core.keymap import Keymap
+from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 
 _HOLD_MUTEX = """
 import os, sys
@@ -74,3 +79,161 @@ def hold_mutex(mutex_name: str) -> Iterator[Callable[[], MutexHolder]]:
     yield hold
     for holder in started:
         holder.quit()
+
+
+class _Application(FakeInputHook):
+    """A fake Japanese keyboard that also notes what the application gets.
+
+    Attributes:
+        received: Each key pressed, with the modifiers held for it, such as
+            ``Shift-Left``, and each text typed, in quotes.
+        held: The keys the application takes for held down.
+    """
+
+    def __init__(self) -> None:
+        """Start with no key held."""
+        super().__init__("jis")
+        self.received: list[str] = []
+        self.held: set[str] = set()
+
+    def _receive(self, code: int, down: bool) -> None:
+        """Note a key event that reaches the application."""
+        names = get_key_names()
+        name = names.vk_to_str(code)
+        if not down:
+            self.held.discard(name)
+            return
+        self.held.add(name)
+        if code not in names.modifier_vk_map:
+            modifiers = {
+                held.lstrip("LR")
+                for held in self.held
+                if names.str_to_vk(held) in names.modifier_vk_map
+            }
+            self.received.append("-".join([*sorted(modifiers), name]))
+
+    def send(self, events: Sequence[tuple[int, bool]], replay: bool = False) -> None:
+        """Note the keys keyrein sends."""
+        for code, down in events:
+            self._receive(code, down)
+        super().send(events, replay)
+
+    def send_text(self, s: str) -> None:
+        """Note the text keyrein types."""
+        self.received.append(repr(s))
+        super().send_text(s)
+
+    def key(self, vk: int, down: bool, kind: str = "real") -> bool:
+        """Press or release a key, and note it unless keyrein takes it."""
+        consumed = super().key(vk, down, kind)
+        if not consumed:
+            self._receive(vk, down)
+        return consumed
+
+
+class Keyboard:
+    """keyrein with a key assignment file, between a keyboard and an application."""
+
+    def __init__(self, path: Path, template: Path | None = None) -> None:
+        """Load the file, and handle keys from then on even when that failed.
+
+        Args:
+            path: The file.
+            template: What a missing file is copied from.
+        """
+        self.path = path
+        self.hook = _Application()
+        self.keymap = Keymap(
+            self.hook,
+            FakeFocusProvider(),
+            "windows",
+            config_path=str(path),
+            template_path=str(template) if template else None,
+        )
+        self.loaded = self.keymap.configure()
+        self.hook.install(
+            self.keymap._on_key_event,
+            self.keymap._on_hook_restored,
+            self.keymap._on_mouse_event,
+        )
+
+    @property
+    def held(self) -> set[str]:
+        """The keys the application takes for held down."""
+        return self.hook.held
+
+    def reload(self, text: str) -> bool:
+        """Write the file anew and load it.
+
+        Args:
+            text: Its new content.
+
+        Returns:
+            Whether it loaded.
+        """
+        self.path.write_text(text, encoding="utf-8")
+        return self.keymap.configure()
+
+    def down(self, *keys: str) -> list[str]:
+        """Press keys in order.
+
+        Args:
+            *keys: Their names.
+
+        Returns:
+            What the application got meanwhile: each key pressed, with the
+            modifiers held for it, and each text typed, in quotes.
+        """
+        return self._move(keys, down=True)
+
+    def up(self, *keys: str) -> list[str]:
+        """Release keys in order.
+
+        Args:
+            *keys: Their names.
+
+        Returns:
+            What the application got meanwhile, as `down` gives it.
+        """
+        return self._move(keys, down=False)
+
+    def tap(self, *keys: str) -> list[str]:
+        """Press keys in order, and release them in reverse.
+
+        Args:
+            *keys: Their names; all but the last are held for the last.
+
+        Returns:
+            What the application got meanwhile, as `down` gives it.
+        """
+        return self.down(*keys) + self.up(*reversed(keys))
+
+    def _move(self, keys: Sequence[str], *, down: bool) -> list[str]:
+        """Press or release keys, and return what the application got."""
+        self.hook.received.clear()
+        for key in keys:
+            self.hook.key(get_key_names().str_to_vk(key), down)
+        return list(self.hook.received)
+
+
+@pytest.fixture
+def keyboard(tmp_path: Path) -> Iterator[Callable[[str], Keyboard]]:
+    """Provide a function that starts keyrein with a key assignment file.
+
+    Yields:
+        Takes the content of the file, which must be right. When the test is
+        over, no key may be left held down in the application.
+    """
+    started: list[Keyboard] = []
+
+    def start(text: str) -> Keyboard:
+        """Write the file and load it."""
+        path = tmp_path / "keymap.local.yml"
+        path.write_text(text, encoding="utf-8")
+        started.append(Keyboard(path))
+        assert started[-1].loaded
+        return started[-1]
+
+    yield start
+    for board in started:
+        assert board.held == set()

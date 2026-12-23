@@ -13,4 +13,4 @@ body:
     id: today
     attributes:
       label: 今のやり方
-      description: config.py、ほかのアプリ、手作業など
+      description: 今の設定、ほかのアプリ、手作業など

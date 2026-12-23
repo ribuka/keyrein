@@ -30,8 +30,8 @@ There is no installer. Unpack a zip and run it:
 To update, quit keyrein, delete everything in the `keyrein` folder except `config\`, and unpack the new zip over it. In
 [portable mode](#portable-mode-windows), keep the files listed there too. If the file you name with `--config` is in the
 `keyrein` folder, keep it and everything beside it that keyrein wrote (`clipboard.json`, `settings.json`) or you added
-(`extensions\`, `requirements.txt`). `config\keymap.py` is replaced, so put your own
-assignments in `config\keymap.local.py`.
+(`extensions\`, `requirements.txt`). `config\keymap.yml` is replaced, so put your own
+assignments in `config\keymap.local.yml`.
 
 ### From source
 
@@ -57,9 +57,9 @@ except that a `--dev` run always keeps the history and the state in `%LOCALAPPDA
 
 | File | Contents |
 |---|---|
-| `config/keymap.local.py` | Your configuration: a copy of `config/keymap.py` to edit. When it exists, only this one is read |
-| `config/keymap.py` | The default configuration |
-| `config/extensions/` | Your own Python modules, importable from the configuration |
+| `config/keymap.local.yml` | Your configuration: a copy of `config/keymap.yml` to edit ([how to write it](keymap.md), in Japanese). When it exists, only this one is read |
+| `config/keymap.yml` | The default configuration |
+| `config/extensions/` | Created by keyrein, but not used by a configuration in YAML |
 | `config/diagnostics/` | Reports written from the **Advanced** menu |
 | `%LOCALAPPDATA%\keyrein\clipboard.json` | The clipboard history |
 | `%LOCALAPPDATA%\keyrein\settings.json` | App state, such as whether the console is shown |
@@ -69,21 +69,22 @@ When keyrein is slow, choose **Advanced > Start Profiling** and then **Stop Prof
 
 ### Portable mode (Windows)
 
-With a `config.py` beside `keyrein.exe`, keyrein reads that file and keeps everything beside it: `clipboard.json`,
-`settings.json`, `extensions\` and `requirements.txt`. Nothing in `config\` is read then, not even `keymap.local.py`.
-Delete `config.py` to go back.
+With a `keymap.yml` beside `keyrein.exe`, keyrein reads that file and keeps everything beside it: `clipboard.json`,
+`settings.json`, `extensions\` and `requirements.txt`. Nothing in `config\` is read then, not even `keymap.local.yml`.
+Delete that `keymap.yml` to go back.
 
 ## Reading the documents from Keyhac
 
-The user documents other than this page came from Keyhac and keep its names and paths. Read them as follows:
+The user documents other than this page and [keymap.md](keymap.md) came from Keyhac and keep its names and paths. What
+they say about writing the configuration in Python does not apply: keyrein reads [YAML](keymap.md) only. Read the rest
+as follows:
 
 | In the documents | In keyrein |
 |---|---|
 | Keyhac (the app) | keyrein |
-| `~/.keyhac/config.py` | `config/keymap.local.py` |
+| `~/.keyhac/config.py` | `config/keymap.local.yml`, in YAML |
 | `~/.keyhac/extensions/` and other files beside the configuration | Under `config/` |
 | `~/.keyhac/clipboard.json`, `~/.keyhac/settings.json` | Under `%LOCALAPPDATA%\keyrein\` |
-| `from keyhac import *` and `app="Keyhac"` in the configuration | Unchanged: write them as they are |
 | AI integration (the MCP server) | Not available |
 
 ## Privacy notes
@@ -93,8 +94,9 @@ The user documents other than this page came from Keyhac and keep its names and 
 - **The clipboard history is saved to disk**, except what a password manager marks as concealed. To keep it in memory
   only, put this in the configuration:
 
-  ```python
-  keymap.clipboard_history.persist = False
+  ```yaml
+  clipboard_history:
+    persist: false
   ```
 
 ## Uninstalling

@@ -1,0 +1,420 @@
+"""What the keys do with a key assignment file: layers, taps, text, the IME."""
+
+import datetime
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from keyhac.core.clipboard_history import ClipboardHistory
+from keyrein import locations, yaml_config
+from tests.keyrein.conftest import Keyboard
+
+Start = Callable[[str], Keyboard]
+
+ONE_LAYER = """
+keys:
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move}}
+layers:
+  Move:
+    keys:
+      H: Left
+      Shift-V: Ctrl-V
+      C: Ctrl-C
+      A: {text: abc}
+      T: {date: "%Y-%m-%d"}
+      I: {ime: on}
+      L: [Home, Shift-End, {text: "↓"}, {date: "%H"}]
+      W: block
+"""
+BLOCKING = ONE_LAYER.replace("    keys:\n      H", "    unlisted: block\n    keys:\n      H")
+TWO_HOLDERS = """
+keys:
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move}}
+  Henkan: {tap: {ime: on}, hold: {layer: Move}}
+layers:
+  Move:
+    unlisted: block
+    keys:
+      H: Left
+      Henkan: F1
+"""
+TWO_LAYERS = """
+keys:
+  Muhenkan: {tap: {ime: off}, hold: {layer: One}}
+  Henkan: {tap: {ime: on}, hold: {layer: Two}}
+layers:
+  One: {unlisted: block, keys: {H: Left}}
+  Two: {unlisted: block, keys: {H: Right}}
+"""
+
+
+# -- keys outside the layers --------------------------------------------------
+
+
+def test_a_key_not_assigned_stays_as_it_is(keyboard: Start) -> None:
+    """The acceptance test "A alone is an a"."""
+    assert keyboard(ONE_LAYER).tap("A") == ["A"]
+
+
+@pytest.mark.parametrize(
+    ("action", "received"),
+    [
+        ("Ctrl-C", ["Ctrl-C"]),
+        ("lctrl-return", ["Ctrl-Return"]),
+        ("{text: Ctrl-C}", ["'Ctrl-C'"]),
+        ("{text: '😀 مرحبا'}", ["'😀 مرحبا'"]),
+        ("{ime: on}", ["Kana"]),
+        ("{ime: off}", ["Eisu"]),
+        ("[Ctrl-A, {text: x}, {ime: off}, 1]", ["Ctrl-A", "'x'", "Eisu", "1"]),
+        ("[B]", ["B"]),
+        ("block", []),
+        ("1", ["1"]),
+        ("(65)", ["A"]),
+    ],
+)
+def test_a_key_does_what_is_written(
+    keyboard: Start, action: str, received: list[str]
+) -> None:
+    """Each kind of action, as the only one of the file."""
+    assert keyboard(f"keys: {{F1: {action}}}").tap("F1") == received
+
+
+def test_a_key_written_as_a_number_or_a_switch_is_a_key(keyboard: Start) -> None:
+    """YAML would make a number of ``1``, and a boolean of ``n`` or ``Y``."""
+    board = keyboard("keys: {1: 2, n: y, Y: N, (255): F1}")
+    assert [board.tap(key) for key in ("1", "N", "Y", "(255)")] == [
+        ["2"],
+        ["Y"],
+        ["N"],
+        ["F1"],
+    ]
+
+
+def test_modifiers_must_match_outside_the_layers(keyboard: Start) -> None:
+    """``Ctrl-B`` says nothing about Ctrl + Shift + B, nor B about Shift + B."""
+    board = keyboard("keys: {Ctrl-B: Left, B: Right, RShift-C: Up}")
+    assert board.tap("LCtrl", "B") == ["Left"]
+    assert board.tap("RCtrl", "B") == ["Left"]
+    assert board.tap("LCtrl", "LShift", "B") == ["Ctrl-Shift-B"]
+    assert board.tap("LShift", "B") == ["Shift-B"]
+    assert board.tap("RShift", "C") == ["Up"]
+    assert board.tap("LShift", "C") == ["Shift-C"]
+
+
+@pytest.mark.parametrize("text", ["", "# nothing yet\n", "\ufeff", "{}"])
+def test_a_file_without_assignments_changes_no_key(keyboard: Start, text: str) -> None:
+    """An empty file is not a mistake."""
+    board = keyboard(text)
+    assert board.tap("Muhenkan") == ["Muhenkan"]
+    assert board.tap("LShift", "H") == ["Shift-H"]
+
+
+# -- a key that holds a layer -------------------------------------------------
+
+
+def test_a_layer_works_only_while_its_key_is_held(keyboard: Start) -> None:
+    """At once, without waiting for a long press."""
+    board = keyboard(ONE_LAYER)
+    assert board.down("Muhenkan") == []
+    assert board.tap("H") == ["Left"]
+    assert board.tap("H") == ["Left"]
+    assert board.up("Muhenkan") == []
+    assert board.tap("H") == ["H"]
+
+
+def test_a_repeating_key_keeps_the_layer(keyboard: Start) -> None:
+    """Windows repeats the key that was pressed last, also a layer key."""
+    board = keyboard(ONE_LAYER)
+    assert board.down("Muhenkan", "Muhenkan", "Muhenkan", "H", "H") == ["Left", "Left"]
+    assert board.up("H", "Muhenkan") == []
+
+
+def test_a_layer_key_tapped_alone_does_its_tap(keyboard: Start) -> None:
+    """The tap comes on release, and not after another key was pressed."""
+    board = keyboard(TWO_HOLDERS)
+    assert board.down("Muhenkan") == []
+    assert board.up("Muhenkan") == ["Eisu"]
+    assert board.tap("Henkan") == ["Kana"]
+    assert board.tap("Muhenkan", "H") == ["Left"]
+
+
+@pytest.mark.parametrize("kind", ["button", "wheel"])
+def test_a_mouse_action_in_between_cancels_the_tap(keyboard: Start, kind: str) -> None:
+    """The layer key was a modifier for the mouse then."""
+    board = keyboard(ONE_LAYER)
+    board.down("Muhenkan")
+    board.hook.mouse(kind)
+    assert board.up("Muhenkan") == []
+
+
+def test_a_layer_key_without_a_tap_does_nothing_alone(keyboard: Start) -> None:
+    """``tap`` can be left out."""
+    board = keyboard("""
+keys: {Muhenkan: {hold: {layer: A}}}
+layers: {A: {keys: {H: Left}}}
+""")
+    assert board.tap("Muhenkan") == []
+
+
+def test_a_layer_key_released_first_ends_the_layer(keyboard: Start) -> None:
+    """The key pressed in the layer is not left held down."""
+    board = keyboard(ONE_LAYER)
+    assert board.down("Muhenkan", "H") == ["Left"]
+    assert board.up("Muhenkan", "H") == []
+    assert board.tap("H") == ["H"]
+
+
+# -- actions in a layer -------------------------------------------------------
+
+
+def test_a_layer_types_text(keyboard: Start) -> None:
+    """The acceptance test of R03; the tap of the layer key does not follow."""
+    assert keyboard(ONE_LAYER).tap("Muhenkan", "A") == ["'abc'"]
+
+
+def test_a_date_is_that_of_the_key_press(
+    keyboard: Start, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also when midnight passed since keyrein started."""
+    board = keyboard(ONE_LAYER)
+    now = datetime.datetime(2026, 12, 31, 23, 59, 59)
+    monkeypatch.setattr(yaml_config, "_now", lambda: now)
+    assert board.tap("Muhenkan", "T") == ["'2026-12-31'"]
+    now += datetime.timedelta(seconds=1)
+    assert board.tap("Muhenkan", "T") == ["'2027-01-01'"]
+
+
+def test_a_list_is_sent_in_order(
+    keyboard: Start, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keys and text stay in the order they are written."""
+    now = datetime.datetime(2026, 12, 31, 9)
+    monkeypatch.setattr(yaml_config, "_now", lambda: now)
+    received = keyboard(ONE_LAYER).tap("Muhenkan", "L")
+    assert received == ["Home", "Shift-End", "'↓'", "'09'"]
+
+
+# -- modifiers in a layer -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("held", "received"),
+    [
+        (["LShift"], "Shift-Left"),
+        (["RShift"], "Shift-Left"),
+        (["LCtrl", "LShift"], "Ctrl-Shift-Left"),
+        (["LAlt"], "Alt-Left"),
+        (["LWin"], "Win-Left"),
+    ],
+)
+def test_held_modifiers_pass_on_to_the_key_sent(
+    keyboard: Start, held: list[str], received: str
+) -> None:
+    """Whether they are pressed before the layer key or after it."""
+    board = keyboard(ONE_LAYER)
+    assert board.tap("Muhenkan", *held, "H") == [received]
+    assert board.tap(*held, "Muhenkan", "H") == [received]
+
+
+def test_a_modifier_the_key_sent_has_already_is_not_doubled(keyboard: Start) -> None:
+    """Ctrl held with an assignment to Ctrl-C is still Ctrl-C."""
+    board = keyboard(ONE_LAYER)
+    assert board.tap("Muhenkan", "LCtrl", "C") == ["Ctrl-C"]
+    assert board.tap("Muhenkan", "RCtrl", "C") == ["Ctrl-C"]
+    assert board.tap("Muhenkan", "LShift", "C") == ["Ctrl-Shift-C"]
+
+
+def test_an_assignment_with_the_modifier_comes_first(keyboard: Start) -> None:
+    """What is written for Shift + V sends no Shift."""
+    board = keyboard(BLOCKING)
+    assert board.tap("Muhenkan", "LShift", "V") == ["Ctrl-V"]
+    assert board.tap("Muhenkan", "V") == []
+
+
+@pytest.mark.parametrize(
+    ("key", "received"), [("A", ["'abc'"]), ("I", ["Kana"]), ("W", [])]
+)
+def test_other_actions_take_no_modifiers(
+    keyboard: Start, key: str, received: list[str]
+) -> None:
+    """Text, the IME and block do the same with Shift as without."""
+    board = keyboard(ONE_LAYER)
+    assert board.tap("Muhenkan", key) == received
+    assert board.tap("Muhenkan", "LShift", key) == received
+
+
+# -- keys not written in a layer ----------------------------------------------
+
+
+def test_unlisted_block_stops_the_other_keys(keyboard: Start) -> None:
+    """With modifiers too, but only while the layer key is held."""
+    board = keyboard(BLOCKING)
+    assert board.tap("Muhenkan", "Z") == []
+    assert board.tap("Muhenkan", "Num1") == []
+    assert board.tap("Muhenkan", "LCtrl", "Z") == []
+    assert board.tap("Muhenkan", "H") == ["Left"]
+    assert board.tap("Z") == ["Z"]
+
+
+def test_unlisted_block_leaves_the_modifiers_alone(keyboard: Start) -> None:
+    """The application sees Shift go down and up."""
+    board = keyboard(BLOCKING)
+    board.down("Muhenkan", "LShift")
+    assert board.held == {"LShift"}
+    board.up("LShift", "Muhenkan")
+
+
+@pytest.mark.parametrize("unlisted", ["", "    unlisted: pass\n"])
+def test_unlisted_keys_pass_by_default(keyboard: Start, unlisted: str) -> None:
+    """The application gets them without a trace of the layer."""
+    board = keyboard(ONE_LAYER.replace("  Move:\n", f"  Move:\n{unlisted}"))
+    assert board.tap("Muhenkan", "Z") == ["Z"]
+    assert board.tap("Muhenkan", "LShift", "Z") == ["Shift-Z"]
+
+
+# -- several keys and layers --------------------------------------------------
+
+
+def test_either_of_two_keys_holds_the_layer(keyboard: Start) -> None:
+    """And both together do."""
+    board = keyboard(TWO_HOLDERS)
+    assert board.tap("Muhenkan", "H") == ["Left"]
+    assert board.tap("Henkan", "H") == ["Left"]
+    assert board.down("Muhenkan", "Henkan", "H")[-1] == "Left"
+    board.up("H", "Henkan", "Muhenkan")
+
+
+def test_a_layer_key_can_be_assigned_for_the_other_one(keyboard: Start) -> None:
+    """It works while the other is held, not while it repeats itself."""
+    board = keyboard(TWO_HOLDERS)
+    assert board.down("Muhenkan") == []
+    assert board.down("Henkan") == ["F1"]
+    board.up("Henkan", "Muhenkan")
+    assert board.down("Henkan", "Henkan") == []
+    board.up("Henkan")
+
+
+def test_two_layers_held_together_do_nothing(keyboard: Start) -> None:
+    """Keys pass, whatever either layer says about them."""
+    board = keyboard(TWO_LAYERS)
+    assert board.tap("Muhenkan", "H") == ["Left"]
+    assert board.tap("Henkan", "H") == ["Right"]
+    board.down("Muhenkan", "Henkan")
+    assert board.tap("H") == ["H"]
+    assert board.tap("Z") == ["Z"]
+    board.up("Henkan")
+    assert board.tap("H") == ["Left"]
+    board.up("Muhenkan")
+
+
+def test_four_layers_work(keyboard: Start) -> None:
+    """The most there can be."""
+    holders = {"Muhenkan": "F1", "Henkan": "F2", "CapsLock": "F3", "Apps": "F4"}
+    keys = [f"  {key}: {{hold: {{layer: To{to}}}}}" for key, to in holders.items()]
+    layers = [f"  To{to}: {{keys: {{H: {to}}}}}" for to in holders.values()]
+    board = keyboard("\n".join(["keys:", *keys, "layers:", *layers]))
+    assert [board.tap(key, "H") for key in holders] == [[to] for to in holders.values()]
+
+
+# -- loading again ------------------------------------------------------------
+
+
+def test_a_reload_while_a_layer_is_held_ends_it(keyboard: Start) -> None:
+    """Nothing stays held, in keyrein or in the application."""
+    board = keyboard(ONE_LAYER)
+    board.down("LShift", "Muhenkan")
+    assert board.reload("keys: {F1: F2}")
+    board.up("Muhenkan", "LShift")
+    assert board.held == set()
+    assert board.tap("H") == ["H"]
+
+
+def test_a_failed_reload_keeps_what_worked(keyboard: Start) -> None:
+    """The assignments, the layer, its unlisted keys, and the tap."""
+    board = keyboard(BLOCKING)
+    assert not board.reload("keys: {H: Lefft}")
+    assert board.tap("Muhenkan", "H") == ["Left"]
+    assert board.tap("Muhenkan", "LShift", "H") == ["Shift-Left"]
+    assert board.tap("Muhenkan", "Z") == []
+    assert board.tap("Muhenkan") == ["Eisu"]
+
+
+def test_a_first_load_that_fails_leaves_the_keys_alone(tmp_path: Path) -> None:
+    """Keyrein runs without assignments until the file is corrected."""
+    path = tmp_path / "keymap.yml"
+    path.write_text("keys: {H: Lefft}", encoding="utf-8")
+    board = Keyboard(path)
+    assert not board.loaded
+    assert board.tap("LShift", "H") == ["Shift-H"]
+    assert board.reload("keys: {H: Left}")
+    assert board.tap("H") == ["Left"]
+
+
+# -- files --------------------------------------------------------------------
+
+
+def test_the_default_configuration_moves_with_muhenkan(tmp_path: Path) -> None:
+    """``config/keymap.yml`` loads, and Muhenkan + J/K/I/L are the arrows."""
+    path = tmp_path / "keymap.yml"
+    path.write_bytes(locations.shared_config().read_bytes())
+    board = Keyboard(path)
+    assert board.loaded
+    assert [board.tap("Muhenkan", key) for key in "JKIL"] == [
+        ["Left"],
+        ["Down"],
+        ["Up"],
+        ["Right"],
+    ]
+
+
+def test_a_missing_file_is_a_copy_of_the_default(tmp_path: Path) -> None:
+    """As with ``--config`` and a new name, in a folder that is not there yet."""
+    path = tmp_path / "新しい" / "my keys.yml"
+    default = locations.shared_config()
+    board = Keyboard(path, template=default)
+    assert board.loaded
+    assert path.read_bytes() == default.read_bytes()
+    assert board.tap("Muhenkan", "J") == ["Left"]
+
+
+# -- clipboard_history --------------------------------------------------------
+
+
+@pytest.fixture
+def history(keyboard: Start, tmp_path: Path) -> tuple[Keyboard, ClipboardHistory]:
+    """Give a running keyrein a clipboard history with a file of its own.
+
+    Returns:
+        Both.
+    """
+    board = keyboard("")
+    clipboard = ClipboardHistory(None, str(tmp_path / "clipboard.json"))
+    board.keymap._clipboard_history = clipboard
+    return board, clipboard
+
+
+def test_clipboard_settings_are_used_and_go_back(
+    history: tuple[Keyboard, ClipboardHistory],
+) -> None:
+    """A setting taken out of the file is Keyhac's default after a reload."""
+    board, clipboard = history
+
+    def settings() -> tuple[bool, int, int]:
+        return clipboard.persist, clipboard.max_items, clipboard.max_data_size
+
+    assert board.reload(
+        "clipboard_history: {persist: false, max_items: 1, max_data_size: 20}"
+    )
+    assert settings() == (False, 1, 20)
+    clipboard.dirty = True
+    clipboard.flush()
+    assert not Path(clipboard.filename).exists()
+    assert board.reload("clipboard_history: {persist: true}")
+    clipboard.flush()
+    assert Path(clipboard.filename).exists()
+    assert settings() == (True, 1000, 10 * 1024 * 1024)
+    assert board.reload("clipboard_history: {max_items: 5}")
+    assert settings() == (True, 5, 10 * 1024 * 1024)
+    assert board.reload("")
+    assert settings() == (True, 1000, 10 * 1024 * 1024)

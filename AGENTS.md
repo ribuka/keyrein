@@ -1,6 +1,6 @@
 # instructions
 
-- A repository for keyrein: a keyboard remapper for Windows, scripted in Python and built to work over Remote Desktop. It is a fork of [Keyhac 2](https://github.com/crftwr/keyhac).
+- A repository for keyrein: a keyboard remapper for Windows, configured in YAML and built to work over Remote Desktop. It is a fork of [Keyhac 2](https://github.com/crftwr/keyhac).
 - Always respond in Japanese.
 - Windows is the only target; macOS is out of scope. The macOS-only files of Keyhac are removed: do not bring them back. Leave the macOS branches in the files shared with Windows as they are: do not fix, extend, or delete them ([docs/spec/upstream.md](docs/spec/upstream.md)).
 - User-facing text in the app is English, as in Keyhac. The root `README.md` is Japanese only.

@@ -1,6 +1,6 @@
 # keyrein
 
-Python で設定を書く、Windows 用のキーボードカスタマイズアプリ。
+YAML で設定を書く、Windows 用のキーボードカスタマイズアプリ。
 
 - 開発中（0.x）。インストーラーはまだなく、zip を展開して使う。
 - 対象は Windows だけ。macOS では動かないので、元にした [Keyhac 2](https://github.com/crftwr/keyhac) を使う。
@@ -17,13 +17,12 @@ Python で設定を書く、Windows 用のキーボードカスタマイズア�
 uv run --no-dev keyrein
 ```
 
-- 最初は `config/keymap.py` の割り当てで動く。自分用にするには、`config/keymap.local.py` に写して起動し直す。その後は、トレイのメニューの Edit Config で編集し、Reload Config で反映する。
+- 最初は `config/keymap.yml` の割り当てで動く。自分用にするには、`config/keymap.local.yml` に写して起動し直す。その後は、トレイのメニューの Edit Config で編集し、Reload Config で反映する。
 
 ## 文書
 
 - [インストール](docs/installation.ja.md)：動作環境、起動時の警告、更新、データの保存先、プライバシー
-- [設定](docs/configuration.ja.md)：設定ファイルの書き方。Keyhac の資料なので、[名前とパスを読み替える](docs/installation.ja.md#keyhac-の資料の読み替え)
-- [API リファレンス](docs/config-api.md)：設定ファイルで使えるクラスと関数（英語）
+- [キーの割り当て](docs/keymap.md)：設定ファイルの書き方
 - [仕様](docs/spec/README.md)：keyrein の要件、設計の決定、確かめた事実
 - [Keyhac の開発資料](docs/dev/README.md)：エンジンと Windows の層の内部の設計（英語）
 

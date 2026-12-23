@@ -40,7 +40,7 @@ EVERYDAY = Edition(
     name=APP_NAME,
     mutex_name="keyrein.SingleInstance",
     state_dir_name="keyrein",
-    config_names=("keymap.local.py", "keymap.py"),
+    config_names=("keymap.local.yml", "keymap.yml"),
     tray_icon="keyhac.ico",
 )
 
@@ -49,7 +49,7 @@ DEV = Edition(
     name=f"{APP_NAME} (dev)",
     mutex_name="keyrein.SingleInstance.Dev",
     state_dir_name="keyrein-dev",
-    config_names=("keymap.dev.py", *EVERYDAY.config_names),
+    config_names=("keymap.dev.yml", *EVERYDAY.config_names),
     tray_icon="keyhac-dev.ico",
 )
 

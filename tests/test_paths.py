@@ -1,5 +1,5 @@
 """keyhac.core.paths - config/data directory resolution, incl. Windows
-portable mode (a config.py next to Keyhac.exe)."""
+portable mode (a keymap.yml next to keyrein.exe)."""
 
 import os
 import sys
@@ -14,11 +14,11 @@ def _make_bundle(root, with_config=True):
     assembles: Keyhac.exe at the root, the app package under app\\keyhac."""
     (root / "app" / "keyhac").mkdir(parents=True)
     (root / "config").mkdir()
-    (root / "config" / "keymap.py").write_text("")
+    (root / "config" / "keymap.yml").write_text("")
     exe = root / "Keyhac.exe"
     exe.write_text("")
     if with_config:
-        (root / "config.py").write_text("def configure(keymap):\n    pass\n")
+        (root / "keymap.yml").write_text("")
     return exe
 
 
@@ -90,11 +90,11 @@ class TestBundleDetection:
     def test_a_plain_interpreter_is_not_a_bundle(self, tmp_path, monkeypatch):
         # `python -m keyhac` from a checkout: sys.executable is a (possibly
         # venv) python.exe whose directory has no app\keyhac in it, so a
-        # stray config.py sitting next to it must not turn portable mode on.
+        # stray keymap.yml sitting next to it must not turn portable mode on.
         scripts = tmp_path / "Scripts"
         scripts.mkdir()
         (scripts / "python.exe").write_text("")
-        (scripts / "config.py").write_text("")
+        (scripts / "keymap.yml").write_text("")
         monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.setattr(sys, "executable", str(scripts / "python.exe"))
         assert paths.bundle_dir() is None
@@ -111,12 +111,12 @@ class TestPortableMode:
         resolved = paths.resolve()
         assert resolved.portable is True
         assert resolved.data_dir == str(tmp_path)
-        assert resolved.config_path == str(tmp_path / "config.py")
+        assert resolved.config_path == str(tmp_path / "keymap.yml")
         # State follows the config, so nothing lands in the user profile.
         assert resolved.state_file("clipboard.json") == str(tmp_path / "clipboard.json")
 
     def test_a_bundle_without_a_config_is_not_portable(self, tmp_path, monkeypatch):
-        # The whole opt-in is dropping config.py next to the exe; an ordinary
+        # The whole opt-in is dropping keymap.yml next to the exe; an ordinary
         # installed Keyhac has none there and keeps using ~/.keyhac.
         exe = _make_bundle(tmp_path, with_config=False)
         monkeypatch.setattr(sys, "platform", "win32")
@@ -126,7 +126,7 @@ class TestPortableMode:
 
     def test_a_config_directory_does_not_count(self, tmp_path, monkeypatch):
         exe = _make_bundle(tmp_path, with_config=False)
-        (tmp_path / "config.py").mkdir()
+        (tmp_path / "keymap.yml").mkdir()
         monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.setattr(sys, "executable", str(exe))
         assert paths.portable_dir() is None
