@@ -197,7 +197,7 @@ class FakeWindow(Window):
 class Desktop(WindowProvider):
     """Windows on one screen, the first of them in front."""
 
-    def __init__(self, *windows: FakeWindow) -> None:
+    def __init__(self, *windows: Window) -> None:
         """Put them there.
 
         Args:
@@ -223,7 +223,7 @@ class Desktop(WindowProvider):
 
     def window_frames(self) -> list[tuple[float, float, float, float]]:
         """Give the places of the windows."""
-        return [window.get_frame() for window in self._windows]
+        return [frame for window in self._windows if (frame := window.get_frame())]
 
 
 class Keyboard:

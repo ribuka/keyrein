@@ -7,11 +7,7 @@ from typing import TYPE_CHECKING
 
 from keyhac import actions as keyhac_actions
 from keyhac.core import log, sources
-from keyhac.core.action import (
-    PlaybackRecordedKeys,
-    ThreadedAction,
-    ToggleRecordingKeys,
-)
+from keyhac.core.action import PlaybackRecordedKeys, ToggleRecordingKeys
 from keyhac.core.candidate import Candidate
 from keyhac.core.source import CandidateSource, ChooserPage
 from keyrein.keymap_actions import (
@@ -294,35 +290,6 @@ class Send:
                     context.send_text(_now().strftime(step.format))
 
 
-class _InBackground(ThreadedAction):
-    """Does one thing that waits for the application, outside the keyboard hook.
-
-    There is one for each press, as what a press is about differs.
-    """
-
-    def __init__(self, name: str, work: Callable[[], object]) -> None:
-        """Keep what to do.
-
-        Args:
-            name: What to call it in the log.
-            work: What to do.
-        """
-        self._name = name
-        self._work = work
-
-    def __repr__(self) -> str:
-        """Describe it for the log.
-
-        Returns:
-            Its name.
-        """
-        return self._name
-
-    def run(self) -> None:
-        """Do it, on a thread of its own."""
-        self._work()
-
-
 class ToggleIme:
     """Turns the IME on when it is off, and off when it is on."""
 
@@ -348,11 +315,13 @@ class ToggleIme:
     def __call__(self) -> None:
         """Start it for the window that has the focus."""
         provider = self._keymap.ime_provider
-        if provider is None:
+        ime = provider.for_current_window() if provider is not None else None
+        if ime is None:
             logger.warning("No IME to toggle.")
             return
-        ime = provider.for_current_window()
-        _InBackground(repr(self), lambda: self._toggle(ime))()
+        # Outside the keyboard hook, as it waits for the application. Not a
+        # ThreadedAction: that takes Esc while it runs, and this cannot be stopped.
+        threading.Thread(target=self._toggle, args=(ime,), daemon=True).start()
 
     def _toggle(self, ime: "ImeProvider") -> None:
         """Read the state, and set the other one.
@@ -390,10 +359,10 @@ class MinimizeWindow:
         return "MinimizeWindow()"
 
     def __call__(self) -> None:
-        """Start it for the window in front, when there is one."""
+        """Minimize it, when there is one, without waiting for the application."""
         window = self._keymap.get_active_window()
         if window is not None:
-            _InBackground(repr(self), window.minimize)()
+            window.request_minimize()
 
 
 class ShowBalloon:

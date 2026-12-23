@@ -10,9 +10,11 @@ from pathlib import Path
 import pytest
 
 from desktop_io.platform.base import Focus
+from desktop_io.platform.win import window
 from desktop_io.platform.win.ime import WinImeProvider
 from desktop_io.vk import get_key_names
 from keyhac.actions import MoveWindow
+from keyhac.core.sources import KeyBindingsSource
 from keyhac.platform.fake import FakeImeProvider
 from keyrein import engine_actions, locations
 from tests.keyrein.conftest import Desktop, FakeWindow, Keyboard
@@ -230,6 +232,17 @@ def test_a_side_is_overridden_only_where_it_is_meant(
     assert board.tap("LCtrl", "K") == ["F1"]
 
 
+def test_keys_for_both_sides_are_told_apart_in_the_list(keyboard: Start) -> None:
+    """The list of key bindings shows what is left of an overridden assignment."""
+    board = keyboard("keys: {Ctrl-K: F1}\napps: [{app: notepad, keys: {LCtrl-K: F2}}]")
+    _go_to(board, "notepad")
+    board.keymap.read_focus()
+    shown = {
+        row.extras["keys"]: row.payload for row in KeyBindingsSource().candidates()
+    }
+    assert shown == {"LCtrl-K": "F2", "RCtrl-K": "F1", "LCtrl-RCtrl-K": "F1"}
+
+
 def test_a_side_is_overridden_beside_another_modifier(keyboard: Start) -> None:
     """The other one keeps what it meant."""
     board = keyboard(
@@ -325,6 +338,18 @@ def test_a_modifier_can_be_the_second_key(keyboard: Start) -> None:
     assert board.tap("LCtrl", "A") == ["F3"]
 
 
+def test_a_modifier_that_was_the_second_key_does_not_do_its_tap(
+    keyboard: Start,
+) -> None:
+    """Also when it was held until it repeated. The next time it does."""
+    board = keyboard("keys: {F1: {then: {RCtrl: F2}}, RCtrl: {tap: F3}}")
+    for repeats in (0, 2):
+        board.tap("F1")
+        assert board.down("RCtrl", *["RCtrl"] * repeats) == ["F2"]
+        assert board.up("RCtrl") == []
+        assert board.tap("RCtrl") == ["F3"]
+
+
 def test_a_second_key_can_be_blocked(keyboard: Start) -> None:
     """The application does not see it released either."""
     board = keyboard(TWO_KEYS)
@@ -404,6 +429,17 @@ def test_the_ime_of_the_window_at_the_press_is_toggled(
     assert asked == [1, 1, 2]
 
 
+def test_no_ime_is_toggled_when_no_window_has_the_focus(
+    keyboard: Start, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not that of the window that comes to the front a moment later."""
+    board = keyboard("keys: {F1: {ime: toggle}}")
+    board.keymap.ime_provider = WinImeProvider()
+    monkeypatch.setattr(WinImeProvider, "_input_window", staticmethod(lambda: None))
+    board.tap("F1")
+    assert _warnings(caplog) == ["No IME to toggle."]
+
+
 @pytest.mark.parametrize(
     ("ime", "message"),
     [
@@ -426,11 +462,8 @@ def test_an_ime_that_cannot_be_toggled_is_told(
     assert _warnings(caplog) == [message]
 
 
-@pytest.mark.parametrize("action", ["minimize_window", "{ime: toggle}"])
-def test_an_application_that_hangs_does_not_hold_up_the_keys(
-    keyboard: Start, action: str
-) -> None:
-    """Windows would take the hook out."""
+def test_an_ime_that_hangs_does_not_hold_up_the_keys(keyboard: Start) -> None:
+    """Windows would take the hook out. Esc still goes to the application."""
     answers = threading.Event()
     asked = threading.Event()
 
@@ -439,16 +472,15 @@ def test_an_application_that_hangs_does_not_hold_up_the_keys(
         asked.set()
         return answers.wait(10)
 
-    board = keyboard(f"keys: {{F1: {action}, F2: F3}}")
-    window, ime = FakeWindow("a", "a"), FakeImeProvider(False)
-    window.minimize = hang
+    board = keyboard("keys: {F1: {ime: toggle}, F2: F3}")
+    ime = board.keymap.ime_provider = FakeImeProvider(False)
     ime.get_status = hang
-    board.keymap.window_provider, board.keymap.ime_provider = Desktop(window), ime
     try:
         assert board.tap("F1") == []
         assert asked.wait(10)
         assert not answers.is_set()
         assert board.tap("F2") == ["F3"]
+        assert board.tap("Escape") == ["Escape"]
     finally:
         answers.set()
 
@@ -462,8 +494,22 @@ def test_the_window_in_front_is_minimized(keyboard: Start) -> None:
     front, other = FakeWindow("a", "a"), FakeWindow("b", "b")
     board.keymap.window_provider = Desktop(front, other)
     assert board.tap("F1") == []
-    _wait_for(lambda: bool(front.done))
     assert (front.done, other.done) == (["minimized"], [])
+
+
+def test_minimizing_does_not_wait_for_the_application(
+    keyboard: Start, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``ShowWindow`` would, as long as an application that hangs."""
+    asked = []
+    monkeypatch.setattr(
+        window.user32, "ShowWindowAsync", lambda *request: asked.append(request)
+    )
+    monkeypatch.setattr(window.user32, "ShowWindow", lambda *_request: pytest.fail())
+    board = keyboard("keys: {F1: minimize_window}")
+    board.keymap.window_provider = Desktop(window.WinWindow(1234))
+    board.tap("F1")
+    assert asked == [(1234, window.SW_MINIMIZE)]
 
 
 def test_minimizing_without_a_window_does_nothing(

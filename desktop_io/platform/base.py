@@ -491,11 +491,12 @@ class ImeProvider(ABC):
     def set_status(self, on: bool) -> bool:
         """Turn the IME on/off; return whether the state was actually reached."""
 
-    def for_current_window(self) -> "ImeProvider":
+    def for_current_window(self) -> "ImeProvider | None":
         """This provider, kept to what holds the input focus now.
 
         For asking on another thread, by when the focus can have moved. Returns
-        itself where a window cannot be named.
+        itself where a window cannot be named, and None when nothing has the
+        focus.
         """
         return self
 
@@ -738,6 +739,14 @@ class Window(ABC):
             minimized; otherwise whether it was.
         """
         return False
+
+    def request_minimize(self) -> None:
+        """Minimize the window without waiting for its application.
+
+        For a key action, which runs inside the keyboard hook: `minimize()`
+        waits as long as an application that hangs.
+        """
+        self.minimize()
 
     def maximize(self) -> bool:
         """Maximize the window.

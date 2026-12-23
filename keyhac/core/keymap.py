@@ -254,6 +254,7 @@ class Keymap(Runtime):
         self._focus_key = None              # see _check_focus_change
         self._focus = None                  # Focus snapshot
         self._last_keydown = None           # for one-shot detection
+        self._second_modifier = None        # ended a multi-stroke, until released: no one-shot
         self.editor = ""                    # edit_config's editor: app name/path or callable(path)
 
         # Wired by main(): clipboard history + UI hooks
@@ -934,8 +935,10 @@ class Keymap(Runtime):
         except KeyError:
             replaced = False
 
-        oneshot = (vk == self._last_keydown)
+        oneshot = (vk == self._last_keydown and vk != self._second_modifier)
         self._last_keydown = None
+        if vk == self._second_modifier:
+            self._second_modifier = None
 
         try:  # for errors
             try:  # for one-shot
@@ -989,6 +992,8 @@ class Keymap(Runtime):
            and (action is not None or key.vk not in self._vk_mod_map):
             self._leave_multi_stroke()
             left_multi_stroke = True
+            if key.vk in self._vk_mod_map:
+                self._second_modifier = key.vk
 
         if action is None:
             if left_multi_stroke:

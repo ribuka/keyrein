@@ -74,6 +74,8 @@ class KeyCondition:
         ):
             if self.mod & generic:
                 s += f"{name}-"
+            elif self.mod & left and self.mod & right:
+                s += f"L{name}-R{name}-"
             elif self.mod & left:
                 s += f"L{name}-"
             elif self.mod & right:
