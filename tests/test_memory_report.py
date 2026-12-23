@@ -78,6 +78,9 @@ def test_the_second_report_shows_what_grew_since_the_first(tmp_path):
 
 def test_a_few_objects_are_found_among_the_ones_that_weigh_more(tmp_path):
     """What matters about an NSWindow is not what sys.getsizeof says of it."""
+    class AccumulatingThing:    # its own type: another test's may still be counted
+        pass
+
     reporter = _reporter(tmp_path)
     _write(reporter)
     kept = [AccumulatingThing() for _ in range(400)]
