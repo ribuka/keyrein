@@ -9,6 +9,10 @@ import pytest
 from keyhac.core.clipboard_history import ClipboardHistory
 from tests.keyrein.conftest import Keyboard
 
+ACTIONS = (
+    "text, date, ime, show, move_window, snap_window, activate_window, activate_app, "
+    "then, balloon"
+)
 HOLDS = "keys:\n  Muhenkan: {hold: {layer: A}}\n"
 
 
@@ -93,28 +97,110 @@ def complaints(
         ("keys:\n  H: []", "line 2: the list is empty"),
         ("keys:\n  H: [A, [B]]", "line 2: a list cannot be in a list"),
         ("keys:\n  H: [A, block]", "line 2: block cannot be in a list"),
-        ("keys:\n  H: {}", "line 2: an action is one of text, date, ime"),
+        ("keys:\n  H: {}", f"line 2: an action is one of {ACTIONS}"),
         ("keys:\n  H: {txt: a}", "line 2: unknown item in an action: txt"),
         (
             "keys:\n  H: {text: a, date: '%d'}",
-            "line 2: an action is one of text, date, ime",
+            f"line 2: an action is one of {ACTIONS}",
         ),
         ("keys:\n  H: {text: }", "line 2: text is empty"),
         ("keys:\n  H: {text: [a]}", "line 2: text must be a single value"),
-        ("keys:\n  H: {ime: toggle}", "line 2: ime must be on or off: toggle"),
+        ("keys:\n  H: {ime: On}", "line 2: ime must be on, off or toggle: On"),
+        ("keys:\n  H: {text: a, distance: 5}", "line 2: distance cannot be beside text"),
+        ("keys:\n  H: {distance: 5}", f"line 2: an action is one of {ACTIONS}"),
+        # actions that cannot be in a list
+        *(
+            (f"keys:\n  H: [A, {word}]", f"line 2: {word} cannot be in a list")
+            for word in ("minimize_window", "record_macro", "play_macro", "report_caret")
+        ),
+        *(
+            (
+                f"snippets: [{{text: a}}]\nkeys:\n  H: [A,\n    {{{action}}}]",
+                "line 4: only keys, text, date, ime: on and ime: off can be listed",
+            )
+            for action in (
+                "ime: toggle",
+                "show: snippets",
+                "move_window: left",
+                "snap_window: left",
+                "activate_window: a",
+                "activate_app: a",
+                "then: {A: B}",
+                "balloon: a",
+            )
+        ),
+        # windows
+        (
+            "keys:\n  H: {move_window: top}",
+            "line 2: move_window must be one of left, right, up, down: top",
+        ),
+        *(
+            (
+                f"keys:\n  H: {{move_window: up, distance: {distance}}}",
+                ("line 2: distance must be a whole number above 0 or to_edge: "
+                f"{distance}"),
+            )
+            for distance in ("0", "-1", "1.5", "far")
+        ),
+        (
+            "keys:\n  H: {snap_window: up}",
+            "line 2: snap_window must be one of left, right, top, bottom, full: up",
+        ),
+        ("keys:\n  H: {activate_app: }", "line 2: activate_app is empty"),
+        (
+            "keys:\n  H: {activate_app: a, reverse: yes}",
+            "line 2: reverse must be true or false: yes",
+        ),
+        ("keys:\n  H: {activate_app: a, launch: }", "line 2: launch is empty"),
+        # show
+        (
+            "keys:\n  H: {show: clipboard}",
+            ("line 2: show must be one of clipboard_history, snippets, clipboard_tools: "
+            "clipboard"),
+        ),
+        ("keys:\n  H: {show: windows}", "line 2: windows can only be shown in a page"),
+        ("keys:\n  H: {show: snippets}", "line 2: there are no snippets to show"),
+        (
+            "keys:\n  H: {show: {All: [clipboard_tools]}}",
+            "line 2: there are no clipboard_tools to show",
+        ),
+        ("keys:\n  H: {show: {}}", "line 2: show has no pages"),
+        ("keys:\n  H: {show: {All: []}}", "line 2: page All has no lists"),
+        ("keys:\n  H: {show: {All: windows}}", "line 2: page All must be a list"),
+        (
+            "keys:\n  H: {show: {All: [window]}}",
+            ("line 2: show must be one of clipboard_history, snippets, clipboard_tools, "
+            "key_bindings, actions, applications, bookmarks, controls, windows, "
+            "browser_tabs: window"),
+        ),
+        # then
+        ("keys:\n  H: {then: {}}", "line 2: then has no keys"),
+        ("keys:\n  H: {then: {A: Lefft}}", "line 2: unknown key: Lefft"),
+        (
+            "keys:\n  H: {then: {A: B, a: C}}",
+            "line 2: a is already assigned on line 2",
+        ),
+        (
+            "keys:\n  H:\n    then:\n      A: {then: {B: C}}",
+            "line 4: then cannot be in another then",
+        ),
         ("keys:\n  H: {date: '%Q'}", "line 2: not a strftime format: %Q"),
         # tap and hold
-        ("keys:\n  H: {tap: A}", "line 2: tap needs a hold beside it"),
+        (
+            "keys:\n  H: {tap: A}",
+            "line 2: only Ctrl, Shift, Alt and Win can have a tap alone",
+        ),
         ("keys:\n  H: {hold: {}}", "line 2: hold needs a layer"),
         ("keys:\n  H: {hold: A}", "line 2: hold must be a list of 'name: value'"),
         ("keys:\n  H: {hold: {layer: A}}", "line 2: unknown layer: A"),
         (
             "keys:\n  Ctrl-H: {hold: {layer: A}}\nlayers: {A: {keys: {B: C}}}",
-            "line 2: a key with modifiers cannot have a tap or a hold",
+            "line 2: a key with modifiers cannot hold a layer",
         ),
         (
-            "keys:\n  LWin: {hold: {layer: A}}\nlayers: {A: {keys: {B: C}}}",
-            "line 2: a Windows key cannot hold a layer",
+            ("keys:\n  LWin: {hold: {layer: A}}\nlayers: {A: {keys: {B: C}}}\n"
+            "replace: {LWin: F1}"),
+            "line 2: LWin is already replaced on line 4",
         ),
         (
             "keys:\n  H: {tap: block, hold: {layer: A}}\nlayers: {A: {keys: {B: C}}}",
@@ -147,10 +233,59 @@ def complaints(
         ),
         (
             "layers:\n  A:\n    keys:\n      B: {hold: {layer: A}}",
-            "line 4: tap and hold can only be in the top-level keys",
+            "line 4: tap and hold cannot be in a layer",
         ),
         (
             HOLDS + "layers:\n  A:\n    keys:\n      Muhenkan: B",
+            "line 6: Muhenkan is the only key that holds layer A",
+        ),
+        # replace
+        ("replace:\n  RAlt: Appps", "line 2: unknown key: Appps"),
+        ("replace:\n  RAlt: {text: a}", "line 2: a key to replace with must be a single value"),
+        (
+            "replace:\n  Ctrl-A: B",
+            "line 2: only a key without modifiers can be replaced",
+        ),
+        ("replace:\n  A: Ctrl-B", "line 2: a key can only be replaced with one key"),
+        # snippets and clipboard_tools
+        ("snippets: {text: a}", "line 1: snippets must be a list"),
+        ("snippets:\n  - {label: a}", "line 2: a snippet needs either a text or a date"),
+        (
+            "snippets:\n  - {text: a, date: '%d'}",
+            "line 2: a snippet needs either a text or a date",
+        ),
+        ("snippets:\n  - {date: '%Q'}", "line 2: not a strftime format: %Q"),
+        ("snippets:\n  - {txt: a, text: b}", "line 2: unknown item in a snippet: txt"),
+        ("clipboard_tools:\n  - lower", "line 2: unknown clipboard tool: lower"),
+        # apps
+        ("apps: {app: a}", "line 1: apps must be a list"),
+        (
+            "apps:\n  - {keys: {A: B}}",
+            "line 2: an item of apps needs one of app, title, class_name, focus_path",
+        ),
+        ("apps:\n  - {app: a}", "line 2: an item of apps needs keys or layers"),
+        ("apps:\n  - {app: , keys: {A: B}}", "line 2: app is empty"),
+        (
+            "apps:\n  - app: a\n    layers: {Mane: {keys: {A: B}}}",
+            "line 3: unknown layer: Mane",
+        ),
+        (
+            "apps:\n  - app: a\n    layers: {A: {}}\nlayers: {A: {keys: {B: C}}}",
+            "line 3: layer A of apps has no keys",
+        ),
+        (
+            ("apps:\n  - app: a\n    layers: {A: {unlisted: block, keys: {B: C}}}\n"
+            "layers: {A: {keys: {B: C}}}"),
+            "line 3: unknown item in layer A of apps: unlisted",
+        ),
+        (
+            ("apps:\n  - app: a\n    keys: {F1: {hold: {layer: A}}}\n"
+            "layers: {A: {keys: {B: C}}}"),
+            "line 3: hold can only be in the top-level keys",
+        ),
+        (
+            HOLDS + "layers: {A: {keys: {B: C}}}\n"
+            "apps:\n  - app: a\n    layers: {A: {keys: {Muhenkan: B}}}",
             "line 6: Muhenkan is the only key that holds layer A",
         ),
         # clipboard_history

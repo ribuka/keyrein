@@ -240,7 +240,7 @@ class Keymap(Runtime):
             os.path.dirname(os.path.dirname(__file__)), "_config.py")
 
         self.config = None                  # what configure() loaded last
-        self.blocked_keys = set()           # pressed last without the application seeing it
+        self.blocked_keys = set()           # blocked when pressed, until the next release
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable
@@ -961,6 +961,8 @@ class Keymap(Runtime):
             finally:
                 if oneshot:
                     key = KeyCondition(vk, self._modifier, down=True, oneshot=True)
+                    if isinstance(self.config, YamlConfig):
+                        self.config.before_tap(self, key)
                     self._do_configured_key_action(key)
 
         except Exception:

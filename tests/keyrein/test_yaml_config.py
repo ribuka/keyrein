@@ -12,7 +12,7 @@ from desktop_io.vk import get_key_names
 from keyhac.core.clipboard_history import ClipboardHistory
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
-from keyrein import locations, yaml_config
+from keyrein import engine_actions, locations
 from keyrein.first_load import load_first_configuration
 from tests.keyrein.conftest import Keyboard
 
@@ -185,7 +185,7 @@ def test_a_date_is_that_of_the_key_press(
     """Also when midnight passed since keyrein started."""
     board = keyboard(ONE_LAYER)
     now = datetime.datetime(2026, 12, 31, 23, 59, 59)
-    monkeypatch.setattr(yaml_config, "_now", lambda: now)
+    monkeypatch.setattr(engine_actions, "_now", lambda: now)
     assert board.tap("Muhenkan", "T") == ["'2026-12-31'"]
     now += datetime.timedelta(seconds=1)
     assert board.tap("Muhenkan", "T") == ["'2027-01-01'"]
@@ -196,7 +196,7 @@ def test_a_list_is_sent_in_order(
 ) -> None:
     """Keys and text stay in the order they are written."""
     now = datetime.datetime(2026, 12, 31, 9)
-    monkeypatch.setattr(yaml_config, "_now", lambda: now)
+    monkeypatch.setattr(engine_actions, "_now", lambda: now)
     received = keyboard(ONE_LAYER).tap("Muhenkan", "L")
     assert received == ["Home", "Shift-End", "'↓'", "'09'"]
 
@@ -485,13 +485,15 @@ def test_a_first_load_that_fails_leaves_the_keys_alone(tmp_path: Path) -> None:
 # -- files --------------------------------------------------------------------
 
 
-def test_the_default_configuration_moves_with_muhenkan(tmp_path: Path) -> None:
-    """``config/keymap.yml`` loads, and Muhenkan + J/K/I/L are the arrows."""
+def test_the_default_configuration_moves_with_the_left_windows_key(
+    tmp_path: Path,
+) -> None:
+    """``config/keymap.yml`` loads, and Win + J/K/I/L are the arrows."""
     path = tmp_path / "keymap.yml"
     path.write_bytes(locations.shared_config().read_bytes())
     board = Keyboard(path)
     assert board.loaded
-    assert [board.tap("Muhenkan", key) for key in "JKIL"] == [
+    assert [board.tap("LWin", key) for key in "JKIL"] == [
         ["Left"],
         ["Down"],
         ["Up"],
@@ -506,7 +508,7 @@ def test_a_missing_file_is_a_copy_of_the_default(tmp_path: Path) -> None:
     board = Keyboard(path, template=default)
     assert board.loaded
     assert path.read_bytes() == default.read_bytes()
-    assert board.tap("Muhenkan", "J") == ["Left"]
+    assert board.tap("LWin", "J") == ["Left"]
 
 
 def test_the_default_can_be_restored_after_it_was_deleted(tmp_path: Path) -> None:

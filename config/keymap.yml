@@ -8,15 +8,110 @@
 #
 # The files are not merged. To start your own, copy this file to keymap.local.yml.
 # How to write one: docs/keymap.md
+#
+# Everything here is a working example, taken from the default configuration of
+# Keyhac. Delete what you do not want.
+
+clipboard_history:
+  max_items: 500
+  max_data_size: 10485760 # bytes
+
+# Keys taken for another key, before anything else looks at them. Delete RAlt if it
+# is AltGr on your keyboard: @ or {} are typed with it.
+replace:
+  RWin: (255) # a code that means nothing
+  RAlt: Apps
+
+# What Main + Shift + V offers.
+snippets:
+  - {icon: 📧, text: me@example.com}
+  - {icon: 📮, label: Mailing address, text: "400 Broad St, Seattle, WA 98109"}
+  - {icon: 🕒, label: Date, date: "%Y-%m-%d"}
+  - {icon: 🕒, label: For filenames, date: "%Y%m%d_%H%M%S"}
+
+# What Main + Ctrl + V offers.
+clipboard_tools: [quote, unindent, upper_case, half_width, full_width]
 
 keys:
-  # The key left of Space on a Japanese keyboard.
-  Muhenkan: {hold: {layer: Arrows}}
+  # The left Windows key holds the layer Main. Its shortcuts, such as Win + E, stop
+  # working, except Win + L and Win + G. To keep them, use another key, such as
+  # Muhenkan or CapsLock.
+  LWin: {hold: {layer: Main}}
+  # Tapped alone: to the terminal, on to its next window, or start it.
+  RCtrl: {tap: {activate_app: "Terminal|ターミナル|WindowsTerminal", launch: wt.exe}}
+  Shift-RCtrl: {tap: {activate_app: "Terminal|ターミナル|WindowsTerminal", launch: wt.exe, reverse: true}}
 
 layers:
-  Arrows:
+  Main:
     keys:
+      # Move
+      I: Up
       J: Left
       K: Down
-      I: Up
       L: Right
+      U: Home
+      O: End
+
+      # Edit
+      A: [Home, Shift-End] # select the line
+      Q: [Home, Shift-End, Ctrl-C, End, Enter, Ctrl-V] # duplicate the line
+      Semicolon: {text: me@example.com}
+      Space: {ime: toggle}
+
+      # Choose from a list. Type to filter, Enter to choose.
+      V: {show: clipboard_history}
+      Shift-V: {show: snippets}
+      Ctrl-V: {show: clipboard_tools}
+      P: # Left and Right turn the pages
+        show:
+          Run: [key_bindings, actions, applications, bookmarks]
+          Paste: [clipboard_history, snippets, clipboard_tools]
+          Click: [controls, windows, browser_tabs]
+
+      # Move the window: 20 pixels, or up to the next edge
+      Ctrl-Left: {move_window: left, distance: 20}
+      Ctrl-Right: {move_window: right, distance: 20}
+      Ctrl-Up: {move_window: up, distance: 20}
+      Ctrl-Down: {move_window: down, distance: 20}
+      Alt-Left: {move_window: left, distance: to_edge}
+      Alt-Right: {move_window: right, distance: to_edge}
+      Alt-Up: {move_window: up, distance: to_edge}
+      Alt-Down: {move_window: down, distance: to_edge}
+
+      # Fit the window into a half of the screen, or all of it
+      Ctrl-J: {snap_window: left}
+      Ctrl-L: {snap_window: right}
+      Ctrl-I: {snap_window: top}
+      Ctrl-K: {snap_window: bottom}
+      F: {snap_window: full}
+
+      # Go to a window
+      1: {activate_window: "code|Visual Studio Code"}
+      2: {activate_window: "chrome|Google Chrome"}
+      M: minimize_window
+
+      # Record keys, and play them
+      OpenBracket: record_macro
+      CloseBracket: play_macro
+
+      # Two keys in a row: X, then C, V or S without the layer key
+      X: {then: {C: Ctrl-C, V: Ctrl-V, S: Ctrl-S}}
+
+      B: {balloon: keyrein is running}
+      Ctrl-C: report_caret # tells in the console where the text cursor was found
+
+# Only in some windows. These come before the ones above.
+apps:
+  - app: "chrome|Google Chrome|firefox|Safari"
+    layers:
+      Main: {keys: {R: Ctrl-R}} # reload
+  - app: notepad
+    class_name: Edit
+    layers:
+      Main: {keys: {D: [Home, Shift-Down, Shift-End, Delete]}}
+  - focus_path: "*/Edit(*)" # the console shows the focus path
+    layers:
+      Main: {keys: {Slash: {text: "# "}}}
+  - app: "Terminal|ターミナル|iTerm2|WezTerm|Alacritty|kitty|WindowsTerminal|cmd|powershell|pwsh"
+    layers:
+      Main: {keys: {K: Ctrl-K}} # clear

@@ -45,6 +45,8 @@ uv run --no-dev keyrein
 
 ### 起動した後
 
+- 既定の設定では、左 Win がレイヤーのキーになり、Win+E などのショートカットが効かなくなります（Win+L と Win+G は働きます）。
+  右 Win は何もしないキー、右 Alt はメニューキーになります。[元に戻す方法](keymap.md#既定の設定で変わるキー)
 - トレイにアイコンが出ます。コンソールのウィンドウは、閉じてもトレイで動き続けます。
 - 管理者権限で動くウィンドウのキーは、keyrein も管理者権限で動かさない限り変えられません。Windows の仕様です。
 
@@ -57,7 +59,7 @@ uv run --no-dev keyrein
 |---|---|
 | `config/keymap.local.yml` | 自分用の設定（[書き方](keymap.md)）。`config/keymap.yml` を写して作ります。あれば、こちらだけが読まれます |
 | `config/keymap.yml` | 既定の設定 |
-| `config/extensions/` | keyrein が作りますが、YAML の設定からは使いません |
+| `config/extensions/` | 自分で作った動作の置き場所。`actions` の[一覧](keymap.md#一覧の窓)に出ます |
 | `config/diagnostics/` | **Advanced** メニューから出力したレポート |
 | `%LOCALAPPDATA%\keyrein\clipboard.json` | クリップボードの履歴 |
 | `%LOCALAPPDATA%\keyrein\settings.json` | ウィンドウの表示状態など |
