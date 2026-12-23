@@ -21,14 +21,10 @@ INSTANCE_MUTEX_NAME = "keyrein.SingleInstance"
 def version_text(keyhac_version: str) -> str:
     """Say which build is running.
 
-    Parameters
-    ----------
-    keyhac_version : str
-        The version of Keyhac this build is based on.
+    Args:
+        keyhac_version: The version of Keyhac this build is based on.
 
-    Returns
-    -------
-    str
+    Returns:
         Both versions, such as ``keyrein 0.1.0 (Keyhac 2.10.1)``.
     """
     return f"{APP_NAME} {version(APP_NAME)} (Keyhac {keyhac_version})"

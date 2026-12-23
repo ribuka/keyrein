@@ -1,4 +1,4 @@
-テストの基準と、版の決まり。
+開発に使う Python、docstring の様式、テストの基準と、版の決まり。
 
 # テストと版
 
@@ -11,6 +11,11 @@
 - 動く版の範囲（`pyproject.toml` の `requires-python`）は、本家と同じ `>=3.12` のまま変えない。
 - uv は 0.14.0 以上が要る（`pyproject.toml` の `required-version`）。古い uv は 3.15 のベータ版を選ぶことがある（0.11.16 で確認）。
 - `config.py` で使うライブラリには、GIL のない Python に対応していないものがある。
+
+## docstring の様式（2026-12-23 決定）
+
+- keyrein 自身のコードの docstring は Google スタイルで書く。ruff が `pyproject.toml` の `convention` に従って検査する。
+- 理由は、Keyhac 由来のコードとそろえるため。API リファレンスを作る lazydocs も Google スタイルの見出しを読むので、`keyrein/` の API を載せることになっても書き直さずに済む。
 
 ## テスト
 

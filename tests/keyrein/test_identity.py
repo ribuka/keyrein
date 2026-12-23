@@ -40,9 +40,7 @@ def test_help_introduces_the_app_as_keyrein() -> None:
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point the user's home at an empty folder.
 
-    Returns
-    -------
-    Path
+    Returns:
         The folder.
     """
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -61,14 +59,10 @@ def test_everything_is_kept_in_the_keyrein_folder_by_default(home: Path) -> None
 def _shown_strings(source: str) -> Iterator[str]:
     """Yield the string constants of a module that are not docstrings.
 
-    Parameters
-    ----------
-    source : str
-        The module's source code.
+    Args:
+        source: The module's source code.
 
-    Yields
-    ------
-    str
+    Yields:
         Each constant.
     """
     tree = ast.parse(source)

@@ -214,7 +214,7 @@ max-branches = 12
 max-statements = 50
 
 [tool.ruff.lint.pydocstyle]
-convention = "numpy"
+convention = "google"
 
 [tool.ty.environment]
 python-platform = "win32"
