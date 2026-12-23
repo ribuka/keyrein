@@ -1,11 +1,13 @@
 """The default configuration does what Keyhac's own default configuration does."""
 
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
 
 import keyhac
+from desktop_io.action import ThreadedAction
 from desktop_io.const import MODKEY_USER_ALL
 from desktop_io.key import KeyTable
 from desktop_io.platform.base import Focus
@@ -32,6 +34,17 @@ FOCUSES = {
 }
 #: Examples of how to write Python, which a YAML file cannot call.
 ONLY_IN_PYTHON = {"D-User0-H", "D-User0-Y"}
+
+
+class _AtOnce:
+    """In place of the threads of the actions: what is started is done on return."""
+
+    @staticmethod
+    def submit(work: Callable[[], object]) -> Future[object]:
+        """Do it."""
+        done: Future[object] = Future()
+        done.set_result(work())
+        return done
 
 
 class _Loaded:
@@ -130,7 +143,9 @@ def _arguments(value: object) -> object:
 
 
 @pytest.fixture
-def load(tmp_path: Path) -> Callable[[Path, str], _Loaded]:
+def load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[Path, str], _Loaded]:
     """Provide a function that loads a configuration in a window.
 
     Only the one loaded last can be asked: Keyhac's actions use the latest engine.
@@ -138,6 +153,7 @@ def load(tmp_path: Path) -> Callable[[Path, str], _Loaded]:
     Returns:
         Takes the configuration and the name of the window in ``FOCUSES``.
     """
+    monkeypatch.setattr(ThreadedAction, "thread_pool", _AtOnce)
     return lambda config, focus: _Loaded(tmp_path, config, FOCUSES[focus])
 
 

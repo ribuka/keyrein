@@ -2,12 +2,15 @@
 
 import logging
 import re
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from desktop_io.platform.base import Focus
+from desktop_io.platform.win.ime import WinImeProvider
 from desktop_io.vk import get_key_names
 from keyhac.actions import MoveWindow
 from keyhac.platform.fake import FakeImeProvider
@@ -26,6 +29,23 @@ apps:
   - app: terminal|cmd
     layers: {Main: {keys: {K: Ctrl-K}}}
 """
+
+
+def _wait_for(condition: Callable[[], bool]) -> None:
+    """Wait for something done outside the hook."""
+    limit = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < limit
+        time.sleep(0.001)
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """List the warnings and errors so far."""
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno >= logging.WARNING
+    ]
 
 
 def _go_to(board: Keyboard, app: str, title: str = "a", path: str = "/a") -> None:
@@ -185,6 +205,45 @@ apps:
     assert [board.tap("A"), board.tap("B")] == [["F3"], ["F2"]]
 
 
+@pytest.mark.parametrize(
+    ("everywhere", "notepad", "left", "right", "both"),
+    [
+        ("Ctrl-K", "LCtrl-K", "F2", "F1", "F1"),
+        ("LCtrl-K", "Ctrl-K", "F2", "F2", "F2"),
+        ("LCtrl-K", "RCtrl-K", "F1", "F2", "Ctrl-K"),
+        ("LCtrl-K: F1, RCtrl-K", "Ctrl-K", "F2", "F2", "F2"),
+        ("Ctrl-K", "LCtrl-RCtrl-K", "F1", "F1", "F2"),
+    ],
+)
+def test_a_side_is_overridden_only_where_it_is_meant(
+    keyboard: Start, everywhere: str, notepad: str, left: str, right: str, both: str
+) -> None:
+    """``Ctrl`` is either side, or both."""
+    board = keyboard(
+        f"keys: {{{everywhere}: F1}}\napps: [{{app: notepad, keys: {{{notepad}: F2}}}}]"
+    )
+    _go_to(board, "notepad")
+    assert board.tap("LCtrl", "K") == [left]
+    assert board.tap("RCtrl", "K") == [right]
+    assert board.tap("LCtrl", "RCtrl", "K") == [both]
+    _go_to(board, "chrome")
+    assert board.tap("LCtrl", "K") == ["F1"]
+
+
+def test_a_side_is_overridden_beside_another_modifier(keyboard: Start) -> None:
+    """The other one keeps what it meant."""
+    board = keyboard(
+        "keys: {Ctrl-Shift-K: F1}\napps: [{app: notepad, keys: {LCtrl-RShift-K: F2}}]"
+    )
+    _go_to(board, "notepad")
+    pressed = [
+        board.tap(ctrl, shift, "K")
+        for ctrl in ("LCtrl", "RCtrl")
+        for shift in ("LShift", "RShift")
+    ]
+    assert pressed == [["F1"], ["F2"], ["F1"], ["F1"]]
+
+
 def test_a_tap_can_differ_in_some_windows(keyboard: Start) -> None:
     """Also that of a key that holds a layer."""
     board = keyboard("""
@@ -256,6 +315,16 @@ def test_a_second_key_must_match_as_it_is_written(keyboard: Start) -> None:
     assert board.tap("Z") == ["Z"]
 
 
+def test_a_modifier_can_be_the_second_key(keyboard: Start) -> None:
+    """It ends the wait, unlike one that is held for the second key."""
+    board = keyboard("keys: {F1: {then: {RCtrl: F2, LCtrl-A: F3}}}")
+    board.tap("F1")
+    assert board.tap("RCtrl") == ["F2"]
+    assert board.tap("A") == ["A"]
+    board.tap("F1")
+    assert board.tap("LCtrl", "A") == ["F3"]
+
+
 def test_a_second_key_can_be_blocked(keyboard: Start) -> None:
     """The application does not see it released either."""
     board = keyboard(TWO_KEYS)
@@ -286,7 +355,53 @@ def test_the_ime_is_toggled(keyboard: Start, before: bool, after: bool) -> None:
     board = keyboard("keys: {F1: {ime: toggle}}")
     ime = board.keymap.ime_provider = FakeImeProvider(before)
     assert board.tap("F1") == []
-    assert ime.status is after
+    _wait_for(lambda: ime.status is after)
+
+
+def test_two_quick_presses_toggle_the_ime_twice(keyboard: Start) -> None:
+    """The second one starts from what the first one left."""
+
+    class SlowIme(FakeImeProvider):
+        """Takes a moment to answer, and notes each change."""
+
+        def __init__(self, status: bool) -> None:
+            """Start with no change."""
+            super().__init__(status)
+            self.changes: list[bool] = []
+
+        def get_status(self) -> bool | None:
+            """Answer with the state from before the wait."""
+            status = super().get_status()
+            time.sleep(0.02)
+            return status
+
+        def set_status(self, on: bool) -> bool:
+            """Note it."""
+            self.changes.append(on)
+            return super().set_status(on)
+
+    board = keyboard("keys: {F1: {ime: toggle}}")
+    ime = board.keymap.ime_provider = SlowIme(False)
+    board.tap("F1")
+    board.tap("F1")
+    _wait_for(lambda: len(ime.changes) == 2)
+    assert ime.changes == [True, False]
+
+
+def test_the_ime_of_the_window_at_the_press_is_toggled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The focus can move before the other thread asks."""
+    asked = []
+    provider = WinImeProvider()
+    monkeypatch.setattr(WinImeProvider, "_input_window", staticmethod(lambda: 1))
+    monkeypatch.setattr(WinImeProvider, "_layout_has_ime", staticmethod(asked.append))
+    bound = provider.for_current_window()
+    monkeypatch.setattr(WinImeProvider, "_input_window", staticmethod(lambda: 2))
+    bound.get_status()
+    bound.set_status(True)
+    provider.get_status()
+    assert asked == [1, 1, 2]
 
 
 @pytest.mark.parametrize(
@@ -307,12 +422,35 @@ def test_an_ime_that_cannot_be_toggled_is_told(
     board = keyboard("keys: {F1: {ime: toggle}}")
     board.keymap.ime_provider = ime
     assert board.tap("F1") == []
-    warnings = [
-        record.getMessage()
-        for record in caplog.records
-        if record.levelno >= logging.WARNING
-    ]
-    assert warnings == [message]
+    _wait_for(lambda: bool(_warnings(caplog)))
+    assert _warnings(caplog) == [message]
+
+
+@pytest.mark.parametrize("action", ["minimize_window", "{ime: toggle}"])
+def test_an_application_that_hangs_does_not_hold_up_the_keys(
+    keyboard: Start, action: str
+) -> None:
+    """Windows would take the hook out."""
+    answers = threading.Event()
+    asked = threading.Event()
+
+    def hang(*_args: object) -> bool:
+        """Answer only when the test is done with the keys."""
+        asked.set()
+        return answers.wait(10)
+
+    board = keyboard(f"keys: {{F1: {action}, F2: F3}}")
+    window, ime = FakeWindow("a", "a"), FakeImeProvider(False)
+    window.minimize = hang
+    ime.get_status = hang
+    board.keymap.window_provider, board.keymap.ime_provider = Desktop(window), ime
+    try:
+        assert board.tap("F1") == []
+        assert asked.wait(10)
+        assert not answers.is_set()
+        assert board.tap("F2") == ["F3"]
+    finally:
+        answers.set()
 
 
 # -- windows ------------------------------------------------------------------
@@ -324,6 +462,7 @@ def test_the_window_in_front_is_minimized(keyboard: Start) -> None:
     front, other = FakeWindow("a", "a"), FakeWindow("b", "b")
     board.keymap.window_provider = Desktop(front, other)
     assert board.tap("F1") == []
+    _wait_for(lambda: bool(front.done))
     assert (front.done, other.done) == (["minimized"], [])
 
 

@@ -1,12 +1,17 @@
 """Turns the actions of a key assignment file into values of the engine's key tables."""
 
 import datetime
+import threading
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from keyhac import actions as keyhac_actions
 from keyhac.core import log, sources
-from keyhac.core.action import PlaybackRecordedKeys, ToggleRecordingKeys
+from keyhac.core.action import (
+    PlaybackRecordedKeys,
+    ThreadedAction,
+    ToggleRecordingKeys,
+)
 from keyhac.core.candidate import Candidate
 from keyhac.core.source import CandidateSource, ChooserPage
 from keyrein.keymap_actions import (
@@ -32,6 +37,7 @@ from keyrein.keymap_file import Snippet
 from keyrein.yaml_config import blocking
 
 if TYPE_CHECKING:
+    from desktop_io.platform.base import ImeProvider
     from keyhac.core.keymap import Keymap
 
 logger = log.getLogger("Actions")
@@ -288,8 +294,40 @@ class Send:
                     context.send_text(_now().strftime(step.format))
 
 
+class _InBackground(ThreadedAction):
+    """Does one thing that waits for the application, outside the keyboard hook.
+
+    There is one for each press, as what a press is about differs.
+    """
+
+    def __init__(self, name: str, work: Callable[[], object]) -> None:
+        """Keep what to do.
+
+        Args:
+            name: What to call it in the log.
+            work: What to do.
+        """
+        self._name = name
+        self._work = work
+
+    def __repr__(self) -> str:
+        """Describe it for the log.
+
+        Returns:
+            Its name.
+        """
+        return self._name
+
+    def run(self) -> None:
+        """Do it, on a thread of its own."""
+        self._work()
+
+
 class ToggleIme:
     """Turns the IME on when it is off, and off when it is on."""
+
+    #: Two quick presses are two changes, not twice the same one.
+    _one_at_a_time = threading.Lock()
 
     def __init__(self, keymap: "Keymap") -> None:
         """Keep the engine.
@@ -308,12 +346,28 @@ class ToggleIme:
         return "ToggleIme()"
 
     def __call__(self) -> None:
-        """Read the state, and set the other one."""
-        is_on = self._keymap.get_ime_status()
-        if is_on is None:
+        """Start it for the window that has the focus."""
+        provider = self._keymap.ime_provider
+        if provider is None:
             logger.warning("No IME to toggle.")
-        elif not self._keymap.set_ime_status(not is_on):
-            logger.warning("The IME did not take the change.")
+            return
+        ime = provider.for_current_window()
+        _InBackground(repr(self), lambda: self._toggle(ime))()
+
+    def _toggle(self, ime: "ImeProvider") -> None:
+        """Read the state, and set the other one.
+
+        Not through the engine, which would take it back to the hook's thread.
+
+        Args:
+            ime: The IME of the window.
+        """
+        with self._one_at_a_time:
+            is_on = ime.get_status()
+            if is_on is None:
+                logger.warning("No IME to toggle.")
+            elif not ime.set_status(not is_on):
+                logger.warning("The IME did not take the change.")
 
 
 class MinimizeWindow:
@@ -336,10 +390,10 @@ class MinimizeWindow:
         return "MinimizeWindow()"
 
     def __call__(self) -> None:
-        """Minimize it, when there is one."""
+        """Start it for the window in front, when there is one."""
         window = self._keymap.get_active_window()
         if window is not None:
-            window.minimize()
+            _InBackground(repr(self), window.minimize)()
 
 
 class ShowBalloon:

@@ -491,6 +491,14 @@ class ImeProvider(ABC):
     def set_status(self, on: bool) -> bool:
         """Turn the IME on/off; return whether the state was actually reached."""
 
+    def for_current_window(self) -> "ImeProvider":
+        """This provider, kept to what holds the input focus now.
+
+        For asking on another thread, by when the focus can have moved. Returns
+        itself where a window cannot be named.
+        """
+        return self
+
 
 class AppControl(ABC):
     """Application-level actions (activate, launch)."""

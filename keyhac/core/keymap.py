@@ -26,6 +26,7 @@ from desktop_io.action import ThreadedAction
 from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
 from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
+from keyrein.key_expressions import put_over
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
 from keyrein.yaml_config import YamlConfig, create_from_template
@@ -981,10 +982,11 @@ class Keymap(Runtime):
             action = self.config.layer_action(self, key)
 
         # A non-modifier key-down leaves multi-stroke mode, whether or not it
-        # matched an assignment in the multi-stroke table.
+        # matched an assignment in the multi-stroke table. A modifier does only
+        # when it matched: otherwise it is held for the key to come.
         left_multi_stroke = False
         if self._multi_stroke_keytable and key.down and not key.oneshot \
-           and key.vk not in self._vk_mod_map:
+           and (action is not None or key.vk not in self._vk_mod_map):
             self._leave_multi_stroke()
             left_multi_stroke = True
 
@@ -1255,7 +1257,7 @@ class Keymap(Runtime):
         merged = {}
         for focus_condition, keytable in self._keytable_list:
             if focus_condition.check(focus):
-                merged.update(keytable.table)
+                put_over(merged, keytable.table)
         return merged
 
     # ------------------------------------------------------------------

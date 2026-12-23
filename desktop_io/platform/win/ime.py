@@ -92,8 +92,14 @@ if sys.platform == "win32":
 class WinImeProvider(ImeProvider):
     """IME on/off of the input context the focused window types through."""
 
+    def __init__(self, hwnd=None):
+        self._hwnd = hwnd       # the window to ask about; None: the focused one
+
+    def for_current_window(self) -> "WinImeProvider":
+        return WinImeProvider(self._input_window())
+
     def get_status(self) -> bool | None:
-        hwnd = self._input_window()
+        hwnd = self._hwnd or self._input_window()
         if not hwnd:
             logger.debug("No foreground window to reach an IME through.")
             return None
@@ -103,7 +109,7 @@ class WinImeProvider(ImeProvider):
         return None if result is None else bool(result)
 
     def set_status(self, on: bool) -> bool:
-        hwnd = self._input_window()
+        hwnd = self._hwnd or self._input_window()
         if not hwnd:
             logger.debug("No foreground window to reach an IME through.")
             return False

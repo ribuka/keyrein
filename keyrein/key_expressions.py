@@ -6,11 +6,13 @@ the prefixes ``O-``, ``D-`` and ``U-`` and the modifiers ``User0`` to ``User3``,
 """
 
 import re
+from itertools import product
 
 from desktop_io.const import (
     MODKEY_ALT,
     MODKEY_CTRL,
     MODKEY_PLANE_BITS,
+    MODKEY_PLANE_MASK,
     MODKEY_SHIFT,
     MODKEY_WIN,
 )
@@ -88,6 +90,54 @@ def _key_code(key: str, expression: str) -> int:
     if raw and 1 <= int(raw[1]) <= _MAX_CODE:
         return int(raw[1])
     raise ValueError(f"unknown key: {key or expression}")
+
+
+def _one_per_side(key: KeyCondition) -> list[KeyCondition]:
+    """Split a key into one for each way of holding its modifiers.
+
+    Args:
+        key: The key, in which ``Ctrl`` means either side.
+
+    Returns:
+        The same key with the left ones, the right ones, and both sides held, for
+        each of the modifiers that did not name a side.
+    """
+    either = [
+        1 << bit
+        for bit in range(MODKEY_PLANE_BITS)
+        if key.mod & MODKEY_PLANE_MASK & 1 << bit
+    ]
+    sides = [
+        (left, left << MODKEY_PLANE_BITS, left | left << MODKEY_PLANE_BITS)
+        for left in (modifier << MODKEY_PLANE_BITS for modifier in either)
+    ]
+    named = key.mod & ~MODKEY_PLANE_MASK
+    return [
+        KeyCondition(key.vk, named | sum(held), key.down, key.oneshot)
+        for held in product(*sides)
+    ]
+
+
+def put_over(
+    weaker: dict[KeyCondition, object], stronger: dict[KeyCondition, object]
+) -> None:
+    """Add assignments that win over the ones there are.
+
+    `dict.update` is not enough: ``Ctrl-K`` is equal to both ``LCtrl-K`` and
+    ``RCtrl-K``, and it would keep the key that was there with the new action.
+
+    Args:
+        weaker: The assignments to add to.
+        stronger: The ones to add.
+    """
+    for key, action in stronger.items():
+        if key in weaker:
+            for old in [other for other in weaker if other == key]:
+                replaced = weaker.pop(old)
+                if old.mod != key.mod:
+                    rest = [part for part in _one_per_side(old) if part != key]
+                    weaker.update(dict.fromkeys(rest, replaced))
+        weaker[key] = action
 
 
 def add_modifiers(expression: str, held: int) -> str:
