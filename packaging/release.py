@@ -116,7 +116,7 @@ def should_build(state: str, event: str) -> bool:
     return not (state == PUBLISHED and event == "push")
 
 
-def _asset_urls(gh: Gh, tag: str) -> dict[str, str]:
+def _assets(gh: Gh, tag: str) -> dict[str, dict[str, str]]:
     """List the files attached to a release.
 
     Args:
@@ -124,17 +124,34 @@ def _asset_urls(gh: Gh, tag: str) -> dict[str, str]:
         tag: The tag of the release.
 
     Returns:
-        The API URL of each file, by name.
+        What GitHub knows about each file, by name.
     """
     out = _check(gh, ["release", "view", tag, "--json", "assets"])
-    return {asset["name"]: asset["apiUrl"] for asset in json.loads(out)["assets"]}
+    return {asset["name"]: asset for asset in json.loads(out)["assets"]}
+
+
+def _rename_staged(gh: Gh, tag: str, staged: str, final: str) -> None:
+    """Give the uploaded new zip its final name, in place of the old one.
+
+    Args:
+        gh: Runs ``gh``.
+        tag: The tag of the release.
+        staged: The name the new zip was uploaded under.
+        final: The name it gets.
+    """
+    assets = _assets(gh, tag)
+    if final in assets:
+        _check(gh, ["release", "delete-asset", tag, final, "--yes"])
+    url = assets[staged]["apiUrl"]
+    _check(gh, ["api", "--method", "PATCH", url, "-f", f"name={final}"])
 
 
 def _replace_zip(gh: Gh, tag: str, zip_path: Path) -> None:
     """Replace the zip of a published release, which users may be downloading.
 
     ``--clobber`` deletes the old file before it uploads the new one, so a failed
-    upload would leave none. Here the new one is uploaded under another name first.
+    upload would leave none. Here the new one is uploaded under another name first,
+    and a file is deleted only while the other name holds a whole zip.
 
     Args:
         gh: Runs ``gh``.
@@ -142,23 +159,26 @@ def _replace_zip(gh: Gh, tag: str, zip_path: Path) -> None:
         zip_path: The new zip.
 
     Raises:
-        GhError: When a ``gh`` command fails; the release then still has a zip.
+        GhError: When a ``gh`` command fails; a zip that was there is then still
+            there, under one of the two names.
     """
     final = zip_path.name
     staged = f"{zip_path.stem}.new.zip"
-    attached = _asset_urls(gh, tag)
-    if final not in attached:
-        # An earlier run stopped halfway: the zip it uploaded is still `staged`.
-        _check(gh, ["release", "upload", tag, str(zip_path)])
-        if staged in attached:
-            _check(gh, ["release", "delete-asset", tag, staged, "--yes"])
-        return
+    assets = _assets(gh, tag)
+    # An upload that failed can leave an empty file in another state.
+    whole = {name for name, asset in assets.items() if asset["state"] == "uploaded"}
+    if final not in whole:
+        if staged not in whole:
+            _check(gh, ["release", "upload", tag, str(zip_path), "--clobber"])
+            if staged in assets:
+                _check(gh, ["release", "delete-asset", tag, staged, "--yes"])
+            return
+        # An earlier run stopped before the renaming.
+        _rename_staged(gh, tag, staged, final)
     with tempfile.TemporaryDirectory() as folder:
         copy = shutil.copyfile(zip_path, Path(folder) / staged)
         _check(gh, ["release", "upload", tag, str(copy), "--clobber"])
-    url = _asset_urls(gh, tag)[staged]
-    _check(gh, ["release", "delete-asset", tag, final, "--yes"])
-    _check(gh, ["api", "--method", "PATCH", url, "-f", f"name={final}"])
+    _rename_staged(gh, tag, staged, final)
 
 
 def publish(gh: Gh, tag: str, zip_path: Path) -> None:

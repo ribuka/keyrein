@@ -265,6 +265,8 @@ def check_python(folder: Path) -> None:
         for python in (folder / "runtime" / "python.exe", sys.executable)
     )
     _expect("errors of runtime\\python.exe", bundled.stderr, "")
+    codes = (bundled.returncode, ours.returncode)
+    _expect("exit codes of runtime\\python.exe and this Python", codes, (0, 0))
     _expect("runtime\\python.exe", bundled.stdout, ours.stdout)
 
 

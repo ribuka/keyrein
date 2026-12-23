@@ -1,6 +1,7 @@
 """The release steps (``packaging/release.py``) and the workflows that run them."""
 
 import importlib.util
+import itertools
 import json
 import re
 import subprocess
@@ -15,6 +16,9 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 TAG = "v9.9.9"
 ZIP = "keyrein-9.9.9-win-x64.zip"
 STAGED = "keyrein-9.9.9-win-x64.new.zip"
+
+#: The content of a file whose upload failed: listed, but not downloadable.
+BROKEN = "broken"
 
 
 def _load_release() -> ModuleType:
@@ -40,18 +44,21 @@ class FakeGh:
     """A ``gh`` that records the commands and keeps the state of one release."""
 
     def __init__(
-        self, state: str, fail: str | None = None, assets: tuple[str, ...] = ()
+        self,
+        state: str,
+        fail: str | None = None,
+        assets: dict[str, str] | None = None,
     ) -> None:
         """Start with a release in this state.
 
         Args:
             state: ``none``, ``draft`` or ``published``.
             fail: The command that fails, such as ``upload`` or ``api``.
-            assets: The names of the files attached to the release.
+            assets: The content of each file attached to the release, by name.
         """
         self.state = state
         self.fail = fail
-        self.assets = dict.fromkeys(assets, "old")
+        self.assets = dict(assets or {})
         self.calls: list[str] = []
 
     def __call__(self, args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -73,6 +80,8 @@ class FakeGh:
             # As the real one does: the old file goes before the upload.
             self.assets.pop(Path(args[3]).name, None)
         if failed:
+            if command == "upload":
+                self.assets[Path(args[3]).name] = BROKEN
             return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
         if command == "view" and self.state == "none":
             return subprocess.CompletedProcess(args, 1, "", "release not found\n")
@@ -84,8 +93,19 @@ class FakeGh:
         if args[3:] == ["--json", "isDraft"]:
             return json.dumps({"isDraft": self.state == "draft"})
         assert args[3:] == ["--json", "assets"]
-        assets = [{"name": name, "apiUrl": f"url/{name}"} for name in self.assets]
+        assets = [
+            {
+                "name": name,
+                "apiUrl": f"url/{name}",
+                "state": "starter" if content == BROKEN else "uploaded",
+            }
+            for name, content in self.assets.items()
+        ]
         return json.dumps({"assets": assets})
+
+    def can_download(self) -> bool:
+        """Say whether a user can get a zip, under either name."""
+        return any(content != BROKEN for content in self.assets.values())
 
     def _create(self, args: list[str]) -> None:
         """Make the draft."""
@@ -135,15 +155,16 @@ def publish(tmp_path: Path) -> Callable[[FakeGh], int]:
 @pytest.mark.parametrize(
     ("state", "assets", "calls"),
     [
-        ("none", (), ["view", "create", "upload", "edit"]),
-        ("draft", (), ["view", "upload", "edit"]),
-        ("draft", (ZIP,), ["view", "upload", "edit"]),
+        ("none", {}, ["view", "create", "upload", "edit"]),
+        ("draft", {}, ["view", "upload", "edit"]),
+        ("draft", {ZIP: "old"}, ["view", "upload", "edit"]),
+        ("draft", {ZIP: BROKEN}, ["view", "upload", "edit"]),
     ],
 )
 def test_the_zip_is_attached_before_the_release_is_published(
     publish: Callable[[FakeGh], int],
     state: str,
-    assets: tuple[str, ...],
+    assets: dict[str, str],
     calls: list[str],
 ) -> None:
     """A draft left by a failed run is reused, with or without a zip."""
@@ -182,29 +203,43 @@ def test_a_failure_stops_before_the_release_is_published(
     assert "HTTP 502" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "assets", [(ZIP,), (), (STAGED,), (ZIP, STAGED)], ids=lambda names: "+".join(names)
-)
+#: What a published release can hold: each file whole, broken or not there.
+ATTACHED = [
+    {name: text for name, text in ((ZIP, final), (STAGED, staged)) if text}
+    for final in ("old", BROKEN, None)
+    for staged in ("old", BROKEN, None)
+]
+
+
+@pytest.mark.parametrize("assets", ATTACHED, ids=str)
 def test_a_published_release_only_gets_the_new_zip(
-    publish: Callable[[FakeGh], int], assets: tuple[str, ...]
+    publish: Callable[[FakeGh], int], assets: dict[str, str]
 ) -> None:
-    """Whatever an earlier run that failed halfway left behind."""
+    """Whatever earlier runs that failed left behind is gone."""
     gh = FakeGh("published", assets=assets)
     assert publish(gh) == 0
     assert gh.assets == {ZIP: "new"}
     assert not {"create", "edit"} & set(gh.calls)
 
 
-@pytest.mark.parametrize("assets", [(ZIP,), (STAGED,), (ZIP, STAGED)])
-@pytest.mark.parametrize("fail", ["view", "upload", "delete-asset", "api"])
+@pytest.mark.parametrize(
+    "assets", [a for a in ATTACHED if "old" in a.values()], ids=str
+)
+@pytest.mark.parametrize(
+    "fails",
+    list(itertools.product(["view", "upload", "delete-asset", "api"], repeat=2)),
+    ids="+".join,
+)
 def test_a_published_release_is_never_left_without_a_zip(
-    publish: Callable[[FakeGh], int], fail: str, assets: tuple[str, ...]
+    publish: Callable[[FakeGh], int], fails: tuple[str, ...], assets: dict[str, str]
 ) -> None:
-    """Users download it while a rebuilt one replaces it; a retry finishes the job."""
-    gh = FakeGh("published", fail, assets)
-    code = publish(gh)
-    assert code == (1 if fail in gh.calls else 0)
-    assert gh.assets
+    """However often the replacement fails and is run again."""
+    gh = FakeGh("published", assets=assets)
+    for fail in fails:
+        gh.fail = fail
+        gh.calls.clear()
+        assert publish(gh) == (1 if fail in gh.calls else 0)
+        assert gh.can_download()
     gh.fail = None
     assert publish(gh) == 0
     assert gh.assets == {ZIP: "new"}
