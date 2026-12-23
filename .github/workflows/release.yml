@@ -1,0 +1,115 @@
+name: Release
+
+# When VERSION changes on main, tags the commit v<VERSION>, builds the zip from
+# the tag and checks it (exe.yml), then creates the release as a draft, attaches
+# the zip and only then publishes it. If any step fails, the release stays
+# unpublished. How to retry: docs/spec/development.md. The release steps are in
+# packaging/release.py.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - VERSION
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag
+    # A manual run can be started on any branch; its commit must not get a tag.
+    # The other jobs need this one, so they do not run either.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      build: ${{ steps.state.outputs.build }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Read and validate version
+        id: version
+        shell: bash
+        run: |
+          # Only the newlines at the end are dropped: any other space is an error here,
+          # before a tag that is never moved is made.
+          VERSION="$(cat VERSION)"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Invalid VERSION: '$VERSION'"
+              exit 1
+          fi
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      # An existing tag is kept as it is, so a retry builds the same commit.
+      - name: Create tag
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+              echo "$TAG exists: $(git rev-parse "$TAG^{commit}")"
+          else
+              git tag "$TAG"
+              git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Check release
+        id: state
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          uv run --no-project packaging/release.py state \
+            --tag "$TAG" --event "$GITHUB_EVENT_NAME" \
+            | tee -a "$GITHUB_OUTPUT"
+
+  exe:
+    needs: tag
+    if: needs.tag.outputs.build == 'true'
+    uses: ./.github/workflows/exe.yml
+    with:
+      ref: ${{ needs.tag.outputs.tag }}
+
+  # Runs only when the build and its smoke test passed (no `if:` here).
+  publish:
+    name: Publish
+    needs: [tag, exe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.exe.outputs.zip }}
+
+      - name: Attach the zip and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          ZIP: ${{ needs.exe.outputs.zip }}
+        run: uv run --no-project packaging/release.py publish --tag "$TAG" --zip "$ZIP"

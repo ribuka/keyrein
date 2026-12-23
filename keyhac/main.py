@@ -18,7 +18,7 @@ from keyhac import __version__
 from keyhac.core import log, paths, permissions
 from keyhac.core.keymap import Keymap
 from keyrein.identity import APP_NAME, DEV, EVERYDAY, version_text
-from keyrein.locations import NoCheckoutError
+from keyrein.locations import MissingConfigError
 
 logger = log.getLogger("Main")
 
@@ -41,9 +41,9 @@ def main() -> int:
                         help="enable debug logging (key events, dispatch)")
     parser.add_argument("-c", "--config", metavar="PATH", default=None,
                         help="config file path (default: keymap.local.py, else "
-                             "keymap.py, in config/ of the source checkout; a "
-                             "PATH that does not exist is created from the "
-                             "template)")
+                             "keymap.py, in config/ of the source checkout or "
+                             "beside keyrein.exe; a PATH that does not exist is "
+                             "created from the template)")
     parser.add_argument("--dev", action="store_true",
                         help=f"run as {DEV.name}, beside the {APP_NAME} in daily "
                              "use, which leaves the keys alone meanwhile; "
@@ -83,11 +83,12 @@ def main() -> int:
         return 1
 
     # Where config.py and the state files live: --config, else Windows portable
-    # mode (a config.py next to Keyhac.exe), else config/ of the checkout.
+    # mode (a config.py next to Keyhac.exe), else config/ of the checkout
+    # or beside the exe.
     # Before the std-stream redirect, so the error still lands on stderr.
     try:
         app_paths = paths.resolve(args.config, edition)
-    except NoCheckoutError as e:
+    except MissingConfigError as e:
         logger.error(str(e))
         return 2
 

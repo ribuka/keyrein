@@ -2,18 +2,21 @@
 
 Python で設定を書く、Windows 用のキーボードカスタマイズアプリ。
 
-- 開発中（0.x）。exe やインストーラーはまだなく、ソースから起動する。
+- 開発中（0.x）。インストーラーはまだなく、zip を展開して使う。
 - 対象は Windows だけ。macOS では動かないので、元にした [Keyhac 2](https://github.com/crftwr/keyhac) を使う。
 
 ## Quickstart
 
-[uv](https://docs.astral.sh/uv/) が必要。
+1. [Releases](https://github.com/ribuka/keyrein/releases/latest) から `keyrein-<版>-win-x64.zip` をダウンロードして展開する。
+2. ほかのキーボードカスタマイズアプリを終了し、`keyrein.exe` を実行する。
+
+ソースから起動するには、[uv](https://docs.astral.sh/uv/) を入れて、次を実行する。
 
 ```powershell
 # 依存パッケージを入れる
 uv sync
 
-# 起動する（ほかのキーボードカスタマイズアプリは先に終了する）
+# 起動する
 uv run keyrein
 ```
 
@@ -21,7 +24,7 @@ uv run keyrein
 
 ## 文書
 
-- [インストール](docs/installation.ja.md)：動作環境、データの保存先、プライバシー
+- [インストール](docs/installation.ja.md)：動作環境、起動時の警告、更新、データの保存先、プライバシー
 - [設定](docs/configuration.ja.md)：設定ファイルの書き方。Keyhac の資料なので、[名前とパスを読み替える](docs/installation.ja.md#keyhac-の資料の読み替え)
 - [API リファレンス](docs/config-api.md)：設定ファイルで使えるクラスと関数（英語）
 - [仕様](docs/spec/README.md)：keyrein の要件、設計の決定、確かめた事実

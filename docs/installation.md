@@ -5,14 +5,35 @@ English \| [日本語](installation.ja.md)
 ## Requirements
 
 - Windows 11. Windows 10 has not been tried.
-- [uv](https://docs.astral.sh/uv/) 0.14.0 or later, which provides Python.
+- For the exe, a 64-bit (x64) PC. Python is included.
+- To run from source, [uv](https://docs.astral.sh/uv/) 0.14.0 or later, which provides Python.
 
 keyrein does not connect to the internet by itself. The one exception is **Advanced > Sync Python Packages** in the
 tray menu, which downloads the [extra libraries](configuration.md#extra-python-libraries) you list in `requirements.txt`.
 
 ## Running
 
-There is no exe or installer yet. Run it from source:
+### The exe
+
+There is no installer. Unpack a zip and run it:
+
+1. Download `keyrein-<version>-win-x64.zip` from
+   [Releases](https://github.com/ribuka/keyrein/releases/latest). While the repository is private, sign in to GitHub
+   with an account that can see it.
+2. Unpack it to a folder you can write to.
+3. Quit other keyboard remappers, then run `keyrein.exe` in the `keyrein` folder.
+
+- The exe is not signed, so Windows SmartScreen may warn you the first time. Choose **More info > Run anyway**.
+- When keyrein cannot start, a message box says why.
+- Options such as `--config PATH` work as they do from source: `keyrein.exe --config PATH`.
+
+To update, quit keyrein, delete everything in the `keyrein` folder except `config\`, and unpack the new zip over it. In
+[portable mode](#portable-mode-windows), keep the files listed there too. If the file you name with `--config` is in the
+`keyrein` folder, keep it and everything beside it that keyrein wrote (`clipboard.json`, `settings.json`) or you added
+(`extensions\`, `requirements.txt`). `config\keymap.py` is replaced, so put your own
+assignments in `config\keymap.local.py`.
+
+### From source
 
 ```powershell
 git clone https://github.com/ribuka/keyrein.git
@@ -23,14 +44,16 @@ uv sync
 uv run keyrein
 ```
 
+### Once it runs
+
 - An icon appears in the tray. Closing the console window leaves keyrein running there.
 - Keys of a window that runs as administrator cannot be changed unless keyrein runs as administrator too. This is how
   Windows works.
 
 ## Data files
 
-The configuration is in `config/` of the cloned folder, the clipboard history and the app state in
-`%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file,
+The configuration is in `config/`, beside `keyrein.exe` or in the cloned folder. The clipboard history and the app
+state are in `%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file,
 except that a `--dev` run always keeps the history and the state in `%LOCALAPPDATA%\keyrein-dev\`.
 
 | File | Contents |
@@ -47,8 +70,9 @@ When keyrein is slow, choose **Advanced > Start Profiling** and then **Stop Prof
 
 ### Portable mode (Windows)
 
-A `config.py` beside the exe keeps the configuration and the history there. keyrein has no exe yet, so this does not
-apply; use `--config PATH` to keep them somewhere else.
+With a `config.py` beside `keyrein.exe`, keyrein reads that file and keeps everything beside it: `clipboard.json`,
+`settings.json`, `extensions\` and `requirements.txt`. Nothing in `config\` is read then, not even `keymap.local.py`.
+Delete `config.py` to go back.
 
 ## Reading the documents from Keyhac
 
@@ -76,4 +100,5 @@ The user documents other than this page came from Keyhac and keep its names and 
 
 ## Uninstalling
 
-Quit keyrein, then delete the cloned folder, which holds your configuration too, and `%LOCALAPPDATA%\keyrein`.
+Quit keyrein, then delete the `keyrein` folder you unpacked or the cloned folder, which holds your configuration too,
+and `%LOCALAPPDATA%\keyrein`.

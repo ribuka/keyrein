@@ -13,8 +13,9 @@ winning:
    stick carries its configuration and its clipboard history with it and
    writes nothing into the user profile.  Dropping a ``config.py`` next to the
    exe is the whole opt-in; deleting it reverts to ``~/.keyhac``.
-3. ``config/`` of the source checkout — the default, with ``clipboard.json``
-   and ``settings.json`` under ``%LOCALAPPDATA%`` (``keyrein/locations.py``).
+3. ``config/`` of the source checkout, or beside the exe — the default, with
+   ``clipboard.json`` and ``settings.json`` under ``%LOCALAPPDATA%``
+   (``keyrein/locations.py``).
 
 Portable mode has no macOS counterpart: an ``.app`` bundle is a signed,
 read-only artifact that Gatekeeper re-validates, so writing state inside it is
@@ -27,6 +28,7 @@ offer that reads :func:`legacy_windows_data_dir` lives in
 
 import os
 import sys
+from pathlib import Path
 
 from keyrein import locations
 from keyrein.identity import EVERYDAY, Edition
@@ -123,6 +125,13 @@ def legacy_windows_data_dir() -> str | None:
     return legacy if os.path.isdir(legacy) else None
 
 
+def _config_dir() -> Path | None:
+    """``config`` beside the exe, or None from source: there
+    :func:`locations.find_config` knows the checkout's."""
+    root = bundle_dir()
+    return None if root is None else Path(root, "config")
+
+
 def resolve(config_arg: str | None = None, edition: Edition = EVERYDAY) -> Paths:
     """Decide where this run reads and writes.  ``config_arg`` is ``--config``
     as given on the command line (None when it was not).  Every other edition
@@ -131,11 +140,12 @@ def resolve(config_arg: str | None = None, edition: Edition = EVERYDAY) -> Paths
     does not belong."""
     state_dir = str(locations.state_dir(edition))
     if edition is not EVERYDAY:
-        return Paths(config_arg or str(locations.find_config(edition)),
+        return Paths(config_arg or str(locations.find_config(edition, _config_dir())),
                      state_dir=state_dir)
     if config_arg:
         return Paths(config_arg)
     portable = portable_dir()
     if portable is not None:
         return Paths(os.path.join(portable, CONFIG_NAME), portable=True)
-    return Paths(str(locations.find_config(edition)), state_dir=state_dir)
+    return Paths(str(locations.find_config(edition, _config_dir())),
+                 state_dir=state_dir)

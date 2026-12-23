@@ -1,7 +1,8 @@
 """Where an edition of keyrein reads its configuration and keeps its state.
 
-The configuration is written by people and lives in the source checkout. The
-state is written by the app, holds what the user copied, and stays out of it.
+The configuration is written by people and lives in ``config/``, in the source
+checkout or beside keyrein.exe. The state is written by the app, holds what the user
+copied, and stays out of it.
 """
 
 import os
@@ -12,12 +13,12 @@ from keyrein.identity import Edition
 #: ``config/`` of the checkout this code runs from.
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
 
-#: The configuration every checkout has; the others are not in git.
+#: The configuration every checkout and every exe has; the others are not in git.
 SHARED_CONFIG_NAME = "keymap.py"
 
 
-class NoCheckoutError(Exception):
-    """keyrein does not run from a source checkout, so it has no ``config/``."""
+class MissingConfigError(Exception):
+    """The configuration every copy of keyrein comes with is not there."""
 
 
 def find_config(edition: Edition, directory: Path | None = None) -> Path:
@@ -31,12 +32,14 @@ def find_config(edition: Edition, directory: Path | None = None) -> Path:
         The first of the edition's files that exists. The others are not read.
 
     Raises:
-        NoCheckoutError: When the folder does not hold the shared configuration.
+        MissingConfigError: When the folder does not hold the shared configuration.
     """
     directory = directory or CONFIG_DIR
     shared = directory / SHARED_CONFIG_NAME
     if not shared.is_file():
-        raise NoCheckoutError(f"keyrein needs a source checkout: {shared} not found")
+        raise MissingConfigError(
+            f"keyrein needs its shared configuration: {shared} not found"
+        )
     candidates = (directory / name for name in edition.config_names)
     return next((path for path in candidates if path.is_file()), shared)
 

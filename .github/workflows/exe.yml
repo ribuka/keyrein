@@ -1,0 +1,69 @@
+name: Exe
+
+# Builds keyrein-<VERSION>-win-x64.zip from a tag, checks that keyrein starts
+# from it (packaging/smoke.py), and keeps it as an artifact for a day.
+# release.yml calls this; nothing else does: docs/spec/development.md.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Tag to build
+        required: true
+        type: string
+    outputs:
+      zip:
+        description: Name of the zip and of its artifact
+        value: ${{ jobs.exe.outputs.zip }}
+
+permissions:
+  contents: read
+
+jobs:
+  exe:
+    name: Exe
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      zip: ${{ steps.build.outputs.zip }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Takes the uv version from pyproject.toml. This action has no major-version tag.
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      # Also installs the Python of .python-version, and fails when uv.lock is out of date.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # smoke.py fails if the zip takes along a configuration of the build PC.
+      - name: Add a private configuration
+        shell: pwsh
+        run: Set-Content config/keymap.local.py '# Must not be in the zip.'
+
+      - name: Build
+        id: build
+        shell: powershell
+        run: |
+          & windows_app\build.ps1 -Zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content VERSION -Raw).Trim()
+          $zip = "keyrein-$version-win-x64.zip"
+          $mb = [math]::Round((Get-Item "windows_app\build\$zip").Length / 1MB)
+          Write-Host "$zip ($mb MB)"
+          Add-Content -Encoding ascii $env:GITHUB_OUTPUT "zip=$zip"
+
+      - name: Smoke test
+        shell: pwsh
+        run: uv run packaging/smoke.py "windows_app/build/${{ steps.build.outputs.zip }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.build.outputs.zip }}
+          path: windows_app/build/${{ steps.build.outputs.zip }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

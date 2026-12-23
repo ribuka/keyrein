@@ -28,3 +28,21 @@
 - `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを README に書く。
 
 置き換えた理由：README の「文書」の節に長い段落ができ、リンクの一覧が読みにくくなった。今の決定は [upstream.md](upstream.md) にある。
+
+## 最初の版を 0.1.0 にし、R01〜R06 が動いてからタグを付ける（2026-12-22 決定、2026-12-23 に置き換え）
+
+- keyrein の版は `VERSION` に書き、`0.1.0` から始める。最初のタグは R01〜R06 が動いてから付ける。
+
+置き換えた理由：R07 の確認に使う exe が、R01〜R06 の実装より前に要るようになった。タグは `VERSION` の変更に連動させたので、最初のリリースを `0.0.1` に下げた。今の決定は [development.md](development.md) にある。
+
+## exe は未対応（2026-12-23 決定、同日に置き換え）
+
+`windows_app/` と `Makefile` は Keyhac のまま。開発用の PC にビルド用のツール（`make`、`cl.exe`）が見当たらず、直しても確かめられないため、exe を作るときに次を直す。
+
+- exe とインストーラーの名前、作者。`launcher.c` が使う `~/.keyhac`。
+- 設定の置き場所。exe にはソースのフォルダがなく、`config/` を読めない。
+- exe の説明文（`windows_app/resources/Keyhac.rc` の `FileDescription`）を `keyrein` にする。Windows の設定の「タスク バー」にあるトレイアイコンの一覧は、この説明文を表示しているとみられ、`python.exe` で動かす今は「Python」と出る。
+- 版を `keyhac/__init__.py` ではなく `VERSION` から取る。
+- `keyrein/` と、keyrein のパッケージ情報（dist-info）を同梱する。起動時に `keyrein.identity` が版をそこから読むので、ないと起動しない。
+
+置き換えた理由：GitHub Actions のランナーには `cl.exe` があり、ビルドと起動の確認ができるため、zip に関わるところを直した。インストーラーと `Makefile` は Keyhac のまま残した。今の決定は [development.md](development.md) にある。

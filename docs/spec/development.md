@@ -1,4 +1,4 @@
-開発に使う Python、開発版の起動、設定とデータの置き場所、docstring の様式、テストの基準、CI、版の決まり。
+開発に使う Python、開発版の起動、設定とデータの置き場所、docstring の様式、テストの基準、CI、版の決まり、リリースと exe。
 
 # 開発
 
@@ -55,7 +55,7 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 
 ## 設定とデータの置き場所（2026-12-23 ユーザー判断）
 
-設定は、起動したワークツリーの `config/` から読む。次の順で最初に見つかった 1 つだけを読み、重ねない。
+設定は、起動したワークツリーの `config/` から読む（exe では、exe の隣の `config\`）。次の順で最初に見つかった 1 つだけを読み、重ねない。
 
 | 優先 | ファイル | 用途 | 読む側 | git |
 | --- | --- | --- | --- | --- |
@@ -95,22 +95,77 @@ git config core.hooksPath .githooks
 - Windows のランナーだけで動かす。対象が Windows だけで、テストの一部も Windows の API を呼ぶため。
 - ジョブは 1 つにまとめる。分けると、環境の用意をジョブごとに繰り返し、private リポジトリの実行時間の枠を余分に使うため。
 - `desktop` と `slow` のテストは実行しない。
+- 改行は `.gitattributes`（`* text=auto eol=lf`）で LF に決めている。Git の設定が違う PC やランナーでも、CI に対処を書かずに同じ内容になる（2026-12-23 決定）。
 - 初回の結果（2026-12-23、PR #7）：成功 1878、失敗 0、スキップ 151。全体で 3 分 53 秒、うちテストが 3 分 25 秒。
 - CI が失敗しても、マージは止まらない。GitHub の今のプランでは、private リポジトリにブランチの保護を設定できないため（2026-12-23 に API の応答で確認）。
 
-## 版（2026-12-22 決定）
+## 版
 
-- keyrein の版は `VERSION` に書き、`0.1.0` から始める。最初のタグは R01〜R06 が動いてから付ける。
+- keyrein の版は `VERSION` に書く。最初のリリースは `0.0.1`（2026-12-23 ユーザー判断）。`0.1.0` を、R01〜R06 が動いた版に取っておくため。
+- 上げ方：
+  - R01〜R06 が動くまでは、変更の種類によらず `0.0.2`、`0.0.3` と上げる。要件を満たす前は、不具合の修正と機能の追加を分ける意味が小さいため。
+  - R01〜R06 が動いたら `0.1.0` にする。その後は、不具合の修正は 0.1.1、機能の追加や設定の書き方の変更は 0.2.0 のように上げる。
+  - 1.0.0 は、R01〜R07 が実機で安定し、普段使いのキー操作をすべて keyrein でまかなえたとき。
 - `keyhac/__init__.py` の `__version__` は元にした Keyhac の版を表す。手では変えず、本家の更新で変わるのに任せる。
-- 不具合の修正は 0.1.1、機能の追加や設定の書き方の変更は 0.2.0 のように上げる。1.0.0 は、R01〜R07 が実機で安定し、普段使いのキー操作をすべて keyrein でまかなえたとき。
-- 画面には `keyrein 0.1.0 (Keyhac 2.10.1)` のように両方の版を出す（2026-12-23 決定）。
+- 画面には `keyrein 0.0.1 (Keyhac 2.10.1)` のように両方の版を出す（2026-12-23 決定）。
 
-## exe（未対応）
+### リリース（2026-12-23 ユーザー判断）
 
-`windows_app/` と `Makefile` は Keyhac のまま。開発用の PC にビルド用のツール（`make`、`cl.exe`）が見当たらず、直しても確かめられないため、exe を作るときに次を直す（2026-12-23 決定）。
+`main` で `VERSION` が変わると、`.github/workflows/release.yml` が次の順に進める。途中で失敗したら、公開しない。
 
-- exe とインストーラーの名前、作者。`launcher.c` が使う `~/.keyhac`。
-- 設定の置き場所。exe にはソースのフォルダがなく、`config/` を読めない。
-- exe の説明文（`windows_app/resources/Keyhac.rc` の `FileDescription`）を `keyrein` にする。Windows の設定の「タスク バー」にあるトレイアイコンの一覧は、この説明文を表示しているとみられ、`python.exe` で動かす今は「Python」と出る。
-- 版を `keyhac/__init__.py` ではなく `VERSION` から取る。
-- `keyrein/` と、keyrein のパッケージ情報（dist-info）を同梱する。起動時に `keyrein.identity` が版をそこから読むので、ないと起動しない。
+1. そのコミットにタグ `v<版>` を付ける。すでにあれば動かさない。
+2. `exe.yml` が、タグのコミットから zip を作り、起動を確かめる。
+3. 下書きのリリースに zip を添付してから公開する（`packaging/release.py`）。
+
+```bash
+# 失敗したリリースをやり直す。公開済みなら、タグから作り直して zip だけを差し替える
+gh workflow run release.yml --ref main
+```
+
+- 一時的な失敗は、上のコマンドでやり直す。下書きが残っていれば、それを使う。
+- 公開済みの zip は、新しい zip を別の名前で添付してから、古いものを消して名前を戻す。`gh release upload --clobber` は先に消すので、アップロードに失敗すると zip がなくなるため。
+- コードの不具合で失敗したときは、直して `VERSION` を上げ直す。やり直しても、タグの付いた同じコミットが使われるため。
+- PR や、`VERSION` が変わらない push ではビルドしない。そのため、PR で exe が壊れても、リリースのときまで気づかない。
+- `main` 以外のブランチで手動で実行しても、何もしない。ブランチのコミットにタグが付くのを防ぐため。
+- 自動で付く「Source code」には、`.gitattributes` の `export-ignore` に書いたファイルが入らない。README から `docs/spec/` へのリンクは、その中では切れる。
+
+## exe（2026-12-23 決定）
+
+x64 の zip を配る。展開して `keyrein.exe` を実行すれば、Python も uv も要らない。
+
+- 作るのは GitHub Actions（`exe.yml`）。開発用の PC には `cl.exe` がないため。中では、Keyhac の `windows_app/build.ps1` を keyrein 用に直したものを使う。
+
+```powershell
+# cl.exe と rc.exe のある PC で作る（windows_app\build\keyrein-<版>-win-x64.zip ができる）
+uv sync
+powershell -ExecutionPolicy Bypass -File windows_app\build.ps1 -Zip
+
+# 中身と起動を確かめる。キーフックを付けて窓を出すので、keyrein を終了してから実行する
+uv run packaging/smoke.py windows_app\build\keyrein-<版>-win-x64.zip
+```
+
+- 大きさと時間（2026-12-23、GitHub の `windows-latest`）：zip は 69 MB。ビルドが 38 秒、起動の確認が 9 秒、環境の用意を含む全体が約 1 分 10 秒。
+- ランナーでも窓は出る。`uv run keyrein` の窓が、起動から約 2 秒で見つかった（2026-12-23）。
+- `VERSION` と同じ版の keyrein が `.venv` に入っていないと、ビルドは失敗する。exe は、同梱したパッケージ情報（dist-info）から版を読むため。
+- PyInstaller は使わない。使うと判断したモジュールだけを同梱するので、設定ファイルで import した標準ライブラリが動かないことがある。`Sync Python Packages` が使う `python.exe` も入らない。
+- `keyhac-mcp-bridge` は同梱するが、使えない（[upstream.md](upstream.md) の「AI 連携」）。外すと `build.ps1` の変更が増え、本家の更新と衝突しやすくなるので残す。
+
+### 設定とデータ
+
+- 設定は、exe の隣の `config\` から、上の「設定とデータの置き場所」と同じ名前と優先順で読む。フォルダごとほかの PC へ写せるようにするため。カレントフォルダには左右されない。
+- 普段使いでは、exe の隣に `config.py` があると、それが先に読まれ、`config\` は読まれない。Keyhac のポータブルモードを、Keyhac 側のコードを変えずに残している。
+- `clipboard.json` と `settings.json` は、ソース版と同じ `%LOCALAPPDATA%` の下に置く。フォルダを写しても、コピーした内容が付いていかない。
+- ミューテックスもソース版と同じ。普段使いの exe とソース版の普段使いは同時に起動できず、普段使いの exe はソース版の `--dev` の間は休む。
+
+### 起動の失敗
+
+exe にはコンソールがないので、メッセージボックス `keyrein failed to start` で知らせる。
+
+| 原因 | 終了コード | 出す所 |
+| --- | --- | --- |
+| `config\keymap.py` がない、引数の誤り | 2 | `keyrein/launch.py`。C に書くより、pytest で確かめやすい |
+| 例外 | 1 | `windows_app/src/launcher.c`。keyrein を import できない場合もあるため。トレースバックを `%LOCALAPPDATA%\keyrein\keyrein-error.log` にも書く |
+
+### 使えないスクリプト
+
+Keyhac のまま残していて、keyrein では使えない：`build.ps1 -Install`、`install_zip.ps1`、`build_msix.ps1`、`Makefile` の Windows 用のターゲット。

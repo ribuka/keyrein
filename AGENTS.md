@@ -14,7 +14,7 @@
 
 ## Two kinds of code
 
-- keyrein's own code is `keyrein/` and `tests/keyrein/`. Every rule of `.agents/docs/common/` applies to it.
+- keyrein's own code is `keyrein/`, `packaging/` (the scripts that check the exe and publish a release), and `tests/keyrein/`. Every rule of `.agents/docs/common/` applies to it.
   - This code is in development (0.x), and nothing outside the repository depends on its import paths or APIs. When you rename or move something, update every caller and delete the old name instead of leaving a compatibility layer, deprecated alias, or re-export behind.
 - Everything else came from Keyhac, and we keep merging its updates. Every line changed there can conflict with the next update, so for this code the following replaces the common rules:
   - Change it when keyrein needs it, and keep the change small: put new logic in `keyrein/` and call it from there.
