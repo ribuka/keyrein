@@ -37,10 +37,9 @@ keyrein は自分からはインターネットに接続しません。例外は
 ```powershell
 git clone https://github.com/ribuka/keyrein.git
 cd keyrein
-uv sync
 
-# 起動する（ほかのキーボードカスタマイズアプリは先に終了する）
-uv run keyrein
+# 起動する（初回は依存パッケージも入る。ほかのキーボードカスタマイズアプリは先に終了する）
+uv run --no-dev keyrein
 ```
 
 ### 起動した後

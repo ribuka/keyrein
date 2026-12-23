@@ -38,10 +38,9 @@ assignments in `config\keymap.local.py`.
 ```powershell
 git clone https://github.com/ribuka/keyrein.git
 cd keyrein
-uv sync
 
-# Quit other keyboard remappers first
-uv run keyrein
+# Quit other keyboard remappers first. The first run also installs the dependencies
+uv run --no-dev keyrein
 ```
 
 ### Once it runs
