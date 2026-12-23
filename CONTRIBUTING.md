@@ -1,69 +1,21 @@
-# Contributing to Keyhac
+# keyrein の開発に参加する
 
-Thanks for helping. English or Japanese are both fine in issues, discussions
-and pull requests (日本語でも大丈夫です).
+- このリポジトリは、[Keyhac 2](https://github.com/crftwr/keyhac) から派生した keyrein のもの。keyrein の不具合や要望は、Keyhac ではなくこのリポジトリの Issue に書く。
+- セキュリティの問題は、公開の Issue に書かず [SECURITY.md](SECURITY.md) の手順で知らせる。
+- やりたいことが `config.py` で書けないか、先に[設定の説明](docs/configuration.ja.md)を見る。
 
-This repository is **Keyhac 2**. Keyhac for Windows 1.x and Keyhac for macOS
-1.x live in [keyhac-win](https://github.com/crftwr/keyhac-win) and
-[keyhac-mac](https://github.com/crftwr/keyhac-mac) and are no longer developed.
+## 開発の始め方
 
-## Where things go
+```powershell
+# 依存パッケージを入れる
+uv sync
 
-| You have… | Go to |
-|---|---|
-| a bug | [Issues → Bug report](https://github.com/crftwr/keyhac/issues/new/choose) |
-| a small, clear feature request | [Issues → Feature request](https://github.com/crftwr/keyhac/issues/new/choose) |
-| a question, an idea to talk through, or a config / action to share | [Discussions](https://github.com/crftwr/keyhac/discussions) |
-| a security problem | [SECURITY.md](SECURITY.md), not a public issue |
-
-## Before writing code: could config.py do it?
-
-A lot of what people ask for can be written in `~/.keyhac/config.py` — see
-[Configuration](docs/configuration.md) and the [API reference](docs/config-api.md)
-— or as an action that drives another application through the
-[Action API](docs/action-api.md). With [AI integration](docs/ai-integration.md)
-turned on, an AI assistant can write that action for you against the real UI.
-
-When config.py or an action cannot do what you need because Keyhac's API is
-missing something, that gap is a good issue to file.
-
-## Working on Keyhac itself
-
-Keyhac is a Python package (`keyhac/`) on top of
-[PuiKit](https://github.com/crftwr/puikit), its UI framework, which is a
-separate repository.
-
-```bash
-git clone https://github.com/crftwr/keyhac.git
-cd keyhac
-make venv          # .venv with Keyhac (editable) and its dev extras, on the
-                   # newest Python - its free-threaded build (3.15t) when
-                   # installed, which is what the apps ship; FREE_THREADED=0
-                   # for the regular one
-make test          # pytest: engine and unit tests, no OS permissions needed
-make run-sandbox   # run with a throwaway config, not your ~/.keyhac/config.py
-make run-debug     # run with debug logging
+# 確認する
+uv run -m ruff check .
+uv run -m ty check
+uv run -m pytest -m "not slow" --tb=short -q
 ```
 
-On macOS the running app needs the Accessibility permission. Live platform
-tests and the test harness are described in
-[docs/dev/testing.md](docs/dev/testing.md).
-
-### Pull requests
-
-- Keep a pull request to one change, with a title and description that say
-  what changes for a user.
-- Add or update tests for behavior you change.
-- A change to a public docstring needs `make api-reference` (the API reference
-  is generated and committed).
-- Some inherited behaviors look odd and are load-bearing; read
-  [docs/dev/design-notes.md](docs/dev/design-notes.md) before "simplifying" the
-  engine. [CLAUDE.md](CLAUDE.md) lists the conventions; it is written for AI
-  agents but applies to everyone.
-- Changes to rendering, widgets or a backend belong in PuiKit, not here.
-- Pull requests written with an AI assistant are welcome. Please read and run
-  what it produced before submitting, and say in the description what you
-  checked.
-
-Keyhac is MIT licensed. By contributing you agree that your contribution is
-released under the same license.
+- コードの決まりは [AGENTS.md](AGENTS.md) にある。AI エージェント向けに書いてあるが、人にも同じ決まりを当てはめる。
+- Keyhac 由来のコードを変えるときは、[Keyhac との関係](docs/spec/upstream.md)を読む。
+- 変更は MIT ライセンスで公開される。

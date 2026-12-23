@@ -1,41 +1,18 @@
-# Security
+# セキュリティ
 
-Keyhac installs a system-wide keyboard hook, and with AI integration turned on
-it opens a local endpoint an AI assistant can use. Problems in either are taken
-seriously.
+keyrein は PC 全体のキー入力を受け取る。入力やクリップボードの内容が漏れるような問題は、優先して直す。
 
-## Reporting a vulnerability
+## 知らせ方
 
-Please do not open a public issue for a security problem. Report it privately
-through GitHub instead: **Security ▸ Report a vulnerability** on this
-repository
-([direct link](https://github.com/crftwr/keyhac/security/advisories/new)).
+- 公開の Issue には書かず、このリポジトリの **Security → Report a vulnerability** から知らせる。
+- 版（コンソールの 1 行目）、Windows の版、再現の手順を書く。
 
-Include the Keyhac version (the first line of the console), how it was
-installed, the operating system, and the steps that show the problem. You will
-get an answer in the advisory thread, and the fix will be released before the
-details are made public.
+## 対象になるもの
 
-## What counts
+- キー入力、クリップボード、画面の文字が、ログ、ファイル、ネットワーク、ほかのプロセスに意図せず渡る。
+- MCP サーバーが、[AI 連携の説明](docs/ai-integration.ja.md)にある範囲を超えて動く。
 
-Problems in Keyhac itself, for example:
+## 対象にならないもの
 
-- key events, clipboard contents or screen text reaching somewhere they should
-  not: a log, a file, the network, another process;
-- the **MCP server** going beyond what
-  [AI integration › Security](docs/ai-integration.md#security) promises — it is
-  off by default, bound to loopback, guarded by a per-start token, closes after
-  60 minutes, logs every call, and writes only `config.py` and
-  `~/.keyhac/extensions/*.py`, keeping the previous version;
-- the app packages (Microsoft Store, zip, DMG, Homebrew cask) or the PyPI
-  package containing something they should not.
-
-## What does not
-
-- **`config.py` and actions run with your own permissions, by design.** They
-  are Python scripts: whatever they do, you asked for. That includes an action
-  an AI assistant wrote and you chose to keep.
-- What an MCP client or AI assistant does with what Keyhac shows it — that is
-  between you and the client.
-- Programs your config starts (your editor, a terminal, anything launched from
-  a key).
+- `config.py` と拡張のコードが、利用者の権限で動くこと。Python のコードを実行する作りのため。
+- 設定から起動したアプリや、接続した AI エージェントの動作。
