@@ -27,10 +27,6 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      # The runner's Git writes CRLF by default; the files are LF in the repository.
-      - name: Keep LF line endings
-        run: git config --global core.autocrlf input
-
       - uses: actions/checkout@v7
 
       # Takes the uv version from pyproject.toml. This action has no major-version tag.

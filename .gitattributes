@@ -1,3 +1,9 @@
+# LF in every checkout, whatever core.autocrlf says: sh does not run a script
+# with CRLF line endings.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+
 # Files keyrein replaced: a merge from Keyhac keeps ours (docs/spec/upstream.md).
 /CLAUDE.md merge=ours
 /README.md merge=ours
@@ -9,5 +15,12 @@
 /keyhac/ui/assets/keyhac*.ic* merge=ours
 /windows_app/resources/Assets/* merge=ours
 
-# sh does not run a script with CRLF line endings.
-/.githooks/* text eol=lf
+# Only for development: left out of the "Source code" archives of a release.
+/.github/ export-ignore
+/.agents/ export-ignore
+/.githooks/ export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/tests/ export-ignore
+/docs/spec/ export-ignore
+/.gitattributes export-ignore
