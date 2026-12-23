@@ -233,9 +233,9 @@ def _busy_template(template: str) -> str:
 
 def _busy_icon(source: str) -> str:
     """The color keycap with its key top recolored."""
-    face = f'<path d="{_KEY_TOP}" fill="#afafde"/>'
-    assert face in source, "icon.svg changed its key top"
-    return source.replace(face, f'<path d="{_KEY_TOP}" fill="{_BUSY_TOP}"/>', 1)
+    face = 'fill="#2b8a8f"'
+    assert source.count(face) == 1, "icon.svg changed its key top"
+    return source.replace(face, f'fill="{_BUSY_TOP}"')
 
 
 def build():

@@ -96,11 +96,10 @@ def test_rendering_is_deterministic():
     assert render(svg, 24) == render(svg, 24)
 
 
-def test_icon_svg_renders_all_four_faces_and_outline():
+def test_icon_svg_renders_the_keycap_and_the_letter():
     colors = {px[:3] for row in svgrender.render_file(_ROOT / "art" / "icon.svg", 64)
               for px in row if px[3] == 255}
-    for expected in ((233, 233, 255), (175, 175, 222),
-                     (134, 134, 191), (215, 215, 255), (0, 0, 0)):
+    for expected in ((18, 56, 63), (43, 138, 143), (255, 255, 255)):
         assert expected in colors
 
 

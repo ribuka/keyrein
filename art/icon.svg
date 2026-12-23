@@ -1,17 +1,11 @@
-<!-- Keyhac app icon: the keycap from keyhac-win's icon.svg (group g3216),
-     cleaned to the plain-SVG subset tools/svgrender.py rasterizes.
-     Maintained by hand - tools/make_icons.py renders keyhac.ico /
-     keyhac.icns and the other raster targets from this file. -->
+<!-- keyrein's app icon: a keycap with a K whose arms are a pair of reins.
+     Maintained by hand, in the plain-SVG subset of tools/svgrender.py;
+     tools/make_icons.py renders keyhac.ico and the other raster targets
+     from it. The key top is the one shape filled with #2b8a8f: the busy
+     icon recolors it. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"
      viewBox="0 0 512 512">
-  <g transform="translate(-82.9762 -203.0125) scale(0.945540)">
-    <path d="M240 312.4 L220 512.4 L134 658.5 L172.5 365 Z" fill="#e9e9ff"/>
-    <path d="M240 312.4 L470 312.4 L490 512.4 L220 512.4 Z" fill="#afafde"/>
-    <path d="M470 312.4 L544 364 L583 658 L490 512.4 Z" fill="#8686bf"/>
-    <path d="M220 512.4 L490 512.4 L583 658 L134 658.5 Z" fill="#d7d7ff"/>
-    <path d="M240 312.4 L470 312.4 L544 364 L583 658 L134 658.5 L172.5 365 Z" fill="none" stroke="#000"
-          stroke-width="60" stroke-linejoin="round"/>
-    <path d="M240 312.4 L220 512.4 M220 512.4 L490 512.4 M470 312.4 L490 512.4 M220 512.4 L134 658.5 M490 512.4 L583 658" fill="none" stroke="#000"
-          stroke-width="15"/>
-  </g>
+  <path d="M112 16 H400 Q496 16 496 112 V400 Q496 496 400 496 H112 Q16 496 16 400 V112 Q16 16 112 16 Z" fill="#12383f"/>
+  <path d="M120 40 H392 Q464 40 464 112 V352 Q464 424 392 424 H120 Q48 424 48 352 V112 Q48 40 120 40 Z" fill="#2b8a8f"/>
+  <path d="M176 120 V344 M344 120 C344 196 276 232 176 232 C276 232 344 268 344 344" fill="none" stroke="#fff" stroke-width="52"/>
 </svg>
