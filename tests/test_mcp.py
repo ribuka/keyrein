@@ -2184,7 +2184,7 @@ def _no_other_user_can_read(path):
     ships with Windows, which pywin32 does not, and keyhac does not depend on
     it.
     """
-    out = subprocess.run(["icacls", path], capture_output=True, text=True,
+    out = subprocess.run(["icacls", path], capture_output=True, encoding="oem",
                          check=True).stdout
     # icacls prints the *first* ACE on the same line as the path, and the path
     # has a colon of its own ("C:\..."), so neither "skip line one" nor "split
