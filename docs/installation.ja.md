@@ -49,6 +49,19 @@ uv run keyrein
 exe の隣に `config.py` を置くと、設定と履歴をすべてそこに保存する仕組みです。keyrein の exe はまだないので使えません。
 保存先を変えるには `--config PATH` を使ってください。
 
+## Keyhac の資料の読み替え
+
+このページ以外の利用者向けの資料は、Keyhac から引き継いだものです。名前やパスは Keyhac のままなので、次のように読み替えてください。
+
+| 資料の記述 | keyrein では |
+|---|---|
+| Keyhac（アプリ名） | keyrein |
+| `~/.keyhac/config.py` | `config/keymap.local.py` |
+| `~/.keyhac/extensions/` など、設定の隣のファイル | `config/` の下 |
+| `~/.keyhac/clipboard.json`、`~/.keyhac/settings.json` | `%LOCALAPPDATA%\keyrein\` の下 |
+| 設定に書く `from keyhac import *`、`app="Keyhac"` | 読み替えず、そのまま書く |
+| AI 連携（MCP サーバー） | 使えない |
+
 ## プライバシーに関する注意
 
 - keyrein はすべてのキー入力を受け取りますが、保存しません。キーボードマクロの記録中だけ、メモリに保持します。
