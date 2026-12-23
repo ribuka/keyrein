@@ -28,8 +28,9 @@ side by side: the everyday one, and `keyrein (dev)` for trying things out.
 
 Make the change in the script it belongs in. If that script exists, edit only the
 lines the change needs, and never copy another one over it. If it does not, copy
-the running script to that name first, and ask the user to restart that keyrein
-once: which file is read is decided at start-up. When you cannot tell whether a change is
+the running script to that name first. When it is not the script in the `config:`
+line, ask the user to restart that keyrein afterwards: which file is read is
+decided at start-up, and a reload reads the same file again. When you cannot tell whether a change is
 only to be tried in `keyrein (dev)` or meant for every day, ask.
 
 ## Check the version before anything else

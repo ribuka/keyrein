@@ -1398,10 +1398,8 @@ class Keymap(Runtime):
 
         endpoint = os.path.join(
             os.path.dirname(self._config_path or ""), ENDPOINT_FILE)
-        server = MCPServer(ToolRegistry(self), endpoint, port=port)
-        server.start()
-        # Only now: one that failed to start cannot be stopped.
-        self._mcp_server = server
+        self._mcp_server = MCPServer(ToolRegistry(self), endpoint, port=port)
+        self._mcp_server.start()
 
         # A timer rather than a deadline checked at each request: what expiry
         # has to do here is *stop listening*, and nothing arrives to trigger a
@@ -1441,7 +1439,7 @@ class Keymap(Runtime):
         self._stop_mcp_server()
 
     def _stop_mcp_server(self) -> None:
-        """Stop the endpoint, which makes its published token worthless.
+        """Stop the endpoint and remove its published token.
         """
         timer, self._mcp_timer = self._mcp_timer, None
         if timer is not None:

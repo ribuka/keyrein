@@ -11,6 +11,7 @@ from puikit import Menu, MenuItem, SEPARATOR
 
 from keyhac.core import log
 from keyhac.ui.appearance import FONT_SIZES, THEMES
+from keyrein.features import AI_INTEGRATION
 from keyrein.identity import APP_NAME, DEV, EVERYDAY, REPOSITORY_URL
 
 logger = log.getLogger("Tray")
@@ -94,7 +95,7 @@ def install_tray(console, keymap, hook, edition=EVERYDAY,
         # cannot evaluate - they can neither want it nor avoid it - whereas
         # "AI Integration" says what the whole branch is for, and anyone who
         # needs the protocol's name finds it one level in.
-        MenuItem("AI Integration", submenu=Menu(
+        *([MenuItem("AI Integration", submenu=Menu(
             # The tick is evaluated when the menu opens, so an endpoint that
             # has since timed out reads as off without anything pushing it.
             MenuItem("MCP Server", on_select=toggle_mcp,
@@ -111,7 +112,7 @@ def install_tray(console, keymap, hook, edition=EVERYDAY,
             # what this really provides is the URL - the page's first line
             # tells the reader to pass it on rather than follow it themselves.
             MenuItem("Setup Guide", on_select=open_guide),
-        )),
+        ))] if AI_INTEGRATION else []),
         SEPARATOR,
         # One level with headings rather than Theme and Font Size as submenus of
         # their own: both are changed rarely, which earns them a place out of

@@ -31,9 +31,8 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 - 開発版が動いている間は、「Keyboard hook」を外していても、応答しなくなっていても、普段使いは休み続ける。
 - 普段使いを起動しているワークツリーで `pyproject.toml` か `VERSION` が変わると、`uv run` は `keyrein.exe` を置き換えられずに失敗する（2026-12-23 に確認）。普段使いを終了してから `uv sync` を実行する。
 - 普段使いがこの機能より前の版だと、休まない。両方がキーを処理するので、普段使いを先に更新する。
-- `extensions/`、`requirements.txt`、`mcp.json` は、普段使いも開発版も同じ `config/` にある。`keyrein deps` と `keyhac-mcp-bridge` は、開発版と同じワークツリーから実行すれば、そのまま届く。
-  - `--config` でほかの場所の設定を指した開発版では、どちらのコマンドにも同じ `--config <設定ファイル>` を付ける。
-  - 同じワークツリーで両方の MCP サーバーを有効にすると、`mcp.json` は後から有効にしたほうを指す。止まったサーバーは `mcp.json` を消さない。もう一方のものを消さないようにするためで、残ったトークンは無効。ブリッジは「オフ」として扱う。
+- `extensions/` と `requirements.txt` は、普段使いも開発版も同じ `config/` にある。`keyrein deps` は、開発版と同じワークツリーから実行すれば、そのまま届く。
+  - `--config` でほかの場所の設定を指した開発版では、`keyrein deps` にも同じ `--config <設定ファイル>` を付ける。
 
 しくみと理由：
 
@@ -73,7 +72,6 @@ git config core.hooksPath .githooks
 クリップボードの履歴（`clipboard.json`）と画面の設定（`settings.json`）は、普段使いは `%LOCALAPPDATA%\keyrein\`、開発版は `%LOCALAPPDATA%\keyrein-dev\` に置く。
 
 - コピーした内容を、AI や `git clean` が触れるリポジトリの中に入れないため。
-- `mcp.json` には接続用のトークンが入る。`config/` はほかのアカウントから読める場所にもなりうるので、本人と管理者だけが開ける権限で作る（`keyrein/endpoint_file.py`）。
 - `--config` を付けると、普段使いの 2 つは設定ファイルの隣に置く。開発版は、付けても `keyrein-dev` のまま。
 
 ## docstring の様式（2026-12-23 決定）
@@ -83,7 +81,7 @@ git config core.hooksPath .githooks
 
 ## テスト
 
-- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1919、失敗 1、スキップ 154。
+- 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1914、失敗 1、スキップ 154。
 - 失敗の 1 件は `tests/test_mcp.py::test_the_endpoint_file_is_private_and_complete`。本家のテストが `icacls` の日本語の出力を UTF-8 として読むため（Python 3.15 は UTF-8 が既定）。keyrein の不具合ではない。
 - RDP の切断中は、`tests/test_win_hook_recovery.py` の 3 件も失敗する。キーの入力がロック画面の側に移るため。接続中に実行する。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテスト。

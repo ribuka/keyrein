@@ -701,7 +701,7 @@ don't type passwords or show private material while recording.
   your keyboard from a chat window is a decision that has not been made.
 - **Listing never imports.** The catalogue is parsed out of the files, so
   nothing in `extensions/` executes until something names it.
-- Turn it off with the same switch; the token is worthless then, and when
+- Turn it off with the same switch; the token file is deleted then, and when
   Keyhac stops.
 
 ### What this does not protect you from

@@ -44,7 +44,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | 名前 | `Keyhac` | `keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
 | 設定とデータの置き場所 | どちらも `~/.keyhac` | 設定はワークツリーの `config/`、データは `%LOCALAPPDATA%`（[development.md](development.md)） |
 | `--dev` | ない | 普段使いを休ませて開発版を試す（[development.md](development.md)）。Keyhac 側に足したのは、`Keymap._on_key_event()` の先頭の判定と、名前やアイコンを受け取る引数 |
-| `mcp.json` の作り方 | 親フォルダの権限のまま作り、停止時に必ず消す | 本人と管理者だけが開ける権限で作り、停止時に消さない（`keyrein/endpoint_file.py`） |
+| AI 連携（MCP サーバー） | トレイとコンソールにスイッチがある | スイッチを出さず、使えないようにした（2026-12-23 ユーザー判断）。理由は下の「AI 連携」 |
 | Keyhac 1.x の設定を取り込む案内 | 初回の起動で出す | 出さない（`keyhac/main.py` から呼び出しを外した） |
 | `SECURITY.md`、Issue のテンプレート | Keyhac の窓口 | keyrein 用の日本語 |
 | `CONTRIBUTING.md` | Keyhac の開発への参加方法 | 外した（2026-12-23 ユーザー判断）。`AGENTS.md` と README に同じことが書いてあるため |
@@ -54,6 +54,14 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | macOS 専用のファイル | ある | 外した（上の「macOS 用のコードの削除」） |
 | `PRIVACY.md` | Keyhac の作者名義の方針 | 外した。Microsoft Store 用で、連絡先も Keyhac の作者のため |
 | `pyproject.toml` | `keyhac`、版は `keyhac/__init__.py` | `keyrein`、版は `VERSION`。起動コマンドも `keyrein` |
+
+### AI 連携（2026-12-23 ユーザー判断）
+
+- 本家の AI 連携は、ほかのアプリの操作を自動化するスクリプトを AI に書かせるためのもので、keyrein の要件（R01〜R07）では使わない。キーの割り当ては、AI が `config/` のファイルを直接編集すれば変えられる。
+- コードは残す。本家が 3 か月に 32 回 `keyhac/mcp/` を変えていて、消すと更新の取り込みで衝突しやすくなるため。
+- 使えるようにするには `keyrein/features.py` の `AI_INTEGRATION` を `True` にする。その前に、接続情報の `mcp.json` の置き場所を決める。今のコードは設定ファイルの隣（`config/`）に置くので、次の問題がある。
+  - リポジトリの場所によっては、ほかの Windows ユーザーが中のトークンを読める。
+  - 普段使いと開発版が、同じファイルを書き、止まるときに消す。
 
 ## 更新の取り込み方
 

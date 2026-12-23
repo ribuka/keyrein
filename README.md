@@ -21,7 +21,7 @@ uv run keyrein
 
 ## 文書
 
-設定、AI 連携、API リファレンス、開発資料は Keyhac から引き継いだもの。アプリ名の Keyhac は keyrein に、`~/.keyhac/config.py` は `config/keymap.local.py` に、`~/.keyhac/extensions/` などの設定の隣のファイルは `config/` に読み替える。クリップボードの履歴（`clipboard.json`）と画面の設定（`settings.json`）だけは `%LOCALAPPDATA%\keyrein\` にある。設定に書く `from keyhac import *` と `app="Keyhac"` は、そのまま使う。
+設定、API リファレンス、開発資料は Keyhac から引き継いだもの。Keyhac の AI 連携（MCP サーバー）は、keyrein では使えない。アプリ名の Keyhac は keyrein に、`~/.keyhac/config.py` は `config/keymap.local.py` に、`~/.keyhac/extensions/` などの設定の隣のファイルは `config/` に読み替える。クリップボードの履歴（`clipboard.json`）と画面の設定（`settings.json`）だけは `%LOCALAPPDATA%\keyrein\` にある。設定に書く `from keyhac import *` と `app="Keyhac"` は、そのまま使う。
 
 - [インストール](docs/installation.ja.md)：動作環境、データの保存先、プライバシー
 - [設定](docs/configuration.ja.md)：設定ファイルの書き方

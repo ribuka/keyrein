@@ -29,6 +29,7 @@ from keyhac.core.keymap import _AUTHORING_WINDOW
 from keyhac.ui.appearance import WINDOW_SURFACE, Appearance
 from keyhac.ui.frame import Frame
 from keyhac.ui.text import one_line
+from keyrein.features import AI_INTEGRATION
 from keyrein.identity import APP_NAME
 
 logger = log.getLogger("Console")
@@ -210,8 +211,9 @@ class ConsoleWindow:
         # the grouping is claiming.
         toolbar = HSplit(
             Item(self._hook_checkbox, size="content", align="center"),
-            Item(Label(""), size=3),
-            Item(self._mcp_checkbox, size="content", align="center"),
+            *([Item(Label(""), size=3),
+               Item(self._mcp_checkbox, size="content", align="center")]
+              if AI_INTEGRATION else []),
             Item(Label(""), weight=1),
             Item(Label("Log level:"), size="content", align="center"),
             Item(self._level_dropdown, size="content", align="center"),

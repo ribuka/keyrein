@@ -348,7 +348,7 @@ was the one with no deadline on it. Splitting also produced a state nobody
 wanted, where the agent could read screens but not do the thing it is for.
 
 So the deadline belongs on the endpoint itself: ticking the switch opens it for
-:data:`_AUTHORING_WINDOW`, after which it stops listening and its token is worthless.
+:data:`_AUTHORING_WINDOW`, after which it stops listening and deletes its token.
 Nothing below it checks a permission, because being reachable *is* the
 permission. The rule this leaves for the next capability is simpler than the one
 it replaces: **do not add a second switch — ask whether the first one should be
