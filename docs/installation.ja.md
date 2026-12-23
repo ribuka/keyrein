@@ -5,14 +5,32 @@
 ## 動作環境
 
 - Windows 11。Windows 10 では確かめていません。
-- [uv](https://docs.astral.sh/uv/) 0.14.0 以上。Python は uv が用意します。
+- exe で使うには、64 ビット（x64）の PC。Python は同梱しています。
+- ソースから起動するには、[uv](https://docs.astral.sh/uv/) 0.14.0 以上。Python は uv が用意します。
 
 keyrein は自分からはインターネットに接続しません。例外は、トレイメニューの **Advanced > Sync Python Packages** で、
 `requirements.txt` に書いた[追加のライブラリ](configuration.ja.md#追加の-python-ライブラリ)をダウンロードするときです。
 
 ## 起動
 
-exe やインストーラーはまだありません。ソースから起動します。
+### exe
+
+インストーラーはありません。zip を展開して実行します。
+
+1. [Releases](https://github.com/ribuka/keyrein/releases/latest) から `keyrein-<版>-win-x64.zip` をダウンロードします。
+   リポジトリが private の間は、リポジトリを見られるアカウントで GitHub にログインしておきます。
+2. 書き込みのできるフォルダに展開します。
+3. ほかのキーボードカスタマイズアプリを終了し、`keyrein` フォルダの `keyrein.exe` を実行します。
+
+- 署名していないので、初回に Windows の SmartScreen の警告が出ることがあります。**詳細情報 > 実行** を選びます。
+- 起動できないときは、理由がメッセージボックスに出ます。
+- `--config PATH` などの引数は、ソースから起動するときと同じように使えます（`keyrein.exe --config PATH`）。
+
+更新するには、keyrein を終了し、`keyrein` フォルダの中の `config\` 以外を消してから、新しい zip を上に展開します。
+[ポータブルモード](#ポータブルモード-windows)では、そこに書いたファイルも残します。
+`config\keymap.py` は置き換わるので、自分用の割り当ては `config\keymap.local.py` に書きます。
+
+### ソース
 
 ```powershell
 git clone https://github.com/ribuka/keyrein.git
@@ -23,12 +41,14 @@ uv sync
 uv run keyrein
 ```
 
+### 起動した後
+
 - トレイにアイコンが出ます。コンソールのウィンドウは、閉じてもトレイで動き続けます。
 - 管理者権限で動くウィンドウのキーは、keyrein も管理者権限で動かさない限り変えられません。Windows の仕様です。
 
 ## データファイル
 
-設定は、clone したフォルダの `config/` に置きます。クリップボードの履歴とアプリの状態は、`%LOCALAPPDATA%\keyrein\` に保存されます。
+設定は、`keyrein.exe` の隣か、clone したフォルダの `config/` に置きます。クリップボードの履歴とアプリの状態は、`%LOCALAPPDATA%\keyrein\` に保存されます。
 `--config PATH` を付けて起動すると、すべてその設定ファイルの隣に置かれます。ただし、開発版（`--dev`）の履歴と状態は、いつも `%LOCALAPPDATA%\keyrein-dev\` に保存されます。
 
 | ファイル | 内容 |
@@ -46,8 +66,9 @@ uv run keyrein
 
 ### ポータブルモード (Windows)
 
-exe の隣に `config.py` を置くと、設定と履歴をすべてそこに保存する仕組みです。keyrein の exe はまだないので使えません。
-保存先を変えるには `--config PATH` を使ってください。
+`keyrein.exe` の隣に `config.py` を置くと、そのファイルを読み、`clipboard.json`、`settings.json`、`extensions\`、
+`requirements.txt` もすべてその隣に置きます。このとき `config\` の中は、`keymap.local.py` も含めて読まれません。
+元に戻すには、`config.py` を消します。
 
 ## Keyhac の資料の読み替え
 
@@ -75,4 +96,4 @@ exe の隣に `config.py` を置くと、設定と履歴をすべてそこに保
 
 ## アンインストール
 
-keyrein を終了し、clone したフォルダと `%LOCALAPPDATA%\keyrein` を削除します。自分用の設定も、clone したフォルダと一緒に消えます。
+keyrein を終了し、展開した `keyrein` フォルダか clone したフォルダと、`%LOCALAPPDATA%\keyrein` を削除します。自分用の設定も、フォルダと一緒に消えます。

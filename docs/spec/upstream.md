@@ -7,7 +7,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 - 本家 https://github.com/crftwr/keyhac の全履歴を取り込み、更新を取り込み続ける。最初に取り込んだのは `05bb98f`（2.10.1 の 37 コミット後）。
 - `keyhac`・`desktop_io` のパッケージ名は変えない。全部を改名すると、ほぼ全ファイルで取り込みのたびに衝突しやすくなるため。
 - keyrein に必要なら、Keyhac 由来のコードも直接変える。新しいロジックは `keyrein/` に置き、Keyhac 側には呼び出しだけを足す。
-- 利用者に見える名前は keyrein にする。名前は `keyrein/identity.py` に置き、Keyhac 側はそれを読む（2026-12-23 決定）。exe はまだ Keyhac のまま（[development.md](development.md)）。
+- 利用者に見える名前は keyrein にする。名前は `keyrein/identity.py` に置き、Keyhac 側はそれを読む（2026-12-23 決定）。exe のファイル情報は `windows_app/resources/Keyhac.rc` に書く。
 - 設定の書き方（`from keyhac import *`、`define_keytable(app="Keyhac", title="Chooser")`）は変えない。Keyhac の資料をそのまま使えるようにするため。
 - アイコンは Keyhac のものを使わず、自作の `art/icon.svg` から作る（2026-12-23 決定）。ファイル名は `keyhac.ico` のまま。
 - `docs/` の利用者向けの資料は、本家の更新と衝突しやすいので、名前の違いでは書き換えず、読み替えを [installation.ja.md](../installation.ja.md#keyhac-の資料の読み替え) と英語版に書く。この 2 つは keyrein 用に書き直してあり、README は短く保ちたいため。本家の配布物や窓口へ案内するところだけ直す（2026-12-23 決定）。ひな形の `_config.py`、MCP のツールの説明、`keyhac/skills/` は、利用者や AI がそのとおりに動くので書き換える。
@@ -42,7 +42,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | `CLAUDE.md`、`.claude/skills/` | Keyhac の開発用の指示 | 外して、自前の `AGENTS.md` に置き換えた |
 | ルートの README | 英語の `README.md` と日本語の `README.ja.md` | 日本語の `README.md` だけ（2026-12-22 ユーザー判断） |
 | 名前 | `Keyhac` | `keyrein`。二重起動を防ぐ名前も別なので、Keyhac と同時に起動できてしまう |
-| 設定とデータの置き場所 | どちらも `~/.keyhac` | 設定はワークツリーの `config/`、データは `%LOCALAPPDATA%`（[development.md](development.md)） |
+| 設定とデータの置き場所 | どちらも `~/.keyhac` | 設定はワークツリーか exe の隣の `config/`、データは `%LOCALAPPDATA%`（[development.md](development.md)） |
 | `--dev` | ない | 普段使いを休ませて開発版を試す（[development.md](development.md)）。Keyhac 側に足したのは、`Keymap._on_key_event()` の先頭の判定と、名前やアイコンを受け取る引数 |
 | AI 連携（MCP サーバー） | トレイとコンソールにスイッチがある | スイッチを出さず、設定から呼んでも起動しない（2026-12-23 ユーザー判断）。理由は下の「AI 連携」 |
 | コンソールの定期処理（約 0.1 秒ごと） | PuiKit のアニメーション用の tick に常駐で登録する | PuiKit のタイマーで繰り返す（`keyrein/repeat.py`、2026-12-23）。PuiKit の Windows 版は、tick が 1 つでもあるとウィンドウ全体を毎秒 60 回描き直すため。PuiKit が macOS 版と同じく tick だけでは描き直さなくなれば、本家の形に戻せる |
@@ -54,6 +54,8 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | 本家のサイト用のファイルと `docs/images/` | ある | 外した。Keyhac のバナーと画面の画像のため |
 | macOS 専用のファイル | ある | 外した（上の「macOS 用のコードの削除」） |
 | `PRIVACY.md` | Keyhac の作者名義の方針 | 外した。Microsoft Store 用で、連絡先も Keyhac の作者のため |
+| exe（`windows_app/` の `build.ps1`、`launcher.c`、`Keyhac.rc`） | 名前と版は Keyhac。起動引数と終了コードを捨てる | 名前と版は keyrein。`keyrein/`、パッケージ情報、既定の設定を同梱し、引数と終了コードを渡す（[development.md](development.md)）。ファイル名は `Keyhac.rc` などのまま |
+| `.gitattributes`、CI、リリース | リリースは手元で作る | 改行を LF にそろえ、GitHub Actions でテストとリリースをする |
 | `pyproject.toml` | `keyhac`、版は `keyhac/__init__.py` | `keyrein`、版は `VERSION`。起動コマンドも `keyrein` |
 
 ### AI 連携（2026-12-23 ユーザー判断）
