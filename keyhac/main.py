@@ -221,6 +221,11 @@ def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
         console.state_listeners.append(lambda running, unread: aside.check())
     install_tray(console, keymap, hook, edition,
                  lambda: aside is not None and aside.active)
+    if platform_name == "windows":
+        # The console has no taskbar button to minimize to (WindowStyle.tool).
+        # Must stay referenced while the window lives.
+        from keyrein.minimize_to_tray import minimize_to_tray
+        minimize_hook = minimize_to_tray(console.backend)
 
     hook.install(keymap._on_key_event, keymap._on_hook_restored,
                  keymap._on_mouse_event)
