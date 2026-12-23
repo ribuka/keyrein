@@ -120,7 +120,11 @@ def sigint() -> Iterator[None]:
 
 
 def _use_through_a_switch(everyday: Everyday) -> None:
-    """Check the keys before, during, and after a dev run."""
+    """Check the keys before, during, and after a dev run.
+
+    Args:
+        everyday: The keyrein to check, with its hook installed.
+    """
     everyday.assert_handles_keys()
     everyday.dev_runs = True
     everyday.assert_leaves_keys_alone()
@@ -142,6 +146,7 @@ def test_keys_pass_through_a_headless_run(everyday: Everyday) -> None:
     ticks: list[Callable[[], None]] = []
 
     def run() -> None:
+        """Use the keys in place of the event loop, then fire the timer."""
         _use_through_a_switch(everyday)
         everyday.dev_runs = True
         ticks.pop()()
@@ -190,6 +195,7 @@ def run_console(monkeypatch: pytest.MonkeyPatch, sigint: None) -> Callable[..., 
         use: Callable[[ConsoleWindow], None],
         edition: Edition = EVERYDAY,
     ) -> None:
+        """Run keyrein with ``use`` in place of the event loop."""
         monkeypatch.setattr(ConsoleWindow, "run", use)
         everyday.keymap._clipboard_history = SimpleNamespace(flush=lambda: None)
         main_module._run_with_console(
@@ -218,6 +224,7 @@ def test_keys_pass_through_after_the_hook_is_switched_off_and_on(
     """The console's checkbox and the tray item install the hook themselves."""
 
     def use(console: ConsoleWindow) -> None:
+        """Switch the hook off and on, then use the keys."""
         console._on_hook_toggle(False)
         console._on_hook_toggle(True)
         _use_through_a_switch(everyday)
@@ -231,10 +238,12 @@ def test_the_tray_says_when_the_everyday_keyrein_is_paused(
     """The user can see why their keys do nothing, without pressing one."""
 
     def tooltip_after_tick(console: ConsoleWindow) -> str:
+        """Let the timer fire once, and read the tooltip of the tray."""
         console._on_pump_tick()
         return console.backend.tray_calls[-1][2]
 
     def use(console: ConsoleWindow) -> None:
+        """Read the tooltip before, during, and after a dev run."""
         assert tooltip_after_tick(console) == "keyrein"
         everyday.dev_runs = True
         assert (
@@ -348,6 +357,7 @@ def start(monkeypatch: pytest.MonkeyPatch, mutex_name: str) -> Callable[..., int
     )
 
     def run(*arguments: str) -> int:
+        """Start keyrein as if from the command line."""
         monkeypatch.setattr("sys.argv", ["keyrein", *arguments])
         return main_module.main()
 
@@ -396,6 +406,7 @@ def test_the_dev_keyrein_looks_different_from_the_everyday_one(
     seen: dict[str, tuple] = {}
 
     def look(console: ConsoleWindow) -> None:
+        """Note the title, the icon, and the quit item, by tooltip."""
         console._on_pump_tick()
         _title, menu, tooltip, image = console.backend.tray_calls[-1]
         seen[tooltip] = (console.backend.options["title"], image, menu.items[-1].label)

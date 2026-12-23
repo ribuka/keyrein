@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def _git(folder: Path, *arguments: str) -> str:
     """Run git without the settings of the user or the calling repository.
 
+    Args:
+        folder: Where to run it.
+        *arguments: The subcommand and its arguments.
+
     Returns:
         What it wrote to stderr.
     """
@@ -55,6 +59,9 @@ def clone(tmp_path: Path) -> Path:
 
 def _add_worktree(clone: Path) -> Path:
     """Add a worktree beside the clone.
+
+    Args:
+        clone: The main worktree.
 
     Returns:
         The ``keymap.local.py`` it has or would have.
