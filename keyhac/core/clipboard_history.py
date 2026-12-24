@@ -114,6 +114,10 @@ class ClipboardHistory:
 
         lazydocs: ignore
         """
+        if self.max_items == 0:
+            # Nothing is kept, so nothing is read.
+            self._current = None
+            return
         # Asked before anything is read: a password manager's copy must not
         # reach the history, in memory or on disk.
         if self._call("is_concealed", lambda: False):

@@ -40,6 +40,9 @@ MAX_TAPPING_TERM = 10000
 #: The clipboard tools there are.
 TOOLS = ("quote", "unindent", "upper_case", "half_width", "full_width")
 
+#: The lists that take what they show from the clipboard history.
+_NEED_HISTORY = ("clipboard_history", "clipboard_tools")
+
 _MODIFIER_KEYS = tuple(
     WIN_VK[side + name]
     for name in ("SHIFT", "CONTROL", "MENU", "WIN")
@@ -76,16 +79,16 @@ class Layer:
 
 @dataclass(frozen=True)
 class ClipboardSettings:
-    """The clipboard history settings; None for those not written.
+    """The clipboard history settings.
 
     Attributes:
         persist: Whether the history is kept on disk.
-        max_items: How many entries it keeps.
-        max_data_size: The largest item it takes, in bytes.
+        max_items: How many entries it keeps; 0 when it is off.
+        max_data_size: The largest item it takes, in bytes; None when not written.
     """
 
-    persist: bool | None = None
-    max_items: int | None = None
+    persist: bool = False
+    max_items: int = 0
     max_data_size: int | None = None
 
 
@@ -203,6 +206,7 @@ class _KeymapReader(ActionReader):
         self._double_tap_keys: list[tuple[KeyCondition, ScalarNode]] = []
         self._replaced: dict[int, int] = {}  # key code: line
         self._listed: set[str] = set()  # the lists with something in them
+        self._is_history_wrong = False
 
     def read(self, root: Node) -> KeymapFile:
         """Read the whole file.
@@ -636,9 +640,17 @@ class _KeymapReader(ActionReader):
 
     def _check_shown(self) -> None:
         """Report the opening of a list that has nothing in it."""
+        # With a mistake in its settings, whether the history is off is not known.
+        is_off = not self._is_history_wrong and self._result.clipboard.max_items == 0
         for name, node in self.shown:
             if name in ("snippets", "clipboard_tools") and name not in self._listed:
                 self.report(node, f"there are no {name} to show")
+            if name in _NEED_HISTORY and is_off:
+                self.report(
+                    node,
+                    f"{name} cannot be shown: the clipboard history is off "
+                    "(set its max_items above 0)",
+                )
 
     # -- clipboard_history -------------------------------------------------
 
@@ -648,6 +660,7 @@ class _KeymapReader(ActionReader):
         Args:
             node: Its value.
         """
+        mistakes = len(self.problems)
         known = ("persist", "max_items", "max_data_size")
         found = {
             name: value
@@ -656,14 +669,17 @@ class _KeymapReader(ActionReader):
             ).items()
         }
         counts = {
-            name: self.count(found[name], name) for name in known[1:] if name in found
+            name: self.count(found[name], name, minimum=minimum)
+            for name, minimum in (("max_items", 0), ("max_data_size", 1))
+            if name in found
         }
         persist = found.get("persist")
         self._result.clipboard = ClipboardSettings(
-            persist=self.switch(persist, "persist") if persist is not None else None,
-            max_items=counts.get("max_items"),
+            persist=persist is not None and self.switch(persist, "persist") is True,
+            max_items=counts.get("max_items") or 0,
             max_data_size=counts.get("max_data_size"),
         )
+        self._is_history_wrong = len(self.problems) > mistakes
 
     # -- settings ----------------------------------------------------------
 

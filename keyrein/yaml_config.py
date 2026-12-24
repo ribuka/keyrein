@@ -18,6 +18,7 @@ from desktop_io.key import KeyCondition
 from desktop_io.vk import WIN_VK
 from keyhac.core import permissions
 from keyrein.blocked_keys import blocking, releasing
+from keyrein.clipboard_settings import apply_clipboard_settings
 from keyrein.double_tap import TapKey
 from keyrein.key_expressions import add_modifiers
 from keyrein.keymap_file import Layer, read_keymap_file
@@ -66,23 +67,8 @@ class YamlConfig:
         from keyrein.key_tables import KeyTables
 
         KeyTables(keymap, self._file).define()
-        self._set_clipboard_history(keymap)
-
-    def _set_clipboard_history(self, keymap: "Keymap") -> None:
-        """Set the clipboard history, also back to what an earlier load changed.
-
-        Args:
-            keymap: The engine.
-        """
-        history = keymap.clipboard_history
-        if history is None:
-            return
-        settings = self._file.clipboard
-        defaults = type(history)
-        history.persist = settings.persist is not False
-        history.max_items = settings.max_items or defaults.max_items
-        history.max_data_size = settings.max_data_size or defaults.max_data_size
-        history.trim()
+        if keymap.clipboard_history is not None:
+            apply_clipboard_settings(keymap.clipboard_history, self._file.clipboard)
 
     def on_press(self, keymap: "Keymap", code: int) -> bool:
         """Look at a press before anything is done with it.

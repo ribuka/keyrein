@@ -15,8 +15,11 @@
 settings:
   tapping_term: 200 # milliseconds; a key held longer does not do its tap
 
+# keyrein can keep a history of what you copy. It is off: max_items is 0. To use it,
+# set how many to keep, and take the keys for it out of the comments below.
 clipboard_history:
-  max_items: 500
+  persist: false # true also saves it to the disk
+  max_items: 0
   max_data_size: 10485760 # bytes
 
 # Keys taken for another key, before anything else looks at them. Delete RAlt if it
@@ -32,7 +35,7 @@ snippets:
   - {icon: 🕒, label: Date, date: "%Y-%m-%d"}
   - {icon: 🕒, label: For filenames, date: "%Y%m%d_%H%M%S"}
 
-# What Main + Ctrl + V offers.
+# What Main + Ctrl + V offers, once that is out of its comment below.
 clipboard_tools: [quote, unindent, upper_case, half_width, full_width]
 
 keys:
@@ -62,13 +65,15 @@ layers:
       Space: {ime: toggle}
 
       # Choose from a list. Type to filter, Enter to choose.
-      V: {show: clipboard_history}
       Shift-V: {show: snippets}
-      Ctrl-V: {show: clipboard_tools}
+      # These two need the clipboard history.
+      # V: {show: clipboard_history}
+      # Ctrl-V: {show: clipboard_tools}
       P: # Left and Right turn the pages
         show:
           Run: [key_bindings, actions, applications, bookmarks]
-          Paste: [clipboard_history, snippets, clipboard_tools]
+          # With the clipboard history: [clipboard_history, snippets, clipboard_tools]
+          Paste: [snippets]
           Click: [controls, windows, browser_tabs]
 
       # Move the window: 20 pixels, or up to the next edge

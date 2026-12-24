@@ -10,8 +10,6 @@ import pytest
 from desktop_io.platform.win import hook
 from desktop_io.vk import get_key_names
 from keyhac.core.clipboard_history import ClipboardHistory
-from keyhac.core.keymap import Keymap
-from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyrein import engine_actions, locations
 from keyrein.first_load import load_first_configuration
 from tests.keyrein.conftest import Clock, Keyboard
@@ -586,134 +584,316 @@ def test_a_deleted_file_is_a_copy_of_the_default_as_it_is_now(tmp_path: Path) ->
 
 # -- clipboard_history --------------------------------------------------------
 
-
-@pytest.fixture
-def history(keyboard: Start, tmp_path: Path) -> tuple[Keyboard, ClipboardHistory]:
-    """Give a running keyrein a clipboard history with a file of its own.
-
-    Returns:
-        Both.
-    """
-    board = keyboard("")
-    clipboard = ClipboardHistory(None, str(tmp_path / "clipboard.json"))
-    board.keymap._clipboard_history = clipboard
-    return board, clipboard
-
-
-def test_clipboard_settings_are_used_and_go_back(
-    history: tuple[Keyboard, ClipboardHistory],
-) -> None:
-    """A setting taken out of the file is Keyhac's default after a reload."""
-    board, clipboard = history
-
-    def settings() -> tuple[bool, int, int]:
-        return clipboard.persist, clipboard.max_items, clipboard.max_data_size
-
-    assert board.reload(
-        "clipboard_history: {persist: false, max_items: 1, max_data_size: 20}"
-    )
-    assert settings() == (False, 1, 20)
-    clipboard.dirty = True
-    clipboard.flush()
-    assert not Path(clipboard.filename).exists()
-    assert board.reload("clipboard_history: {persist: true}")
-    clipboard.flush()
-    assert Path(clipboard.filename).exists()
-    assert settings() == (True, 1000, 10 * 1024 * 1024)
-    assert board.reload("clipboard_history: {max_items: 5}")
-    assert settings() == (True, 5, 10 * 1024 * 1024)
-    assert board.reload("")
-    assert settings() == (True, 1000, 10 * 1024 * 1024)
+KEPT_ON_DISK = "clipboard_history: {persist: true, max_items: 500}"
+KEPT_IN_MEMORY = "clipboard_history: {max_items: 500}"
+WRONG = "keys: {H: Lefft}"
+DELETED = "The saved clipboard history was deleted: "
 
 
 class _Clipboard:
-    """A clipboard that holds a text, or nothing."""
+    """A clipboard that holds a text, or nothing.
 
-    def __init__(self, text: str | None) -> None:
+    Attributes:
+        content: The text.
+        reads: How many times it was looked at.
+    """
+
+    def __init__(self, content: str | None) -> None:
         """Put the text there."""
-        self._text = text
+        self.content = content
+        self.reads = 0
+
+    def is_concealed(self) -> bool:
+        """Say that no password manager put it there."""
+        self.reads += 1
+        return False
 
     def get_text(self) -> str | None:
         """Give the text."""
-        return self._text
+        self.reads += 1
+        return self.content
 
     def set_text(self, text: str) -> None:
-        """Take no other."""
+        """Take another."""
+        self.content = text
 
 
-def _started_with(
-    tmp_path: Path, config: str, saved: int, copied: str | None = "now"
-) -> ClipboardHistory:
-    """Start keyrein with a saved history, and let it save once.
+class _Running:
+    """keyrein as it runs with a clipboard, and a file of its history.
 
-    Args:
-        tmp_path: The folder of the test.
-        config: The key assignment file.
-        saved: How many texts were saved before.
-        copied: What is on the clipboard.
-
-    Returns:
-        The history.
+    Attributes:
+        board: Its keyboard.
+        clipboard: The clipboard.
+        file: Where the history is saved.
+        history: The history.
     """
-    file = tmp_path / "clipboard.json"
-    items = [{"type": "string", "data": str(number)} for number in range(saved)]
-    file.write_text(json.dumps({"clipboard_history": items}), encoding="utf-8")
-    path = tmp_path / "keymap.yml"
-    path.write_text(config, encoding="utf-8")
-    keymap = Keymap(
-        FakeInputHook("jis"), FakeFocusProvider(), "windows", config_path=str(path)
-    )
-    history = ClipboardHistory(_Clipboard(copied), str(file))
-    keymap._clipboard_history = history
-    load_first_configuration(keymap, history)
-    history.flush()
-    return history
+
+    def __init__(
+        self,
+        folder: Path,
+        config: str,
+        saved: int | None = None,
+        content: str | None = "now",
+    ) -> None:
+        """Start it.
+
+        Args:
+            folder: The folder of the test.
+            config: The key assignment file.
+            saved: How many texts were saved before; None for no file.
+            content: What is on the clipboard.
+        """
+        self.file = folder / "clipboard.json"
+        if saved is not None:
+            items = [{"type": "string", "data": str(number)} for number in range(saved)]
+            self.file.write_text(
+                json.dumps({"clipboard_history": items}), encoding="utf-8"
+            )
+        path = folder / "keymap.yml"
+        path.write_text("", encoding="utf-8")
+        self.board = Keyboard(path)
+        self.clipboard = _Clipboard(content)
+        self.history = ClipboardHistory(self.clipboard, str(self.file))
+        self.board.keymap._clipboard_history = self.history
+        path.write_text(config, encoding="utf-8")
+        load_first_configuration(self.board.keymap, self.history)
+
+    def copy(self, text: str) -> None:
+        """Copy a text in an application."""
+        self.clipboard.content = text
+        self.history.on_clipboard_changed()
+
+    def listed(self) -> list[str]:
+        """List the texts of the history, latest first."""
+        return [text for text, _label in self.history.items()]
+
+    def saved(self) -> list[str] | None:
+        """Save as keyrein does now and then, and read the file.
+
+        Returns:
+            Its texts, latest first; None when there is no file.
+        """
+        self.history.flush()
+        if not self.file.exists():
+            return None
+        data = json.loads(self.file.read_text(encoding="utf-8"))
+        return [item["data"] for item in data["clipboard_history"]]
 
 
-def _saved(history: ClipboardHistory) -> list[str]:
-    """Read back the texts on the disk, latest first."""
-    data = json.loads(Path(history.filename).read_text(encoding="utf-8"))
-    return [item["data"] for item in data["clipboard_history"]]
+def _told(caplog: pytest.LogCaptureFixture, start: str) -> list[str]:
+    """List what the console shows that starts with a text."""
+    messages = [record.getMessage() for record in caplog.records]
+    return [message for message in messages if message.startswith(start)]
 
 
 @pytest.mark.parametrize(
-    ("config", "kept"),
+    ("config", "listed", "saved"),
     [
-        ("clipboard_history: {max_items: 1500}", 1500),
-        ("clipboard_history: {max_items: 3}", 3),
-        ("", 1000),
+        ("", [], None),
+        ("{}", [], None),
+        ("clipboard_history: {}", [], None),
+        ("clipboard_history: {persist: false}", [], None),
+        ("clipboard_history: {persist: true}", [], None),
+        ("clipboard_history: {persist: true, max_items: 0}", [], None),
+        (KEPT_IN_MEMORY, ["new", "now"], None),
+        ("clipboard_history: {persist: false, max_items: 500}", ["new", "now"], None),
+        (KEPT_ON_DISK, ["new", "now", "0", "1"], ["new", "now", "0", "1"]),
     ],
 )
-def test_a_start_keeps_as_much_history_as_the_file_says(
-    tmp_path: Path, config: str, kept: int
+def test_the_history_is_kept_only_when_the_file_asks_for_it(
+    tmp_path: Path, config: str, listed: list[str], saved: list[str] | None
 ) -> None:
-    """The limit is known before anything is cut: what is cut is gone for good."""
-    saved = _saved(_started_with(tmp_path, config, 1500))
-    assert saved == ["now", *(str(number) for number in range(kept - 1))]
+    """In memory with ``max_items``, and on the disk with ``persist`` beside it.
+
+    Two texts were saved before; one is on the clipboard, and another is copied.
+    """
+    running = _Running(tmp_path, config, saved=2)
+    running.copy("new")
+    assert running.listed() == listed
+    assert running.saved() == saved
 
 
-def test_a_lower_limit_is_used_without_a_new_copy(tmp_path: Path) -> None:
-    """Also with nothing on the clipboard."""
-    history = _started_with(tmp_path, "clipboard_history: {max_items: 3}", 5, None)
-    assert _saved(history) == ["0", "1", "2"]
+def test_clipboard_settings_are_used_and_go_back(tmp_path: Path) -> None:
+    """A setting taken out of the file is the default after a reload."""
+    running = _Running(tmp_path, "")
+    history = running.history
+    sizes = []
+    for settings in (
+        "{persist: true, max_items: 1, max_data_size: 20}",
+        "{max_items: 5}",
+        "{}",
+    ):
+        assert running.board.reload(f"clipboard_history: {settings}")
+        sizes.append((history.persist, history.max_items, history.max_data_size))
+    assert sizes == [(True, 1, 20), (False, 5, 10485760), (False, 0, 10485760)]
+
+
+def test_a_history_that_is_off_does_not_read_the_clipboard(tmp_path: Path) -> None:
+    """From the start, and after it was turned off, which also empties it."""
+    running = _Running(tmp_path, "")
+    running.copy("a")
+    assert running.clipboard.reads == 0
+    assert running.board.reload(KEPT_IN_MEMORY)
+    running.copy("b")
+    assert running.listed() == ["b", "a"]
+    running.clipboard.reads = 0
+    assert running.board.reload("clipboard_history: {max_items: 0}")
+    running.copy("c")
+    assert running.clipboard.reads == 0
+    assert running.listed() == []
+
+
+def test_a_snippet_is_pasted_while_the_history_is_off(tmp_path: Path) -> None:
+    """It goes through the clipboard, but not into the history."""
+    running = _Running(tmp_path, "snippets: [{text: hello}]\nkeys: {F1: {show: snippets}}")
+    board = running.board
+    board.keymap.read_focus()
+    (action,) = board.keymap._effective_keytable().values()
+    (source,) = action.sources()
+    board.hook.received.clear()
+    source.on_chosen(source.candidates()[0], 0)
+    running.history.on_clipboard_changed()
+    assert running.clipboard.content == "hello"
+    assert board.hook.received == ["Ctrl-V"]
+    assert running.listed() == []
+
+
+def test_a_history_turned_on_begins_with_what_is_on_the_clipboard(
+    tmp_path: Path,
+) -> None:
+    """No change is reported for it. As at start-up."""
+    running = _Running(tmp_path, "")
+    assert running.board.reload("clipboard_history: {max_items: 5}")
+    assert running.listed() == ["now"]
+
+
+def test_a_start_that_does_not_save_deletes_what_was_saved(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Also from the list. The user is told once, not at every load."""
+    running = _Running(tmp_path, KEPT_IN_MEMORY, saved=3)
+    assert running.listed() == ["now"]
+    assert not running.file.exists()
+    assert running.board.reload(KEPT_IN_MEMORY)
+    assert _told(caplog, DELETED) == [f"{DELETED}{running.file}"]
+
+
+def test_saving_can_be_stopped_and_taken_up_again(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """What was copied since the start stays, and is saved without a new copy."""
+    running = _Running(tmp_path, KEPT_ON_DISK, saved=2)
+    running.copy("new")
+    assert running.saved() == ["new", "now", "0", "1"]
+    for _load in range(2):
+        assert running.board.reload(KEPT_IN_MEMORY)
+        assert running.saved() is None
+        assert running.listed() == ["new", "now"]
+    assert _told(caplog, DELETED) == [f"{DELETED}{running.file}"]
+    assert running.board.reload(KEPT_ON_DISK)
+    assert running.saved() == ["new", "now"]
+
+
+def test_a_saved_history_that_cannot_be_deleted_is_tried_again(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The rest of the file is in effect. Windows deletes no file that is open."""
+    failed = "Deleting the saved clipboard history failed: "
+    running = _Running(tmp_path, KEPT_ON_DISK, saved=2)
+    with running.file.open(encoding="utf-8"):
+        assert running.board.reload(f"{KEPT_IN_MEMORY}\nkeys: {{F1: F2}}")
+    (error,) = _told(caplog, failed)
+    assert error != failed
+    assert running.file.exists()
+    assert running.board.tap("F1") == ["F2"]
+    assert running.listed() == ["now"]
+    assert not running.history.persist
+    assert running.board.reload(KEPT_IN_MEMORY)
+    assert not running.file.exists()
+    assert len(_told(caplog, failed)) == 1
+
+
+def test_a_reload_with_a_mistake_leaves_the_history_as_it_is(tmp_path: Path) -> None:
+    """It goes on as the file said before, though the new one turns it off."""
+    running = _Running(tmp_path, KEPT_ON_DISK, saved=2)
+    assert running.saved() == ["now", "0", "1"]
+    assert not running.board.reload(f"clipboard_history: {{max_items: 0}}\n{WRONG}")
+    assert running.saved() == ["now", "0", "1"]
+    running.copy("new")
+    assert running.saved() == ["new", "now", "0", "1"]
+
+
+# -- clipboard_history when keyrein starts with a mistake in the file ----------
 
 
 def test_a_start_with_a_wrong_file_does_not_touch_the_saved_history(
     tmp_path: Path,
 ) -> None:
     """Neither its length nor ``persist`` is known, until the file is corrected."""
-    history = _started_with(tmp_path, "keys: {H: Lefft}", 1500)
-    assert len(_saved(history)) == 1500
-    assert "now" not in _saved(history)
-    assert len(list(history.items())) == 1500
+    running = _Running(tmp_path, f"{KEPT_IN_MEMORY}\n{WRONG}", saved=1500)
+    before = running.file.read_bytes()
+    assert not running.board.reload(WRONG)
+    running.history.flush()
+    assert running.file.read_bytes() == before
+
+
+def test_nothing_is_recorded_until_a_file_loads(tmp_path: Path) -> None:
+    """The user may not want a history. What was copied meanwhile is not read."""
+    running = _Running(tmp_path, f"{KEPT_ON_DISK}\n{WRONG}", saved=2)
+    running.copy("a")
+    assert not running.board.reload(WRONG)
+    running.copy("b")
+    assert running.clipboard.reads == 0
+    assert running.listed() == ["0", "1"]
+
+
+@pytest.mark.parametrize(
+    ("corrected", "listed", "saved"),
+    [
+        (KEPT_ON_DISK, ["b", "0", "1", "2"], ["b", "0", "1", "2"]),
+        ("clipboard_history: {persist: true, max_items: 2}", ["b", "0"], ["b", "0"]),
+        (KEPT_IN_MEMORY, ["b"], None),
+        ("", [], None),
+    ],
+)
+def test_a_corrected_file_decides_what_becomes_of_the_saved_history(
+    tmp_path: Path, corrected: str, listed: list[str], saved: list[str] | None
+) -> None:
+    """It is still there. Only what the clipboard holds by then is added to it."""
+    running = _Running(tmp_path, WRONG, saved=3)
+    running.copy("a")
+    running.copy("b")
+    assert running.board.reload(corrected)
+    assert running.listed() == listed
+    assert running.saved() == saved
+
+
+# -- the limits of clipboard_history ------------------------------------------
+
+
+@pytest.mark.parametrize("kept", [1500, 3, 1])
+def test_a_start_keeps_as_much_history_as_the_file_says(
+    tmp_path: Path, kept: int
+) -> None:
+    """The limit is known before anything is cut: what is cut is gone for good."""
+    config = f"clipboard_history: {{persist: true, max_items: {kept}}}"
+    running = _Running(tmp_path, config, saved=1500)
+    assert running.saved() == ["now", *(str(number) for number in range(kept - 1))]
+
+
+def test_a_lower_limit_is_used_without_a_new_copy(tmp_path: Path) -> None:
+    """Also with nothing on the clipboard."""
+    config = "clipboard_history: {persist: true, max_items: 3}"
+    running = _Running(tmp_path, config, saved=5, content=None)
+    assert running.saved() == ["0", "1", "2"]
 
 
 @pytest.mark.parametrize(("text", "kept"), [("あいう", False), ("あ", True), ("abcd", True)])
 def test_the_largest_item_is_counted_in_bytes(
-    history: tuple[Keyboard, ClipboardHistory], text: str, kept: bool
+    tmp_path: Path, text: str, kept: bool
 ) -> None:
     """A Japanese character is three of them in UTF-8."""
-    board, clipboard = history
-    assert board.reload("clipboard_history: {max_data_size: 4}")
-    clipboard.add_item(text)
-    assert [item for item, _label in clipboard.items()] == ([text] if kept else [])
+    config = "clipboard_history: {max_items: 5, max_data_size: 4}"
+    running = _Running(tmp_path, config, content=None)
+    running.copy(text)
+    assert running.listed() == ([text] if kept else [])

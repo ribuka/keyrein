@@ -52,7 +52,7 @@ uv run --no-dev keyrein
 
 ## データファイル
 
-設定は、`keyrein.exe` の隣か、clone したフォルダの `config/` に置きます。クリップボードの履歴とアプリの状態は、`%LOCALAPPDATA%\keyrein\` に保存されます。
+設定は、`keyrein.exe` の隣か、clone したフォルダの `config/` に置きます。アプリの状態と、[有効にした](keymap.md#クリップボードの履歴)クリップボードの履歴は、`%LOCALAPPDATA%\keyrein\` に保存されます。
 `--config PATH` を付けて起動すると、すべてその設定ファイルの隣に置かれます。ただし、開発版（`--dev`）の履歴と状態は、いつも `%LOCALAPPDATA%\keyrein-dev\` に保存されます。
 
 | ファイル | 内容 |
@@ -61,7 +61,7 @@ uv run --no-dev keyrein
 | `config/keymap.yml` | 既定の設定 |
 | `config/extensions/` | 自分で作った動作の置き場所。`actions` の[一覧](keymap.md#一覧の窓)に出ます |
 | `config/diagnostics/` | **Advanced** メニューから出力したレポート |
-| `%LOCALAPPDATA%\keyrein\clipboard.json` | クリップボードの履歴 |
+| `%LOCALAPPDATA%\keyrein\clipboard.json` | クリップボードの履歴。`max_items` と `persist: true` を設定したときだけ作ります |
 | `%LOCALAPPDATA%\keyrein\settings.json` | ウィンドウの表示状態など |
 
 動作が重いときは、その間に **Advanced > Start Profiling** と **Stop Profiling** を順に選ぶと、
@@ -91,13 +91,16 @@ uv run --no-dev keyrein
 
 - keyrein はすべてのキー入力を受け取りますが、保存しません。キーボードマクロの記録中だけ、メモリに保持します。
 - `-d` を付けて起動すると、押したキーがコンソールに表示されます。
-- **クリップボードの履歴はディスクに保存されます。** パスワードマネージャーが秘匿とした内容は除きます。
-  保存したくないときは、設定ファイルに次を書きます。
+- **クリップボードの履歴は、既定では記録も保存もしません。** 使うときだけ、設定ファイルに次を書きます。
+  パスワードマネージャーが秘匿とした内容は、有効にしても記録しません。
 
   ```yaml
   clipboard_history:
-    persist: false
+    max_items: 500 # 記録する件数。これだけなら、メモリーにだけ置く
+    persist: true # ディスクにも保存する
   ```
+
+- 保存しない設定を読み込むと、前に保存した `clipboard.json` を[消します](keymap.md#クリップボードの履歴)。
 
 ## アンインストール
 

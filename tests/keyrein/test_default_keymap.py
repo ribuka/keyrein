@@ -1,4 +1,4 @@
-"""The default configuration does what Keyhac's own default configuration does."""
+"""The default configuration does what Keyhac's own does, but for the clipboard history."""
 
 import threading
 from collections.abc import Callable, Sequence
@@ -30,6 +30,13 @@ FOCUSES = {
     "terminal": Focus(
         "WindowsTerminal", 1, "pwsh", "CASCADIA", "/WindowsTerminal/X(pwsh)"
     ),
+}
+#: What the comments of the default configuration say to change for the history.
+TURNING_THE_HISTORY_ON = {
+    "  max_items: 0\n": "  max_items: 500\n",
+    "# V: {show: clipboard_history}": "V: {show: clipboard_history}",
+    "# Ctrl-V: {show: clipboard_tools}": "Ctrl-V: {show: clipboard_tools}",
+    "Paste: [snippets]": "Paste: [clipboard_history, snippets, clipboard_tools]",
 }
 #: Examples of how to write Python, which a YAML file cannot call.
 ONLY_IN_PYTHON = {"D-User0-H", "D-User0-Y"}
@@ -148,13 +155,60 @@ def load(tmp_path: Path) -> Callable[[Path, str], _Loaded]:
 Load = Callable[[Path, str], _Loaded]
 
 
+@pytest.fixture
+def with_history(tmp_path: Path) -> Path:
+    """Write the default configuration with the clipboard history turned on.
+
+    Returns:
+        The file.
+    """
+    text = locations.shared_config().read_text(encoding="utf-8")
+    for written, changed in TURNING_THE_HISTORY_ON.items():
+        assert text.count(written) == 1
+        text = text.replace(written, changed)
+    path = tmp_path / "with_history" / "keymap.yml"  # `_Loaded` makes a copy beside it
+    path.parent.mkdir()
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 @pytest.mark.parametrize("focus", FOCUSES)
-def test_the_assignments_are_those_of_keyhac(load: Load, focus: str) -> None:
+def test_with_the_history_the_assignments_are_those_of_keyhac(
+    load: Load, with_history: Path, focus: str
+) -> None:
     """In each kind of window. A change that comes with an update of Keyhac shows here."""
     theirs = load(UPSTREAM, focus).assignments()
-    ours = load(locations.shared_config(), focus).assignments()
+    ours = load(with_history, focus).assignments()
     assert ours | dict.fromkeys(ONLY_IN_PYTHON) == theirs
     assert not {*ours} & ONLY_IN_PYTHON
+
+
+@pytest.mark.parametrize("focus", FOCUSES)
+def test_only_what_needs_the_history_is_left_out(
+    load: Load, with_history: Path, focus: str
+) -> None:
+    """Two keys, and two of the three lists of the page Paste."""
+    full = load(with_history, focus).assignments()
+    ours = load(locations.shared_config(), focus).assignments()
+    assert {*full} - {*ours} == {"D-User0-V", "D-Ctrl-User0-V"}
+    assert {key for key in ours if ours[key] != full[key]} == {"D-User0-P"}
+
+
+def test_without_the_history_the_page_paste_has_the_snippets_only(load: Load) -> None:
+    """The other two pages are as with it."""
+
+    def pages(config: Path) -> list[tuple[str, list[str]]]:
+        """List the pages, each with its lists."""
+        table = load(config, "browser").keymap._effective_keytable()
+        action = next(value for key, value in table.items() if str(key) == "D-User0-P")
+        return [
+            (page.name, [type(source).__name__ for source in page.sources])
+            for page in action._pages
+        ]
+
+    run, (name, lists), click = pages(UPSTREAM)
+    assert lists == ["ClipboardHistorySource", "SnippetsSource", "ClipboardToolsSource"]
+    assert pages(locations.shared_config()) == [run, (name, ["SnippetsSource"]), click]
 
 
 def test_the_replaced_keys_and_the_layer_key_are_those_of_keyhac(load: Load) -> None:
@@ -169,15 +223,18 @@ def test_the_replaced_keys_and_the_layer_key_are_those_of_keyhac(load: Load) -> 
     assert keys(locations.shared_config()) == keys(UPSTREAM)
 
 
-def test_the_clipboard_settings_are_those_of_keyhac(load: Load) -> None:
+def test_the_history_is_off_and_has_the_limits_of_keyhac_when_turned_on(
+    load: Load, with_history: Path
+) -> None:
     """The number of items and the size of one."""
 
-    def settings(config: Path) -> tuple[int, int]:
+    def settings(config: Path) -> tuple[bool, int, int]:
         """Read them back."""
         history = load(config, "browser").keymap.clipboard_history
-        return history.max_items, history.max_data_size
+        return history.persist, history.max_items, history.max_data_size
 
-    assert settings(locations.shared_config()) == settings(UPSTREAM) == (500, 10485760)
+    assert settings(locations.shared_config()) == (False, 0, 10485760)
+    assert settings(with_history)[1:] == settings(UPSTREAM)[1:] == (500, 10485760)
 
 
 def test_the_windows_to_choose_from_are_those_of_keyhac(load: Load) -> None:

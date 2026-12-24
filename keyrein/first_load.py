@@ -11,8 +11,8 @@ def load_first_configuration(keymap: "Keymap", history: "ClipboardHistory") -> N
     """Load the configuration, then take in what is on the clipboard.
 
     Taking it in first would cut the history to the default length, and what
-    is cut is gone. When the configuration does not load, whether the history may
-    be saved is not known, so it is not until one loads.
+    is cut is gone. When the configuration does not load, whether there is to be a
+    history is not known, so nothing is recorded or saved until one loads.
 
     Args:
         keymap: The engine.
@@ -20,6 +20,9 @@ def load_first_configuration(keymap: "Keymap", history: "ClipboardHistory") -> N
     """
     if not keymap.configure():
         history.persist = False
+        # Off, but not trimmed: what was restored may be wanted once a file loads.
+        history.max_items = 0
+        return
     # What is on the clipboard at start-up is the current content, though no
     # change will report it: the provider's change counter starts from now.
     history.on_clipboard_changed()
