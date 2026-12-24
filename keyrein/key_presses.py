@@ -24,7 +24,7 @@ class KeyPresses:
         is_repeat: Whether the event told last is a press of a key held already.
         is_playback: Whether the event is of a macro played back. The engine sets
             it before it tells of the event.
-        pressed_by_playback: Whether the last press, a repeat or not, was of a macro
+        pressed_by_playback: Whether the last press that was no repeat was of a macro
             played back.
         pressed_at_ns: When the last press that was no repeat came.
         held_ns: How long the key released last had been held, in nanoseconds
@@ -50,12 +50,12 @@ class KeyPresses:
         Args:
             code: The virtual key code of the key on the keyboard.
         """
-        self.pressed_by_playback = self.is_playback
         now = time.monotonic_ns()
         before = self._last_pressed_at.get(code)
         self.is_repeat = before is not None and now - before <= _REPEAT_NS
         if not self.is_repeat:
             self._first_pressed_at[code] = self.pressed_at_ns = now
+            self.pressed_by_playback = self.is_playback
         self._last_pressed_at[code] = now
 
     def up(self, code: int) -> None:
