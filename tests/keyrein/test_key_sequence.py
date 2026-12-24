@@ -450,11 +450,11 @@ def test_what_windows_does_not_take_ends_the_list(
     assert "The rest of a list was not sent." in caplog.messages
 
 
-def test_what_is_sent_together_ends_as_well_when_a_part_is_refused(
+def test_what_is_sent_together_is_not_cut_short(
     play: Play, hands: Hands, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Windows gets keys and text one after the other. No modifier stays held."""
-    text = "keys: {Shift-H: [Ctrl-A, {text: a}, B, {text: b}]}"
+    """Up to the next pause, all of it goes out, also the modifiers held again."""
+    text = "keys: {Shift-H: [Ctrl-A, {text: a}, B, {wait: 10}, C]}"
     play(_with("delay_between_keys: 0", text), "")
 
     def refuse(_text: str) -> None:
@@ -462,8 +462,9 @@ def test_what_is_sent_together_ends_as_well_when_a_part_is_refused(
         hands.board.hook.send_failures += 1
 
     monkeypatch.setattr(hands.board.hook, "send_text", refuse)
-    assert hands.play("+LShift +H -H -LShift 1000") == ["Ctrl-A"]
-    assert hands.board.held == set()
+    assert hands.play("+LShift +H") == ["Ctrl-A", "B"]
+    assert hands.board.held == {"LShift"}
+    assert hands.play("-H 1000 -LShift") == []
 
 
 # -- the key held down --------------------------------------------------------
