@@ -16,11 +16,6 @@ layers: {Move: {keys: {J: Left, T: {text: hi}}}}
 """
 DOUBLE_TAP = "keys: {P: {tap: End, double_tap: Home}}"
 THEN = "keys: {X: {then: {C: F5}}}"
-IN_LAYER = """
-keys: {Muhenkan: {hold: {layer: Move}}}
-layers:
-  Move: {keys: {X: {then: {C: F5}}, P: {tap: End, double_tap: Home}}}
-"""
 REPLACE = "replace: {CapsLock: LCtrl}"
 PLAIN = "keys: {A: B}"
 
@@ -336,62 +331,26 @@ def test_the_balloon_of_a_second_key_closes_at_the_next_event(
         hands.play("-X")
 
 
-@pytest.mark.parametrize(
-    ("text", "before", "after"),
-    [
-        (THEN, "+X", "300 +X +X"),
-        (f"replace: {{CapsLock: X}}\n{THEN}", "+CapsLock", "300 +CapsLock +CapsLock"),
-        (THEN, "+X +LCtrl -LCtrl", "300 +X +X"),
-        (THEN, "+X +LCtrl", "-LCtrl 300 +X +X"),
-        (IN_LAYER, "+Muhenkan +X +LShift -LShift", "-Muhenkan 300 +X +X"),
-        (IN_LAYER, "+Muhenkan +X", "300 +X +X"),
-        (IN_LAYER, "+Muhenkan +X", "-Muhenkan 300 +X +X"),
-        (IN_LAYER, "+Muhenkan +X -Muhenkan", "300 +X +X"),
-        (IN_LAYER, "+Muhenkan +P", "300 +P +P"),
-        (IN_LAYER, "+Muhenkan +P", "-Muhenkan 300 +P +P"),
-        (IN_LAYER, "+Muhenkan +P", "300 -Muhenkan +P +P"),
-        (IN_LAYER, "+Muhenkan +P -Muhenkan", "+P 300 +P"),
-    ],
-)
-def test_a_key_held_since_before_does_not_wait_anew(
-    start: Start, hands: Hands, text: str, before: str, after: str
+@pytest.mark.parametrize("before", ["+X", "+X +LCtrl -LCtrl"])
+def test_a_wait_started_by_a_repeat_ends_as_well(
+    start: Start, hands: Hands, before: str
 ) -> None:
-    """Its repeats do nothing, and do not reach the other PC either."""
-    board = start(text, "notepad")
+    """The first key is still held, and starts the wait again until released."""
+    board = start(THEN, "notepad")
     hands.play(before)
     _go_to(board, "mstsc")
-    assert hands.play(after) == []
+    assert hands.play("300 +X +X +C -C -X") == ["C"]
     _go_to(board, "notepad")
-    assert hands.play("+C -C 1000") == ["C"]
-    _assert_nothing_sent(board)
-    for word in set(before.split()):
-        if word[0] == "+" and f"-{word[1:]}" not in f"{before} {after}".split():
-            hands.play(f"-{word[1:]}")
+    assert hands.play("+C -C") == ["C"]
 
 
-@pytest.mark.parametrize("key", ["LCtrl", "CapsLock"])
-def test_a_modifier_held_for_a_second_key_is_released(
-    start: Start, hands: Hands, key: str
-) -> None:
-    """It does not end the wait, and Windows takes it for held meanwhile."""
-    board = start(f"{REPLACE}\n{THEN}", "notepad")
-    hands.play(f"+X -X +{key}")
+def test_a_key_held_beside_a_wait_goes_on_repeating(start: Start, hands: Hands) -> None:
+    """The end of the wait is not the end of what other keys do."""
+    text = "replace: {J: LCtrl}\nkeys: {X: {then: {C: F5}}, Ctrl-LCtrl: F6}"
+    board = start(text, "notepad")
+    hands.play("+X -X +J")
     _go_to(board, "mstsc")
-    assert hands.play(f"+C -C +{key} -{key}") == ["Ctrl-C"]
-    assert board.held == set()
-    assert board.keymap._modifier == 0
-
-
-def test_a_key_that_waited_works_again_when_pressed_anew(
-    start: Start, hands: Hands
-) -> None:
-    """Only the press that was held then does nothing."""
-    board = start(IN_LAYER, "notepad")
-    hands.play("+Muhenkan +X")
-    _go_to(board, "mstsc")
-    hands.play("+X -X -Muhenkan")
-    _go_to(board, "notepad")
-    assert hands.play("+Muhenkan +X -X -Muhenkan +C -C") == ["F5"]
+    assert hands.play("+J -J") == ["F6"]
 
 
 def test_a_late_timer_does_not_end_the_wait_after_its_own(

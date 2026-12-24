@@ -86,13 +86,5 @@ class RemoteDesktop:
         """
         keymap = self._keymap
         keymap._last_keydown = None
-        keymap.tap_wait.give_up()
-        if keymap._multi_stroke_keytable is not None:
-            # Else the repeats of the first key would start the wait again. It is one
-            # of these, unless it is released; the others do not repeat after it.
-            keymap.blocked_keys.update(
-                keymap._vk_vk_map.get(code, code)
-                for code, is_left_alone in self._left_alone.items()
-                if not is_left_alone
-            )
+        keymap.tap_wait.stop()
         keymap._leave_multi_stroke()
