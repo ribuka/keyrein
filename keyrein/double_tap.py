@@ -5,7 +5,6 @@ the first one waits for it, until the time is over or another key is pressed.
 """
 
 import threading
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -23,10 +22,6 @@ if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
 
 logger = log.getLogger("DoubleTap")
-
-#: How long the keys Windows had already can take to come through the hook. It takes
-#: a hook out that needs about this long for one key.
-_CATCH_UP_NS = 300_000_000
 
 
 class TapKey:
@@ -128,9 +123,7 @@ class TapWait:
         self._timer: threading.Timer | None = None
         #: By key code: the action the last press of the key led to, for its repeats.
         self._decided: dict[int, tuple[_Press, object]] = {}
-        #: When keys were sent last that the next one must not overtake.
-        self._sent_at_ns = -_CATCH_UP_NS
-        self._resends = False
+        #: The keys that ended a wait with a tap, and were not released since.
         self._resent: set[int] = set()
         self._recorded = 0
 
@@ -148,18 +141,16 @@ class TapWait:
     def resends_press(self, code: int) -> bool:
         """Say whether keyrein is to send a key itself, for want of an assignment.
 
-        A key sent for the tap goes behind those Windows has already. So these have
-        to go there too: the key that ended the wait, and those soon after it.
+        A key sent for the tap goes behind those Windows has already. So the key
+        that ended the wait has to go there too.
 
         Args:
-            code: The virtual key code of the key, of which a press is handled.
+            code: The virtual key code of the key.
 
         Returns:
             Whether to send it.
         """
-        if self._resends:
-            self._resent.add(code)
-        return self._is_resent(code)
+        return code in self._resent
 
     def resends_release(self, code: int) -> bool:
         """Say whether keyrein is to send the release of a key, as it did the press.
@@ -170,23 +161,9 @@ class TapWait:
         Returns:
             Whether to send it.
         """
-        is_resent = self._is_resent(code)
+        is_resent = code in self._resent
         self._resent.discard(code)
         return is_resent
-
-    def _is_resent(self, code: int) -> bool:
-        """Look up a key that is sent now if it is to be sent.
-
-        Args:
-            code: The virtual key code of the key.
-
-        Returns:
-            Whether keyrein sends its events.
-        """
-        if code not in self._resent:
-            return False
-        self._sent_at_ns = time.monotonic_ns()
-        return True
 
     def repeat_of(self, key: KeyCondition) -> Callable[[], None] | None:
         """Give what a key held down does again, whatever it is assigned by now.
@@ -212,13 +189,13 @@ class TapWait:
             code: The virtual key code of the key, which is no repeat.
             find: Gives what the key is assigned now.
         """
+        self._resent.discard(code)
         first = self._first
         if first is not None and not self._can_be_second(first, code, find):
+            if first.key.tap is not None:
+                self._resent.add(code)
             self._decide(first.key.tap, first)
         self._decided.pop(code, None)
-        self._resent.discard(code)
-        since_ns = self._keymap.key_presses.pressed_at_ns - self._sent_at_ns
-        self._resends = since_ns < _CATCH_UP_NS
         self._recorded = len(self._keymap.replay_buffer.seq)
 
     def _can_be_second(
@@ -264,8 +241,6 @@ class TapWait:
         self._stop()
         self._decided.clear()
         self._resent.clear()
-        self._resends = False
-        self._sent_at_ns = -_CATCH_UP_NS
 
     def _wait(self, press: _Press) -> None:
         """Wait for the second press.
@@ -316,7 +291,6 @@ class TapWait:
         if action is None:
             return
         press = presses[-1]
-        self._sent_at_ns = time.monotonic_ns()
         if isinstance(action, (ToggleIme, KeyTable)):
             # Once per press: the repeats do nothing, whatever the key is by then.
             self._keymap.blocked_keys.add(press.key.code)

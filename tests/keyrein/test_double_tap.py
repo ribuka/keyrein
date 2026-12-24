@@ -274,33 +274,20 @@ def test_an_unassigned_key_is_sent_again_after_the_tap(
         ("F", False),
     ]
     hands.board.hook.clear()
-    assert hands.play("300 +F -F") == ["F"]
+    assert hands.play("+F -F") == ["F"]
     assert not any(hands.board.hook.decisions)
 
 
-@pytest.mark.parametrize(
-    "before",
-    [
-        "+P -P +LShift",  # still held
-        "+P -P +D -D",
-        "+P -P +D 299 -D",
-        "+P -P +G -G",  # does something else
-        "+P -P 200",  # the time was over just before
-        "+P -P +D -D 299 +D -D",
-    ],
-)
-@pytest.mark.parametrize(("pause", "is_resent"), [(299, True), (300, False)])
-def test_the_keys_soon_after_do_not_overtake_what_was_sent(
-    play: Callable, hands: Hands, before: str, pause: int, is_resent: bool
+def test_only_the_key_that_ended_the_wait_is_sent_again(
+    play: Callable, hands: Hands
 ) -> None:
-    """Windows can have them already. After a pause it cannot."""
-    play(f"keys: {{P: {BOTH}, G: H}}", f"{before} {pause}")
+    """The keys pressed after it are left alone, while it is held as well."""
+    play(f"keys: {{P: {BOTH}}}", "+P -P +D")
     hands.board.hook.clear()
-    received = hands.play("+F -F")
-    assert received == ["Shift-F" if "LShift" in before else "F"]
-    assert hands.board.hook.decisions == [is_resent] * 2
-    if "LShift" in before:
-        hands.play("-LShift")
+    assert hands.play("+F -F") == ["F"]
+    assert hands.board.hook.decisions == [False, False]
+    assert hands.play("-D +G -G") == ["G"]
+    assert hands.board.hook.decisions[2:] == [True, False, False]
 
 
 def test_without_a_tap_the_other_key_is_left_alone(
