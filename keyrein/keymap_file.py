@@ -14,10 +14,13 @@ from desktop_io.key import KeyCondition
 from desktop_io.vk import WIN_VK
 from keyrein.key_expressions import parse_key
 from keyrein.keymap_actions import (
+    DOUBLE_TAP,
+    Action,
     ActionReader,
     Assignment,
     Block,
     Date,
+    DoubleTap,
     Text,
     has_item,
 )
@@ -197,6 +200,7 @@ class _KeymapReader(ActionReader):
         super().__init__()
         self._result = KeymapFile()
         self._layer_keys: list[tuple[Layer, ScalarNode]] = []
+        self._double_tap_keys: list[tuple[KeyCondition, ScalarNode]] = []
         self._replaced: dict[int, int] = {}  # key code: line
         self._listed: set[str] = set()  # the lists with something in them
 
@@ -225,7 +229,7 @@ class _KeymapReader(ActionReader):
             if name in found:
                 read(found[name][1])
         self._check_holders_inside()
-        self._check_second_keys()
+        self._check_held_keys()
         self._check_shown()
         return self._result
 
@@ -278,6 +282,10 @@ class _KeymapReader(ActionReader):
         """
         assignments: list[Assignment] = []
         for key, condition, value in self.keys(node, f"keys of layer {layer.name}"):
+            if has_item(value, (DOUBLE_TAP,)):
+                # Its key is checked with those that hold any layer.
+                self._assign_double_tap(assignments, key, condition, value)
+                continue
             if has_item(value, _HOLD_ITEMS):
                 self.report(value, "tap and hold cannot be in a layer")
             else:
@@ -299,16 +307,24 @@ class _KeymapReader(ActionReader):
                     key, f"{key.value} is the only key that holds layer {layer.name}"
                 )
 
-    def _check_second_keys(self) -> None:
-        """Report a second key that the engine takes for held for a key to come."""
+    def _check_held_keys(self) -> None:
+        """Report what a key cannot do that is held for a key to come.
+
+        The engine goes on waiting for the second key when one is pressed, and the
+        tap alone of a key would be late with a double tap beside it.
+        """
         holders = [
             parse_key(key).vk for layer in self._result.layers for key in layer.holders
         ]
-        for condition, key in self.second_keys:
-            if condition.vk in (*_MODIFIER_KEYS, *holders):
-                self.report(
-                    key, f"{key.value} is held for other keys, so it cannot be in then"
-                )
+        for keys, use in (
+            (self.second_keys, "be in then"),
+            (self._double_tap_keys, f"have a {DOUBLE_TAP}"),
+        ):
+            for condition, key in keys:
+                if condition.vk in (*_MODIFIER_KEYS, *holders):
+                    self.report(
+                        key, f"{key.value} is held for other keys, so it cannot {use}"
+                    )
 
     # -- keys --------------------------------------------------------------
 
@@ -338,7 +354,11 @@ class _KeymapReader(ActionReader):
             node: Its value.
         """
         for key, condition, value in self.keys(node, "keys"):
-            if has_item(value, _HOLD_ITEMS):
+            if has_item(value, (DOUBLE_TAP,)):
+                self._assign_double_tap(
+                    self._result.assignments, key, condition, value
+                )
+            elif has_item(value, _HOLD_ITEMS):
                 self._read_tap(self._result.taps, key, condition, value)
                 self._read_hold(key, condition, value)
             else:
@@ -358,6 +378,53 @@ class _KeymapReader(ActionReader):
         if action is not None:
             assignments.append(Assignment(key.value, action))
 
+    def _assign_double_tap(
+        self,
+        assignments: list[Assignment],
+        key: ScalarNode,
+        condition: KeyCondition | None,
+        node: Node,
+    ) -> None:
+        """Read what a key does when it is tapped twice, and when only once.
+
+        Args:
+            assignments: Where to add it.
+            key: The key.
+            condition: The key it names; None when it is wrong.
+            node: Its ``double_tap`` and ``tap``.
+        """
+        what = f"tap and {DOUBLE_TAP} of {key.value}"
+        found = self.fields(node, what, (*_HOLD_ITEMS, DOUBLE_TAP))
+        if "hold" in found:
+            self.report(found[DOUBLE_TAP][0], f"{DOUBLE_TAP} cannot be beside hold")
+        elif condition is not None:
+            self._double_tap_keys.append((condition, key))
+        actions = {
+            name: self._tap_action(name, found[name][1])
+            for name in ("tap", DOUBLE_TAP)
+            if name in found
+        }
+        double_tap = actions[DOUBLE_TAP]
+        if double_tap is not None:
+            action = DoubleTap(actions.get("tap"), double_tap)
+            assignments.append(Assignment(key.value, action))
+
+    def _tap_action(self, name: str, node: Node) -> Action | None:
+        """Read what a number of taps does.
+
+        Args:
+            name: Its name.
+            node: The action.
+
+        Returns:
+            The action, or None when it is wrong.
+        """
+        action = self.action(node)
+        if isinstance(action, Block):
+            self.report(node, f"{name} cannot be block; leave it out")
+            return None
+        return action
+
     def _read_tap(
         self,
         taps: list[Assignment],
@@ -375,11 +442,8 @@ class _KeymapReader(ActionReader):
         """
         found = self.fields(node, f"tap and hold of {key.value}", _HOLD_ITEMS)
         if "tap" in found:
-            tap = found["tap"][1]
-            action = self.action(tap)
-            if isinstance(action, Block):
-                self.report(tap, "tap cannot be block; leave it out")
-            elif action is not None:
+            action = self._tap_action("tap", found["tap"][1])
+            if action is not None:
                 taps.append(Assignment(key.value, action))
         is_modifier = condition is None or condition.vk in _MODIFIER_KEYS
         if "hold" not in found and not is_modifier:
@@ -498,7 +562,9 @@ class _KeymapReader(ActionReader):
             node: The list of assignments.
         """
         for key, condition, value in self.keys(node, "keys of apps"):
-            if has_item(value, ("hold",)):
+            if has_item(value, (DOUBLE_TAP,)):
+                self._assign_double_tap(app.assignments, key, condition, value)
+            elif has_item(value, ("hold",)):
                 self.report(value, "hold can only be in the top-level keys")
             elif has_item(value, _HOLD_ITEMS):
                 self._read_tap(app.taps, key, condition, value)

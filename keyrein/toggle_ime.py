@@ -114,7 +114,15 @@ class ToggleIme:
         # none when it is a tap: that comes with the release.
         if keymap._last_keydown == self._code and presses.is_repeat:
             return
-        if presses.ime is None:
+        self.toggle(presses.ime)
+
+    def toggle(self, ime: "ImeProvider | None") -> None:
+        """Ask for it, whatever key was pressed last.
+
+        Args:
+            ime: The IME of the window it is for; None when no window had the focus.
+        """
+        if ime is None:
             logger.warning("The IME was not toggled: no window has the focus.")
         else:
-            _toggler.request(presses.ime)
+            _toggler.request(ime)

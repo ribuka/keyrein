@@ -18,6 +18,7 @@ from desktop_io.key import KeyCondition
 from desktop_io.vk import WIN_VK
 from keyhac.core import permissions
 from keyrein.blocked_keys import blocking, releasing
+from keyrein.double_tap import TapKey
 from keyrein.key_expressions import add_modifiers
 from keyrein.keymap_file import Layer, read_keymap_file
 
@@ -100,13 +101,16 @@ class YamlConfig:
             presses.ime = provider.for_current_window() if provider else None
             # Still there when the release was missed.
             keymap.blocked_keys.discard(code)
+            keymap.tap_wait.before_press(code, lambda: self._assigned(keymap, code))
         return self.stays_blocked(keymap, code)
 
     def stays_blocked(self, keymap: "Keymap", code: int) -> bool:
-        """Say whether the event is a repeat of a press kept from the application.
+        """Say whether the event is a repeat that does nothing.
 
-        Asked before the assignments: the key can have another one by now, as the
-        layer was released or the wait for a second key is over.
+        It is one of a press kept from the application, or of the first of two taps
+        while the second is awaited. Asked before the assignments: the key can have
+        another one by now, as the layer was released or the wait for a second key is
+        over.
 
         Args:
             keymap: The engine.
@@ -115,7 +119,9 @@ class YamlConfig:
         Returns:
             Whether it is to do nothing.
         """
-        return keymap.key_presses.is_repeat and code in keymap.blocked_keys
+        return keymap.key_presses.is_repeat and (
+            code in keymap.blocked_keys or keymap.tap_wait.is_for(code)
+        )
 
     def layer_action(self, keymap: "Keymap", key: KeyCondition) -> object | None:
         """Answer for a key that no assignment matches as it was pressed.
@@ -137,14 +143,34 @@ class YamlConfig:
         layer = self._active_layer(key.mod)
         if layer is None:
             return None
-        user = key.mod & MODKEY_USER_ALL
         held = key.mod & ~MODKEY_USER_ALL
-        action = keymap._unified_keytable.get(KeyCondition(key.vk, user))
+        action = _without_held_modifiers(keymap, key)
+        if isinstance(action, str):
+            return add_modifiers(action, held)
+        if isinstance(action, TapKey):
+            return action.pressed(held)
         if action is not None:
-            return add_modifiers(action, held) if isinstance(action, str) else action
+            return action
         if layer.blocks_unlisted and not is_modifier:
             return blocking(keymap, key.vk)
         return None
+
+    def _assigned(self, keymap: "Keymap", code: int) -> object | None:
+        """Look up what a key does now, in the window that has the focus now.
+
+        Args:
+            keymap: The engine.
+            code: The virtual key code of a key that is no modifier.
+
+        Returns:
+            The value of the key table, or None when the key is not assigned.
+        """
+        keymap._check_focus_change()
+        key = KeyCondition(code, keymap._modifier)
+        action = keymap._unified_keytable.get(key)
+        if action is None and self._active_layer(key.mod) is not None:
+            return _without_held_modifiers(keymap, key)
+        return action
 
     def held_too_long(self, keymap: "Keymap") -> bool:
         """Say whether the key released now was held too long to count as tapped.
@@ -200,6 +226,20 @@ class YamlConfig:
             if mod & _on_both_sides(MODKEY_USER0 << index)
         ]
         return active[0] if len(active) == 1 else None
+
+
+def _without_held_modifiers(keymap: "Keymap", key: KeyCondition) -> object | None:
+    """Look up a key of a layer that no assignment matches with the modifiers held.
+
+    Args:
+        keymap: The engine.
+        key: The key, with the modifiers held.
+
+    Returns:
+        The value of the key table, or None when there is none either.
+    """
+    layer_only = KeyCondition(key.vk, key.mod & MODKEY_USER_ALL)
+    return keymap._unified_keytable.get(layer_only)
 
 
 def _template(path: str) -> bytes:
