@@ -338,6 +338,24 @@ class _Switch:
         )
 
 
+@pytest.mark.parametrize("layer", ["keys: {W: block}", "unlisted: block, keys: {H: A}"])
+@pytest.mark.parametrize("everywhere", ["", ", W: F1"])
+def test_a_blocked_key_stays_blocked_until_it_is_released(
+    keyboard: Start, layer: str, everywhere: str
+) -> None:
+    """Its repeats do nothing after the layer key is up. A new press does."""
+    board = keyboard(
+        f"keys: {{Muhenkan: {{hold: {{layer: A}}}}{everywhere}}}\n"
+        f"layers: {{A: {{{layer}}}}}"
+    )
+    assert board.down("Muhenkan", "W", "W") == []
+    board.up("Muhenkan")
+    assert board.down("W", "W") == []
+    board.up("W")
+    assert "W" not in board.released
+    assert board.tap("W") == (["F1"] if everywhere else ["W"])
+
+
 def test_a_key_seen_before_the_hook_was_off_can_be_blocked(keyboard: Start) -> None:
     """Its release was missed, and the next press is blocked as a whole."""
     board = keyboard(BLOCKING)

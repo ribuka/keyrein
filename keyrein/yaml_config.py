@@ -83,20 +83,32 @@ class YamlConfig:
         history.max_data_size = settings.max_data_size or defaults.max_data_size
         history.trim()
 
-    def on_press(self, keymap: "Keymap") -> bool:
-        """Look at a press before the engine looks for its assignment.
+    def on_press(self, keymap: "Keymap") -> None:
+        """Note the window of a press, before anything can change it.
 
         Args:
             keymap: The engine, which has told its `KeyPresses` of the press.
-
-        Returns:
-            Whether the key is to do nothing, and not to reach the application.
         """
         presses = keymap.key_presses
         if not presses.is_repeat:
             provider = keymap.ime_provider
             presses.ime = provider.for_current_window() if provider else None
-        return presses.is_spent
+
+    def stays_blocked(self, keymap: "Keymap", key: KeyCondition) -> bool:
+        """Say whether a key only repeats a press that was kept from the application.
+
+        Asked before the assignments: the key can have another one by now, as the
+        layer was released or the wait for a second key is over.
+
+        Args:
+            keymap: The engine.
+            key: The key, with the modifiers held.
+
+        Returns:
+            Whether it is to do nothing.
+        """
+        is_repeat = key.down and keymap.key_presses.is_repeat
+        return is_repeat and key.vk in keymap.blocked_keys
 
     def layer_action(self, keymap: "Keymap", key: KeyCondition) -> object | None:
         """Answer for a key that no assignment matches as it was pressed.
@@ -114,9 +126,7 @@ class YamlConfig:
             return releasing(keymap, key.vk)
         is_modifier = key.vk in keymap._vk_mod_map
         if keymap._multi_stroke_keytable is not None and not is_modifier:
-            # A second key that is not in the file.
-            keymap.key_presses.spend()
-            return blocking(keymap, key.vk)
+            return blocking(keymap, key.vk)  # a second key that is not in the file
         layer = self._active_layer(key.mod)
         if layer is None:
             return None

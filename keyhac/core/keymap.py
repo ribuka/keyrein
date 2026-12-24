@@ -868,8 +868,8 @@ class Keymap(Runtime):
     def _on_key_down(self, vk):
 
         self.key_presses.down(vk)
-        if isinstance(self.config, YamlConfig) and self.config.on_press(self):
-            return True
+        if isinstance(self.config, YamlConfig):
+            self.config.on_press(self)
         self._check_focus_change()
 
         if self.replay_buffer.recording:
@@ -981,6 +981,9 @@ class Keymap(Runtime):
     def _do_configured_key_action(self, key):
 
         logger.debug(f"INPUT    : {key}")
+
+        if isinstance(self.config, YamlConfig) and self.config.stays_blocked(self, key):
+            return True
 
         action = None
         if key in self._unified_keytable:

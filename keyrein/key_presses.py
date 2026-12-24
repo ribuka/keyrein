@@ -31,8 +31,6 @@ class KeyPresses:
         self.is_repeat = False
         self.ime: ImeProvider | None = None
         self._pressed_at: dict[int, float] = {}
-        self._last: int | None = None
-        self._spent: set[int] = set()
 
     def down(self, code: int) -> None:
         """Note a press.
@@ -44,9 +42,6 @@ class KeyPresses:
         before = self._pressed_at.get(code)
         self.is_repeat = before is not None and now - before <= _REPEAT_SECONDS
         self._pressed_at[code] = now
-        self._last = code
-        if not self.is_repeat:
-            self._spent.discard(code)
 
     def up(self, code: int) -> None:
         """Note a release.
@@ -56,14 +51,3 @@ class KeyPresses:
         """
         self.is_repeat = False
         self._pressed_at.pop(code, None)
-        self._spent.discard(code)
-
-    def spend(self) -> None:
-        """Let the key pressed last do nothing more until it is pressed anew."""
-        if self._last is not None:
-            self._spent.add(self._last)
-
-    @property
-    def is_spent(self) -> bool:
-        """Whether the key pressed last is to do nothing."""
-        return self._last in self._spent

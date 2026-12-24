@@ -396,6 +396,18 @@ def test_a_second_key_that_is_not_there_does_not_do_what_it_does_else(
     board.up("LWin")
 
 
+def test_the_repeats_of_a_second_key_that_is_not_there_end_a_tap(
+    keyboard: Start,
+) -> None:
+    """As any key does that comes between the press and the release."""
+    board = keyboard(TWO_KEYS + "apps: [{app: '*', keys: {RCtrl: {tap: F5}}}]")
+    board.tap("F1")
+    board.down("I", "RCtrl")
+    assert board.down("I") == []
+    assert board.up("RCtrl", "I") == []
+    assert board.tap("RCtrl") == ["F5"]
+
+
 def test_a_second_key_can_be_blocked(keyboard: Start) -> None:
     """The application does not see it released either."""
     board = keyboard(TWO_KEYS)
