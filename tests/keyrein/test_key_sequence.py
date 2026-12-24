@@ -450,6 +450,22 @@ def test_what_windows_does_not_take_ends_the_list(
     assert "The rest of a list was not sent." in caplog.messages
 
 
+def test_what_is_sent_together_ends_as_well_when_a_part_is_refused(
+    play: Play, hands: Hands, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows gets keys and text one after the other. No modifier stays held."""
+    text = "keys: {Shift-H: [Ctrl-A, {text: a}, B, {text: b}]}"
+    play(_with("delay_between_keys: 0", text), "")
+
+    def refuse(_text: str) -> None:
+        """Count it, as the keyboard hook of Windows does."""
+        hands.board.hook.send_failures += 1
+
+    monkeypatch.setattr(hands.board.hook, "send_text", refuse)
+    assert hands.play("+LShift +H -H -LShift 1000") == ["Ctrl-A"]
+    assert hands.board.held == set()
+
+
 # -- the key held down --------------------------------------------------------
 
 #: By where the list is written: the file, and what is pressed before the key is held.
@@ -520,6 +536,29 @@ def test_a_key_held_longer_than_its_layer_is_looked_up_anew(play: Play) -> None:
     """As a key that sends no list."""
     text = f"keys: {{{LAYER}}}\nlayers: {{L: {{keys: {{H: [A, B]}}}}}}"
     assert play(text, "+Muhenkan +H 30 30 -Muhenkan +H -H") == ["A", "B", "H"]
+
+
+def test_a_layer_pressed_later_does_not_take_a_held_key(play: Play) -> None:
+    """The press was for the list, and nothing else is done for it."""
+    text = _with(
+        "repeat_while_held: false",
+        f"keys: {{{LAYER}, H: [A, B]}}\nlayers: {{L: {{keys: {{H: F9}}}}}}",
+    )
+    script = "+H 30 30 +Muhenkan +H 30 30 -H +H -H -Muhenkan"
+    assert play(text, script) == ["A", "B", "F9"]
+
+
+def test_a_key_held_after_esc_stays_away_from_the_application(
+    play: Play, hands: Hands
+) -> None:
+    """In another window too, until it is released."""
+    text = "apps: [{app: testapp, keys: {H: [A, {wait: 1000}, B]}}]"
+    text = _with("repeat_while_held: false", text)
+    assert play(text, "+H +Escape -Escape") == ["A", "Escape"]
+    keymap = hands.board.keymap
+    keymap._focus_provider.focus = Focus("notepad", 1, "a", "Class", "/a")
+    assert hands.play("+H +H 1000 -H") == []
+    assert hands.play("+H -H") == ["H"]
 
 
 def test_a_list_is_sent_once_for_each_press(play: Play) -> None:

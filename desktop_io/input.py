@@ -381,9 +381,15 @@ class InputContext:
         # text / mouse channels.
         keys = []
         mouse = []
+        failures = self._keymap._hook.send_failures
+
+        def refused():
+            # What follows a batch the OS did not take would do something else
+            # than the whole, in a window that comes to the front meanwhile.
+            return self._keymap._hook.send_failures != failures
 
         def flush_keys():
-            if keys:
+            if keys and not refused():
                 self._keymap._hook.send(list(keys), replay=self._replay)
                 keys.clear()
 
@@ -396,7 +402,8 @@ class InputContext:
             if item[0] == "text":
                 flush_keys()
                 flush_mouse()
-                self._keymap._hook.send_text(item[1])
+                if not refused():
+                    self._keymap._hook.send_text(item[1])
             elif item[0] == "mouse":
                 flush_keys()
                 mouse.append(item[1])

@@ -181,11 +181,11 @@ class KeySequences:
             key: The key event, which is a repeat.
 
         Returns:
-            The action, or None when the key sent no list, or a layer key was pressed
-            or released since. The key is looked up anew then, as any other.
+            The action, or None when the key sent no list, or the layer it was sent in
+            is not held any more. The key is looked up anew then, as any other.
         """
         action, layers = self._held.get(key.vk, (None, 0))
-        if action is None or key.mod & MODKEY_USER_ALL != layers:
+        if action is None or layers & ~key.mod:
             return None
         return partial(action.start, is_repeat=True)
 
@@ -206,7 +206,7 @@ class KeySequences:
             code: The virtual key code of a key pressed on the keyboard.
         """
         if code == _ESCAPE:
-            self.cancel()
+            self._stop()
 
     def start(self, parts: Sequence[_Part], *, is_repeat: bool) -> None:
         """Send a list after those that were started before.
@@ -226,9 +226,13 @@ class KeySequences:
 
     def cancel(self) -> None:
         """Send no more of any list, and forget the keys held down."""
+        self._stop()
+        self._held.clear()
+
+    def _stop(self) -> None:
+        """Send no more of any list. The keys held down stay those of their lists."""
         self._timer.stop()
         self._lists.clear()
-        self._held.clear()
 
     def _go_on(self) -> None:
         """Send what is due, up to the next wait."""
