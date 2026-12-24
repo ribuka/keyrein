@@ -227,6 +227,73 @@ def complaints(
             + "layers: {A: {keys: {B: C}}}",
             "line 4: only 2 keys can hold a layer: A",
         ),
+        # double_tap
+        *(
+            (text.format(value), f"line 2: {problem}")
+            for text in (
+                "keys:\n  H: {}",
+                "layers: {{A: {{keys: {{\n  H: {}}}}}}}",
+                "apps: [{{app: a, keys: {{\n  H: {}}}}}]",
+            )
+            for value, problem in (
+                (
+                    "{double_tap: A, hold: {layer: B}}",
+                    "double_tap cannot be beside hold",
+                ),
+                ("{double_tap: block}", "double_tap cannot be block; leave it out"),
+                (
+                    "{tap: block, double_tap: A}",
+                    "tap cannot be block; leave it out",
+                ),
+                ("{double_tap: }", "an action is empty"),
+                ("{tap: Lefft, double_tap: A}", "unknown key: Lefft"),
+                (
+                    "{double_tap: A, triple_tap: B}",
+                    "unknown item in tap and double_tap of H: triple_tap",
+                ),
+                (
+                    "{double_tap: {double_tap: A}}",
+                    "unknown item in an action: double_tap",
+                ),
+            )
+        ),
+        *(
+            (
+                text.format(key),
+                (f"line 2: {key} is held for other keys, "
+                "so it cannot have a double_tap"),
+            )
+            for text in (
+                "layers: {{A: {{keys: {{\n  {}: {{double_tap: B}}}}}}}}",
+                "apps: [{{app: a, keys: {{\n  {}: {{double_tap: B}}}}}}]",
+            )
+            for key in (
+                *(f"{side}{name}" for side in "LR"
+                for name in ("Ctrl", "Shift", "Alt", "Win")),
+                "Shift-LCtrl",
+            )
+        ),
+        (
+            "keys:\n  RCtrl: {tap: A, double_tap: B}",
+            "line 2: RCtrl is held for other keys, so it cannot have a double_tap",
+        ),
+        *(
+            (
+                f"{text}\nkeys: {{Muhenkan: {{hold: {{layer: A}}}}}}",
+                ("line 2: Muhenkan is held for other keys, "
+                "so it cannot have a double_tap"),
+            )
+            for text in (
+                "layers: {A: {keys: {\n  Muhenkan: {double_tap: B}}}}",
+                "layers: {A: {keys: {C: D}}, B: {keys:\n  {Muhenkan: {double_tap: B}}}}",
+                ("apps: [{app: a, keys: {\n  Muhenkan: {double_tap: B}}}]\n"
+                "layers: {A: {keys: {C: D}}}"),
+            )
+        ),
+        (
+            "keys:\n  H: {then: {A: {double_tap: B}}}",
+            "line 2: double_tap cannot be in then",
+        ),
         # layers
         ("layers:\n  A:", "line 2: layer A is empty"),
         ("layers:\n  A: {}", "line 2: layer A has no keys"),
@@ -245,6 +312,10 @@ def complaints(
         ),
         (
             "layers:\n  A:\n    keys:\n      B: {hold: {layer: A}}",
+            "line 4: tap and hold cannot be in a layer",
+        ),
+        (
+            "layers:\n  A:\n    keys:\n      B: {tap: C}",
             "line 4: tap and hold cannot be in a layer",
         ),
         (

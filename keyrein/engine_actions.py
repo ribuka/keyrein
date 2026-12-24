@@ -10,6 +10,7 @@ from keyhac.core.action import PlaybackRecordedKeys, ToggleRecordingKeys
 from keyhac.core.candidate import Candidate
 from keyhac.core.source import CandidateSource, ChooserPage
 from keyrein.blocked_keys import blocking
+from keyrein.double_tap import TapKey
 from keyrein.keymap_actions import (
     TOGGLE_IME,
     Action,
@@ -19,6 +20,7 @@ from keyrein.keymap_actions import (
     Block,
     Command,
     Date,
+    DoubleTap,
     Keystroke,
     MoveWindow,
     Show,
@@ -62,16 +64,19 @@ class ActionFactory:
         snippets: Sequence[Snippet],
         tools: Sequence[str],
         key_of: Callable[[str], tuple[str, int]],
+        tapping_term: int,
     ) -> None:
-        """Keep what the lists to choose from show.
+        """Keep what the actions have in common.
 
         Args:
             keymap: The engine that will run the actions.
             snippets: The texts to choose from.
             tools: The names of the clipboard tools to choose from.
             key_of: Gives the expression and the code of a key as the engine sees it.
+            tapping_term: How long a second tap is awaited, in milliseconds.
         """
         self._key_of = key_of
+        self._tapping_term = tapping_term
         self._keymap = keymap
         self._snippets = [_snippet(snippet) for snippet in snippets]
         self._tools = [(_TOOL_ICON, *_TOOLS[name]) for name in tools]
@@ -93,6 +98,10 @@ class ActionFactory:
             return blocking(self._keymap, code)
         if isinstance(action, Then):
             return self._second_keys(action, name)
+        if isinstance(action, DoubleTap):
+            tap = None if action.tap is None else self.make(action.tap, code, name)
+            double_tap = self.make(action.double_tap, code, name)
+            return TapKey(self._keymap, code, tap, double_tap, self._tapping_term)
         if action == Command(TOGGLE_IME):
             return ToggleIme(self._keymap, code)
         return self._callable(action)

@@ -26,6 +26,7 @@ from desktop_io.action import ThreadedAction
 from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
 from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
+from keyrein.double_tap import TapKey, TapWait
 from keyrein.key_presses import KeyPresses
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
@@ -244,6 +245,7 @@ class Keymap(Runtime):
         self.config = None                  # what configure() loaded last
         self.blocked_keys = set()           # pressed last without the application seeing it
         self.key_presses = KeyPresses()     # what is known of each press
+        self.tap_wait = TapWait(self)       # the wait for the second of two taps
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable
@@ -297,6 +299,7 @@ class Keymap(Runtime):
             # on Windows, where SendInput works with no hook at all.
             if self._vk_mod_map and self._hook.installed:
                 self._release_modifier_all()
+            self.tap_wait.cancel()
 
             # What the configuration script builds, kept so a script that
             # fails half way can be undone. Emptied before it runs because the
@@ -834,6 +837,7 @@ class Keymap(Runtime):
             # The platform has logged why: a re-installed hook, or input on a
             # desktop the hook cannot see. Either way some ups went missing.
             self._modifier = 0
+            self.tap_wait.cancel()
 
     def _on_mouse_event(self, kind: str = "button") -> None:
         """InputHook on_mouse callback: physical mouse button/wheel input
@@ -879,7 +883,7 @@ class Keymap(Runtime):
             vk = self._vk_vk_map[vk]
             replaced = True
         except KeyError:
-            replaced = False
+            replaced = self.tap_wait.resends_press(vk)
 
         self._last_keydown = vk
 
@@ -939,7 +943,7 @@ class Keymap(Runtime):
             vk = self._vk_vk_map[vk]
             replaced = True
         except KeyError:
-            replaced = False
+            replaced = self.tap_wait.resends_release(vk)
 
         oneshot = (vk == self._last_keydown)
         if isinstance(self.config, YamlConfig) and self.config.held_too_long(self):
@@ -987,11 +991,15 @@ class Keymap(Runtime):
         if isinstance(self.config, YamlConfig) and self.config.stays_blocked(self, key.vk):
             return True
 
-        action = None
-        if key in self._unified_keytable:
+        action = self.tap_wait.repeat_of(key)
+        if action is not None:
+            pass
+        elif key in self._unified_keytable:
             action = self._unified_keytable[key]
         elif isinstance(self.config, YamlConfig):
             action = self.config.layer_action(self, key)
+        if isinstance(action, TapKey):
+            action = action.pressed()
 
         # A non-modifier key-down leaves multi-stroke mode, whether or not it
         # matched an assignment in the multi-stroke table.

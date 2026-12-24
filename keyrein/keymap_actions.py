@@ -13,6 +13,9 @@ from desktop_io.key import KeyCondition
 from keyrein.key_expressions import parse_key
 from keyrein.yaml_nodes import NodeReader, line_of
 
+#: The name that makes an assignment a `DoubleTap`.
+DOUBLE_TAP = "double_tap"
+
 _BLOCK = "block"
 #: Actions that are a single word.
 COMMANDS = ("minimize_window", "record_macro", "play_macro", "report_caret")
@@ -211,6 +214,19 @@ class Then:
     assignments: tuple["Assignment", ...]
 
 
+@dataclass(frozen=True)
+class DoubleTap:
+    """Does one thing when the key is tapped twice, and another when only once.
+
+    Attributes:
+        tap: What one tap does; None for nothing.
+        double_tap: What two taps do.
+    """
+
+    tap: "Action | None"
+    double_tap: "Action"
+
+
 #: A key on its own is not a ``Steps``: in a layer it takes held modifiers along.
 Action = (
     Keystroke
@@ -225,6 +241,7 @@ Action = (
     | ActivateApp
     | Balloon
     | Then
+    | DoubleTap
 )
 
 
@@ -564,6 +581,9 @@ class ActionReader(NodeReader):
                 self.second_keys.append((condition, key))
             if has_item(value, ("then",)):
                 self.report(value, "then cannot be in another then")
+                continue
+            if has_item(value, (DOUBLE_TAP,)):
+                self.report(value, f"{DOUBLE_TAP} cannot be in then")
                 continue
             action = self.action(value)
             if action is not None:
