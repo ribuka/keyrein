@@ -10,6 +10,8 @@ the console up, the platform EventLoop under --no-ui.
 import threading
 import time
 
+import pytest
+
 from keyhac.core.action import ThreadedAction
 
 
@@ -19,6 +21,7 @@ class RecordingAction(ThreadedAction):
     def __init__(self):
         self.threads = {}
         self.result = None
+        self.calls = []         # finished()'s results, one per call
         self.done = threading.Event()
 
     def starting(self):
@@ -31,6 +34,7 @@ class RecordingAction(ThreadedAction):
     def finished(self, result):
         self.threads["finished"] = threading.get_ident()
         self.result = result
+        self.calls.append(result)
         self.done.set()
 
 
@@ -58,13 +62,46 @@ def _wait(action, timeout=5.0):
     assert action.done.wait(timeout), "finished() never ran"
 
 
+class LeftoverAction(ThreadedAction):
+    """Another test's action, whose run() ends only when it is released."""
+
+    def __init__(self):
+        self.release = threading.Event()
+
+    def run(self):
+        self.release.wait(5.0)
+
+
+@pytest.fixture(params=["alone", "with a leftover queued"])
+def dispatcher(request, engine):
+    """The dispatcher wired to a new engine, with or without the finished() of
+    an action an earlier test left running.
+
+    That one lands here because _done_callback hands it to whichever engine is
+    the newest when run() ends, not to the one the action started on.
+    """
+    leftover = None
+    if request.param != "alone":
+        engine(lambda keymap: None)
+        leftover = LeftoverAction()
+        leftover()
+
+    e = engine(lambda keymap: None)
+    dispatcher = QueueDispatcher()
+    e.keymap._set_main_thread_dispatcher(dispatcher)
+
+    if leftover is not None:
+        leftover.release.set()
+        deadline = time.monotonic() + 5.0
+        while not dispatcher.queue:
+            assert time.monotonic() < deadline, "the leftover never arrived"
+            time.sleep(0.01)
+    return dispatcher
+
+
 class TestThreadDispatch:
 
-    def test_finished_runs_on_the_dispatcher_not_the_pool_thread(self, engine):
-        e = engine(lambda keymap: None)
-        dispatcher = QueueDispatcher()
-        e.keymap._set_main_thread_dispatcher(dispatcher)
-
+    def test_finished_runs_on_the_dispatcher_not_the_pool_thread(self, dispatcher):
         action = RecordingAction()
         action()
 
@@ -74,23 +111,18 @@ class TestThreadDispatch:
         assert not action.done.is_set()
         assert "run" in action.threads
 
-        assert dispatcher.drain() == 1
-        _wait(action)
-        assert action.result == "payload"
+        dispatcher.drain()
+        assert action.calls == ["payload"]
         assert action.threads["finished"] == threading.get_ident()
         assert action.threads["run"] != threading.get_ident()
 
-    def test_starting_and_finished_share_a_thread(self, engine):
-        e = engine(lambda keymap: None)
-        dispatcher = QueueDispatcher()
-        e.keymap._set_main_thread_dispatcher(dispatcher)
-
+    def test_starting_and_finished_share_a_thread(self, dispatcher):
         action = RecordingAction()
         action()
         deadline = time.monotonic() + 5.0
-        while not dispatcher.drain():
-            assert time.monotonic() < deadline, "nothing was ever dispatched"
-        _wait(action)
+        while not action.done.is_set():
+            assert time.monotonic() < deadline, "finished() never ran"
+            dispatcher.drain()
 
         assert action.threads["starting"] == action.threads["finished"]
         assert action.threads["run"] != action.threads["starting"]
