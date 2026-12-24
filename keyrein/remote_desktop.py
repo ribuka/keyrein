@@ -35,6 +35,8 @@ class RemoteDesktop:
         # Not the engine's: that one does not hear of the keys left alone.
         self._presses = KeyPresses()
         self._left_alone: set[int] = set()
+        #: The key pressed last of those the engine handles. It can be released.
+        self._last_handled = 0
 
     def is_in_front(self) -> bool:
         """Say whether a key pressed now is for the other PC.
@@ -79,6 +81,8 @@ class RemoteDesktop:
                 self._left_alone.discard(code)
                 if in_front:
                     self._left_alone.add(code)
+                else:
+                    self._last_handled = code
             return code in self._left_alone
 
     def _stop_waiting(self) -> None:
@@ -89,5 +93,9 @@ class RemoteDesktop:
         """
         keymap = self._keymap
         keymap._last_keydown = None
-        keymap.tap_wait.stop()
+        keymap.tap_wait.give_up()
+        if keymap._multi_stroke_keytable is not None:
+            # Else its repeats would start the wait for a second key again.
+            code = keymap._vk_vk_map.get(self._last_handled, self._last_handled)
+            keymap.blocked_keys.add(code)
         keymap._leave_multi_stroke()

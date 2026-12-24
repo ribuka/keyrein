@@ -16,6 +16,11 @@ layers: {Move: {keys: {J: Left, T: {text: hi}}}}
 """
 DOUBLE_TAP = "keys: {P: {tap: End, double_tap: Home}}"
 THEN = "keys: {X: {then: {C: F5}}}"
+IN_LAYER = """
+keys: {Muhenkan: {hold: {layer: Move}}}
+layers:
+  Move: {keys: {X: {then: {C: F5}}, P: {tap: End, double_tap: Home}}}
+"""
 REPLACE = "replace: {CapsLock: LCtrl}"
 PLAIN = "keys: {A: B}"
 
@@ -329,6 +334,66 @@ def test_the_balloon_of_a_second_key_closes_at_the_next_event(
     assert closed == [True]
     if event != "-X":
         hands.play("-X")
+
+
+@pytest.mark.parametrize(
+    ("text", "before", "after"),
+    [
+        (THEN, "+X", "300 +X +X"),
+        (f"replace: {{CapsLock: X}}\n{THEN}", "+CapsLock", "300 +CapsLock +CapsLock"),
+        (IN_LAYER, "+Muhenkan +X", "300 +X +X"),
+        (IN_LAYER, "+Muhenkan +X", "-Muhenkan 300 +X +X"),
+        (IN_LAYER, "+Muhenkan +X -Muhenkan", "300 +X +X"),
+        (IN_LAYER, "+Muhenkan +P", "300 +P +P"),
+        (IN_LAYER, "+Muhenkan +P", "-Muhenkan 300 +P +P"),
+        (IN_LAYER, "+Muhenkan +P", "300 -Muhenkan +P +P"),
+        (IN_LAYER, "+Muhenkan +P -Muhenkan", "+P 300 +P"),
+    ],
+)
+def test_a_key_held_since_before_does_not_wait_anew(
+    start: Start, hands: Hands, text: str, before: str, after: str
+) -> None:
+    """Its repeats do nothing, and do not reach the other PC either."""
+    board = start(text, "notepad")
+    hands.play(before)
+    _go_to(board, "mstsc")
+    assert hands.play(after) == []
+    _go_to(board, "notepad")
+    assert hands.play("+C -C 1000") == ["C"]
+    _assert_nothing_sent(board)
+    for word in set(before.split()):
+        if word[0] == "+" and f"-{word[1:]}" not in f"{before} {after}".split():
+            hands.play(f"-{word[1:]}")
+
+
+def test_a_key_that_waited_works_again_when_pressed_anew(
+    start: Start, hands: Hands
+) -> None:
+    """Only the press that was held then does nothing."""
+    board = start(IN_LAYER, "notepad")
+    hands.play("+Muhenkan +X")
+    _go_to(board, "mstsc")
+    hands.play("+X -X -Muhenkan")
+    _go_to(board, "notepad")
+    assert hands.play("+Muhenkan +X -X -Muhenkan +C -C") == ["F5"]
+
+
+def test_a_late_timer_does_not_end_the_wait_after_its_own(
+    start: Start, hands: Hands
+) -> None:
+    """Its time was over, but the second tap came before it was handled."""
+    board = start(DOUBLE_TAP, "notepad")
+    late: list[Callable[[], None]] = []
+    board.keymap.call_on_main_thread = late.append
+    assert hands.play("+P -P 200") == []
+    assert hands.play("+P -P +P -P") == ["Home"]
+    _go_to(board, "mstsc")
+    late.pop()()
+    _go_to(board, "notepad")
+    hands.play("200")
+    board.hook.received.clear()
+    late.pop()()
+    assert board.hook.received == ["End"]
 
 
 # -- a list of keyrein --------------------------------------------------------
