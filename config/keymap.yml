@@ -14,6 +14,9 @@
 
 settings:
   tapping_term: 200 # milliseconds; a key held longer does not do its tap
+  # With a window of Remote Desktop in front, leave the keys to the keyrein of the
+  # other PC. false: assign them here, for a PC where keyrein cannot be installed.
+  pass_to_remote_desktop: true
 
 # keyrein can keep a history of what you copy. It is off: max_items is 0. To use it,
 # set how many to keep, and take the keys for it out of the comments below.

@@ -139,6 +139,8 @@ class KeymapFile:
         clipboard: The clipboard history settings.
         tapping_term: How long a key can be held and still count as tapped, in
             milliseconds.
+        pass_to_remote_desktop: Whether keys go unchanged to a PC shown by Remote
+            Desktop.
     """
 
     replacements: dict[str, str] = field(default_factory=dict)
@@ -150,6 +152,7 @@ class KeymapFile:
     tools: list[str] = field(default_factory=list)
     clipboard: ClipboardSettings = ClipboardSettings()
     tapping_term: int = DEFAULT_TAPPING_TERM
+    pass_to_remote_desktop: bool = True
 
 
 class KeymapFileError(Exception):
@@ -689,14 +692,24 @@ class _KeymapReader(ActionReader):
         Args:
             node: Its value.
         """
-        name = "tapping_term"
-        found = self.fields(node, "settings", (name,))
-        if name not in found:
-            return
-        value = found[name][1]
-        term = self.count(value, name)
+        term, passing = "tapping_term", "pass_to_remote_desktop"
+        found = self.fields(node, "settings", (term, passing))
+        if term in found:
+            self._read_tapping_term(term, found[term][1])
+        if passing in found:
+            is_on = self.switch(found[passing][1], passing)
+            self._result.pass_to_remote_desktop = is_on is True
+
+    def _read_tapping_term(self, name: str, node: Node) -> None:
+        """Read how long a key can be held and still count as tapped.
+
+        Args:
+            name: Its name in the file.
+            node: Its value.
+        """
+        term = self.count(node, name)
         if term is None:
             return
         if term > MAX_TAPPING_TERM:
-            self.report(value, f"{name} must be {MAX_TAPPING_TERM} or less: {term}")
+            self.report(node, f"{name} must be {MAX_TAPPING_TERM} or less: {term}")
         self._result.tapping_term = term

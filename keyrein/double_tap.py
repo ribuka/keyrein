@@ -236,9 +236,15 @@ class TapWait:
         else:
             self._wait(press)
 
+    def stop(self) -> None:
+        """Stop waiting, and do no tap. The keys held down go on as they are."""
+        if self._timer is not None:
+            self._timer.cancel()
+        self._first = self._timer = None
+
     def cancel(self) -> None:
         """Stop waiting, do no tap, and forget the keys held down."""
-        self._stop()
+        self.stop()
         self._decided.clear()
         self._resent.clear()
 
@@ -248,7 +254,7 @@ class TapWait:
         Args:
             press: The first one.
         """
-        self._stop()
+        self.stop()
         if press.key.tap is None:
             # Else the application would get the release alone.
             self._keymap.blocked_keys.add(press.key.code)
@@ -259,12 +265,6 @@ class TapWait:
         timer.daemon = True
         timer.start()
         self._first, self._timer = press, timer
-
-    def _stop(self) -> None:
-        """Stop waiting."""
-        if self._timer is not None:
-            self._timer.cancel()
-        self._first = self._timer = None
 
     def _time_up(self, first: _Press) -> None:
         """Do the tap when no second press came.
@@ -277,6 +277,8 @@ class TapWait:
             stands_aside = keymap._stands_aside
             if not keymap._hook.installed or (stands_aside and stands_aside()):
                 self.cancel()
+            elif keymap.remote_desktop.is_in_front():
+                self.stop()
             if self._first is first:
                 self._decide(first.key.tap, first)
 
@@ -287,7 +289,7 @@ class TapWait:
             action: The action; None for nothing.
             *presses: The presses that led to it. It is for the last one.
         """
-        self._stop()
+        self.stop()
         if action is None:
             return
         press = presses[-1]
