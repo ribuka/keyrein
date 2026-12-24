@@ -4,7 +4,7 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -359,7 +359,6 @@ def test_the_ime_is_toggled(keyboard: Start, before: bool, after: bool) -> None:
     ime = board.keymap.ime_provider = FakeImeProvider(before)
     assert board.tap("F1") == []
     _wait_for(lambda: ime.status is after)
-    _wait_for(lambda: not engine_actions.ToggleIme._under_way.locked())
 
 
 def test_the_ime_of_the_window_at_the_press_is_toggled(
@@ -376,6 +375,7 @@ def test_the_ime_of_the_window_at_the_press_is_toggled(
     bound.set_status(True)
     provider.get_status()
     assert asked == [1, 1, 2]
+    assert bound != provider.for_current_window()
 
 
 def test_no_ime_is_toggled_when_no_window_has_the_focus(
@@ -408,36 +408,101 @@ def test_an_ime_that_cannot_be_toggled_is_told(
     board.keymap.ime_provider = ime
     assert board.tap("F1") == []
     _wait_for(lambda: bool(_warnings(caplog)))
-    _wait_for(lambda: not engine_actions.ToggleIme._under_way.locked())
     assert _warnings(caplog) == [message]
 
 
-def test_an_ime_that_hangs_does_not_hold_up_the_keys(keyboard: Start) -> None:
-    """Windows would take the hook out. Presses meanwhile are not saved up."""
-    answers = threading.Event()
-    asked = threading.Event()
+class _SlowIme(FakeImeProvider):
+    """An IME of an application that answers only when the test lets it."""
 
-    def hang(*_args: object) -> bool:
-        """Answer only when the test is done with the keys."""
-        asked.set()
-        return answers.wait(10)
+    def __init__(self) -> None:
+        """Start with the IME off, and the application busy."""
+        super().__init__(False)
+        self.asked = threading.Event()
+        self.answers = threading.Event()
+        self.changes: list[bool] = []
 
+    def get_status(self) -> bool | None:
+        """Answer when it can."""
+        self.asked.set()
+        assert self.answers.wait(10)
+        return super().get_status()
+
+    def set_status(self, on: bool) -> bool:
+        """Note the change."""
+        self.changes.append(on)
+        return super().set_status(on)
+
+
+@pytest.fixture
+def slow_ime(keyboard: Start) -> Iterator[tuple[Keyboard, _SlowIme]]:
+    """Press F1, which toggles the IME, in an application that does not answer yet.
+
+    Yields:
+        The keyboard and the IME.
+    """
     board = keyboard("keys: {F1: {ime: toggle}, F2: F3}")
+    ime = board.keymap.ime_provider = _SlowIme()
+    assert board.tap("F1") == []
+    assert ime.asked.wait(10)
+    yield board, ime
+    ime.answers.set()
+    _wait_for(lambda: not engine_actions._ime_toggler._is_running)
+
+
+def test_an_ime_that_hangs_does_not_hold_up_the_keys(
+    slow_ime: tuple[Keyboard, _SlowIme],
+) -> None:
+    """Windows would take the hook out. Esc still goes to the application."""
+    board, _ime = slow_ime
+    assert board.tap("F2") == ["F3"]
+    assert board.tap("Escape") == ["Escape"]
+
+
+@pytest.mark.parametrize(
+    ("more", "changes"),
+    [(0, [True]), (1, [True, False]), (100, [True]), (101, [True, False])],
+)
+def test_every_press_counts_while_the_ime_does_not_answer(
+    slow_ime: tuple[Keyboard, _SlowIme], more: int, changes: list[bool]
+) -> None:
+    """Without doing each of a hundred: two of them come to nothing."""
+    board, ime = slow_ime
+    for _ in range(more):
+        board.tap("F1")
+    ime.answers.set()
+    _wait_for(lambda: not engine_actions._ime_toggler._is_running)
+    assert ime.changes == changes
+
+
+def test_a_press_in_another_window_counts_too(
+    slow_ime: tuple[Keyboard, _SlowIme],
+) -> None:
+    """While the first one does not answer."""
+    board, ime = slow_ime
+    other = board.keymap.ime_provider = FakeImeProvider(False)
+    board.tap("F1")
+    ime.answers.set()
+    _wait_for(lambda: bool(other.status))
+    assert ime.changes == [True]
+
+
+def test_the_ime_can_be_toggled_after_a_thread_did_not_start(
+    keyboard: Start, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows can be out of memory for a moment."""
+
+    def fail(_thread: threading.Thread) -> None:
+        """Do what Python does then."""
+        raise RuntimeError("can't start new thread")
+
+    board = keyboard("keys: {F1: {ime: toggle}}")
     ime = board.keymap.ime_provider = FakeImeProvider(False)
-    ime.get_status = hang
-    try:
-        assert board.tap("F1") == []
-        assert asked.wait(10)
-        assert not answers.is_set()
-        assert board.tap("F2") == ["F3"]
-        assert board.tap("Escape") == ["Escape"]
-        asked.clear()
-        board.down("F1", "F1", "F1")
-        board.up("F1")
-    finally:
-        answers.set()
-    _wait_for(lambda: not engine_actions.ToggleIme._under_way.locked())
-    assert not asked.is_set()
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", fail)
+        board.tap("F1")
+    assert _warnings(caplog) == ["The IME was not toggled: no thread could be started."]
+    board.tap("F1")
+    _wait_for(lambda: bool(ime.status))
 
 
 # -- windows ------------------------------------------------------------------

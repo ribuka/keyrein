@@ -290,12 +290,83 @@ class Send:
                     context.send_text(_now().strftime(step.format))
 
 
+class _ImeToggler:
+    """Toggles the IME outside the keyboard hook, as it waits for the application.
+
+    Not a `ThreadedAction`: that takes Esc while it runs, and this cannot be stopped.
+    """
+
+    def __init__(self) -> None:
+        """Start with nothing to do."""
+        self._lock = threading.Lock()
+        self._waiting: list[ImeProvider] = []
+        self._is_running = False
+
+    def request(self, ime: "ImeProvider") -> None:
+        """Toggle it after those asked for before.
+
+        Args:
+            ime: The IME of a window.
+        """
+        with self._lock:
+            if self._waiting and self._waiting[-1] == ime:
+                # Two that wait cancel out. So a key held down adds no more than a
+                # slow application can take.
+                self._waiting.pop()
+            else:
+                self._waiting.append(ime)
+            if self._is_running:
+                return
+            try:
+                threading.Thread(target=self._run, daemon=True).start()
+            except RuntimeError:
+                self._waiting.clear()
+                logger.warning("The IME was not toggled: no thread could be started.")
+            else:
+                self._is_running = True
+
+    def _run(self) -> None:
+        """Do what waits, and end."""
+        while (ime := self._next()) is not None:
+            try:
+                self._toggle(ime)
+            except Exception:
+                logger.exception("Toggling the IME failed.")
+
+    def _next(self) -> "ImeProvider | None":
+        """Take the next one.
+
+        Returns:
+            The IME, or None when the thread is to end.
+        """
+        with self._lock:
+            if self._waiting:
+                return self._waiting.pop(0)
+            self._is_running = False
+            return None
+
+    @staticmethod
+    def _toggle(ime: "ImeProvider") -> None:
+        """Read the state, and set the other one.
+
+        Not through the engine, which would take it back to the hook's thread.
+
+        Args:
+            ime: The IME.
+        """
+        is_on = ime.get_status()
+        if is_on is None:
+            logger.warning("No IME to toggle.")
+        elif not ime.set_status(not is_on):
+            logger.warning("The IME did not take the change.")
+
+
+#: One for all keys, so that each change starts from what the one before it left.
+_ime_toggler = _ImeToggler()
+
+
 class ToggleIme:
     """Turns the IME on when it is off, and off when it is on."""
-
-    #: Held while one is under way. Another press does nothing then: a key held down
-    #: would otherwise add changes faster than a slow application takes them.
-    _under_way = threading.Lock()
 
     def __init__(self, keymap: "Keymap") -> None:
         """Keep the engine.
@@ -314,34 +385,13 @@ class ToggleIme:
         return "ToggleIme()"
 
     def __call__(self) -> None:
-        """Start it for the window that has the focus."""
+        """Ask for it, for the window that has the focus now."""
         provider = self._keymap.ime_provider
         ime = provider.for_current_window() if provider is not None else None
         if ime is None:
             logger.warning("No IME to toggle.")
-            return
-        if not self._under_way.acquire(blocking=False):
-            return
-        # Outside the keyboard hook, as it waits for the application. Not a
-        # ThreadedAction: that takes Esc while it runs, and this cannot be stopped.
-        threading.Thread(target=self._toggle, args=(ime,), daemon=True).start()
-
-    def _toggle(self, ime: "ImeProvider") -> None:
-        """Read the state, and set the other one.
-
-        Not through the engine, which would take it back to the hook's thread.
-
-        Args:
-            ime: The IME of the window.
-        """
-        try:
-            is_on = ime.get_status()
-            if is_on is None:
-                logger.warning("No IME to toggle.")
-            elif not ime.set_status(not is_on):
-                logger.warning("The IME did not take the change.")
-        finally:
-            self._under_way.release()
+        else:
+            _ime_toggler.request(ime)
 
 
 class MinimizeWindow:
