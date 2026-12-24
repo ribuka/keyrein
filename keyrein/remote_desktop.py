@@ -59,6 +59,8 @@ class RemoteDesktop:
     def takes(self, event: "KeyEvent") -> bool:
         """Follow a key event, and say whether the engine is to leave it alone.
 
+        An Esc also ends the lists that are being sent, wherever it goes.
+
         Args:
             event: Any key event, before the engine does anything with it.
 
@@ -76,6 +78,11 @@ class RemoteDesktop:
             self._presses.down(code)
             if not self._presses.is_repeat:
                 self._left_alone[code] = in_front
+                if event.kind == "real":
+                    # The engine does not hear of an Esc that goes to the other PC,
+                    # nor of one that stops a `ThreadedAction`.
+                    replaced = self._keymap._vk_vk_map.get(code, code)
+                    self._keymap.key_sequences.stop_on_escape(replaced)
             return self._left_alone[code]
 
     def _stop_waiting(self) -> None:

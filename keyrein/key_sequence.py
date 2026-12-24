@@ -6,11 +6,14 @@ thread waits meanwhile: a timer brings on the next item.
 
 import datetime
 from collections import deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
+from desktop_io.const import MODKEY_USER_ALL
+from desktop_io.key import KeyCondition
+from desktop_io.vk import WIN_VK
 from keyhac.core import log
 from keyrein.engine_timer import EngineTimer
 from keyrein.keymap_actions import Date, Keystroke, Step, Text, Wait
@@ -19,6 +22,8 @@ if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
 
 logger = log.getLogger("KeySequence")
+
+_ESCAPE = WIN_VK["ESCAPE"]
 
 
 def _now() -> datetime.datetime:
@@ -124,9 +129,10 @@ class Send:
         if len(self._steps) == 1:
             self._send_at_once()
             return
-        if not self._repeats:
-            # Once per press: the repeats do nothing, whatever the key is by then.
-            keymap.blocked_keys.add(self._code)
+        if is_repeat and not self._repeats:
+            return
+        if not is_repeat:
+            keymap.key_sequences.hold(self._code, self)
         if keymap.key_presses.is_playback:
             # The macro does not wait: its next keys would come in between.
             self._send_at_once()
@@ -155,6 +161,52 @@ class KeySequences:
         #: What is left of each list. The first one is being sent.
         self._lists: deque[Iterator[_Part]] = deque()
         self._timer = EngineTimer(keymap, self.cancel)
+        #: By key code: the list the last press of the key sent, for its repeats, and
+        #: the layers held then.
+        self._held: dict[int, tuple[Send, int]] = {}
+
+    def hold(self, code: int, action: Send) -> None:
+        """Note the list that a press of a key sends.
+
+        Args:
+            code: The virtual key code of the key.
+            action: What sends the list.
+        """
+        self._held[code] = action, self._keymap._modifier & MODKEY_USER_ALL
+
+    def repeat_of(self, key: KeyCondition) -> Callable[[], None] | None:
+        """Give what a key held down does again, in any window.
+
+        Args:
+            key: The key event, which is a repeat.
+
+        Returns:
+            The action, or None when the key sent no list, or a layer key was pressed
+            or released since. The key is looked up anew then, as any other.
+        """
+        action, layers = self._held.get(key.vk, (None, 0))
+        if action is None or key.mod & MODKEY_USER_ALL != layers:
+            return None
+        return partial(action.start, is_repeat=True)
+
+    def before_press(self, code: int) -> None:
+        """Look at a press before the assignment of the key is looked up.
+
+        Args:
+            code: The virtual key code of the key, which is no repeat.
+        """
+        self._held.pop(code, None)
+        if not self._keymap.key_presses.is_playback:
+            self.stop_on_escape(code)
+
+    def stop_on_escape(self, code: int) -> None:
+        """Send no more of any list when Esc is pressed.
+
+        Args:
+            code: The virtual key code of a key pressed on the keyboard.
+        """
+        if code == _ESCAPE:
+            self.cancel()
 
     def start(self, parts: Sequence[_Part], *, is_repeat: bool) -> None:
         """Send a list after those that were started before.
@@ -173,9 +225,10 @@ class KeySequences:
                 self._go_on()
 
     def cancel(self) -> None:
-        """Send no more of any list."""
+        """Send no more of any list, and forget the keys held down."""
         self._timer.stop()
         self._lists.clear()
+        self._held.clear()
 
     def _go_on(self) -> None:
         """Send what is due, up to the next wait."""
@@ -209,11 +262,17 @@ class KeySequences:
         if self._keymap.remote_desktop.is_in_front():
             self._lists.popleft()
             return
+        hook = self._keymap._hook
+        failures = hook.send_failures
         try:
             _send(self._keymap, part.steps)
         except Exception:
             logger.exception("The rest of a list was not sent.")
-            self._lists.popleft()
+        else:
+            if hook.send_failures == failures:
+                return
+            logger.error("The rest of a list was not sent.")
+        self._lists.popleft()
 
 
 def _send(keymap: "Keymap", steps: Sequence[Step]) -> None:

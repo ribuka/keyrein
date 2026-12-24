@@ -51,3 +51,18 @@ def test_what_is_sent_carries_the_mark(monkeypatch, kind, tag):
     hook.send([(0x41, True), (0x41, False)])
     hook.send_text("a")
     assert set(sent) == {tag}
+
+
+def test_what_windows_does_not_take_is_counted(monkeypatch):
+    """keyrein stops the rest of a list then; nothing is raised."""
+    hook = hook_module.WinInputHook()
+    monkeypatch.setattr(hook_module.user32, "SendInput",
+                        lambda count, inputs, size: count)
+    hook.send([(0x41, True), (0x41, False)])
+    hook.send_text("a")
+    assert hook.send_failures == 0
+    monkeypatch.setattr(hook_module.user32, "SendInput",
+                        lambda count, inputs, size: count - 1)
+    hook.send([(0x41, True), (0x41, False)])
+    hook.send_text("a")
+    assert hook.send_failures == 2

@@ -176,8 +176,10 @@ class TapWait:
             The action, or None when the event is no repeat of a key with one.
         """
         is_repeat = self._keymap.key_presses.is_repeat and not key.oneshot
-        if not is_repeat or key.vk not in self._decided:
+        if not is_repeat:
             return None
+        if key.vk not in self._decided:
+            return self._keymap.key_sequences.repeat_of(key)
         press, action = self._decided[key.vk]
         return partial(_run, self._keymap, action, press, is_repeat=True)
 

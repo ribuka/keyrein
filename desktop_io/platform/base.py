@@ -176,6 +176,9 @@ class InputHook(ABC):
         application saw it. Platform-optional."""
         return False
 
+    #: How many calls of send() and send_text() the OS did not take in full.
+    send_failures = 0
+
     def send_text(self, s: str) -> None:
         """Type a literal string (unicode injection). Platform-optional."""
         raise NotImplementedError

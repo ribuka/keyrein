@@ -93,7 +93,8 @@ class ActionFactory:
         if isinstance(action, Block):
             return blocking(self._keymap, code)
         if isinstance(action, Steps):
-            return self._send(action, code, repeats=self._repeat_while_held)
+            delay, repeats = self._delay_between_keys, self._repeat_while_held
+            return Send(self._keymap, action.steps, code, delay, repeats=repeats)
         if isinstance(action, Then):
             return self._second_keys(action, name)
         if isinstance(action, DoubleTap):
@@ -117,28 +118,8 @@ class ActionFactory:
         table = self._keymap.define_keytable(name=name)
         for assignment in action.assignments:
             key, code = self._key_of(assignment.key)
-            second = assignment.action
-            table[key] = (
-                # The table is not in effect any more when the key is repeated.
-                self._send(second, code, repeats=False)
-                if isinstance(second, Steps)
-                else self.make(second, code, assignment.key)
-            )
+            table[key] = self.make(assignment.action, code, assignment.key)
         return table
-
-    def _send(self, action: Steps, code: int, *, repeats: bool) -> Send:
-        """Make the function that sends keys and text.
-
-        Args:
-            action: What to send.
-            code: The virtual key code of the key.
-            repeats: Whether to send a list again while the key is held.
-
-        Returns:
-            The function.
-        """
-        delay = self._delay_between_keys
-        return Send(self._keymap, action.steps, code, delay, repeats=repeats)
 
     def _callable(self, action: _More) -> Callable[[], object]:
         """Make the function for an action that is more than a key.

@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 import pytest
 
+from desktop_io.action import ThreadedAction
 from desktop_io.platform.base import Focus
 from keyhac.core.sources import KeyBindingsSource
 from keyrein import key_sequence
@@ -302,6 +303,29 @@ def test_esc_ends_all_lists(
     assert hands.ring_all() == []
 
 
+def test_esc_that_stops_a_running_action_ends_a_list_as_well(
+    play: Play, hands: Hands, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such as one that moves a window. The application does not get that Esc."""
+    assert play(ABC, "+H -H +H -H") == ["A"]
+    monkeypatch.setattr(ThreadedAction, "cancel_all", lambda: True)
+    assert hands.play("+Escape") == []
+    monkeypatch.undo()
+    assert hands.play("1000 1000") == []
+    hands.play("-Escape")
+
+
+def test_esc_on_a_screen_of_remote_desktop_ends_a_list(
+    play: Play, hands: Hands
+) -> None:
+    """Also when that is not in front any more as the next item is due."""
+    assert play("keys: {H: [A, {wait: 1000}, B]}", "+H -H") == ["A"]
+    _show_remote_desktop(hands.board)
+    assert hands.play("+Escape -Escape") == ["Escape"]
+    hands.board.keymap.window_provider = Desktop(FakeWindow("notepad", "a"))
+    assert hands.play("1000 1000") == []
+
+
 def test_a_key_replaced_with_esc_ends_a_list(play: Play, hands: Hands) -> None:
     """And Esc does not when it is another key."""
     text = f"replace: {{CapsLock: Escape, Escape: F9}}\n{ABC}"
@@ -408,12 +432,31 @@ def test_after_an_error_the_next_list_is_sent(
     assert "no more keys" in str(record.exc_info[1])
 
 
+def test_what_windows_does_not_take_ends_the_list(
+    play: Play,
+    hands: Hands,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """It raises no error, as with a window of an administrator in front."""
+    play("keys: {H: [{text: a}, B], J: [X, Y]}", "")
+
+    def refuse(_text: str) -> None:
+        """Count it, as the keyboard hook of Windows does."""
+        hands.board.hook.send_failures += 1
+
+    monkeypatch.setattr(hands.board.hook, "send_text", refuse)
+    assert hands.play(f"+H -H +J -J {_wait(200)}") == ["X", "Y"]
+    assert "The rest of a list was not sent." in caplog.messages
+
+
 # -- the key held down --------------------------------------------------------
 
 #: By where the list is written: the file, and what is pressed before the key is held.
 HELD = {
     "keys": ("keys: {H: [A, B, C]}", ""),
     "layer": (f"keys: {{{LAYER}}}\nlayers: {{L: {{{ABC}}}}}", "+Muhenkan"),
+    "then": ("keys: {X: {then: {H: [A, B, C]}}}", "+X -X"),
     "tap": ("keys: {H: {tap: [A, B, C], double_tap: F9}}", ""),
     "double_tap": ("keys: {H: {tap: F9, double_tap: [A, B, C]}}", "+H 50 -H 50"),
 }
@@ -449,12 +492,34 @@ def test_a_held_key_sends_whole_lists(
     assert begun >= 2 if repeats else begun == 1
 
 
-@pytest.mark.parametrize("settings", ["", "repeat_while_held: false"])
-def test_the_list_of_a_second_key_is_sent_once(play: Play, settings: str) -> None:
-    """The key held down does not reach the application."""
-    text = _with(settings, "keys: {X: {then: {H: [A, B, C]}}}")
-    script = f"+X -X {HOLDING} -H {_wait(500)}"
-    assert play(text, script) == ["A", "B", "C"]
+@pytest.mark.parametrize(
+    ("settings", "repeats"), [("", True), ("repeat_while_held: false", False)]
+)
+@pytest.mark.parametrize("elsewhere", ["", ", {app: notepad, keys: {H: F9}}"])
+def test_a_key_held_into_another_window_goes_on(
+    play: Play, hands: Hands, settings: str, repeats: bool, elsewhere: str
+) -> None:
+    """The key itself does not get there, nor what it is assigned to there."""
+    text = f"apps: [{{app: testapp, keys: {{H: [A, B]}}}}{elsewhere}]"
+    received = play(_with(settings, text), "+H 30 30")
+    keymap = hands.board.keymap
+    keymap._focus_provider.focus = Focus("notepad", 1, "a", "Class", "/a")
+    received += hands.play("+H 30 30 +H 30 30 -H")
+    assert received == ["A", "B"] * (3 if repeats else 1)
+    assert hands.play("+H -H") == (["F9"] if elsewhere else ["H"])
+
+
+def test_a_key_held_longer_than_its_modifier_goes_on(play: Play) -> None:
+    """It does not become the key without the modifier."""
+    text = "keys: {Shift-H: [A, B]}"
+    script = "+LShift +H 30 30 -LShift +H 30 30 -H"
+    assert play(text, script) == ["A", "B"] * 2
+
+
+def test_a_key_held_longer_than_its_layer_is_looked_up_anew(play: Play) -> None:
+    """As a key that sends no list."""
+    text = f"keys: {{{LAYER}}}\nlayers: {{L: {{keys: {{H: [A, B]}}}}}}"
+    assert play(text, "+Muhenkan +H 30 30 -Muhenkan +H -H") == ["A", "B", "H"]
 
 
 def test_a_list_is_sent_once_for_each_press(play: Play) -> None:

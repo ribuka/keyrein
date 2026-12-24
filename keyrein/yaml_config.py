@@ -32,8 +32,6 @@ _MENU_KEYS = tuple(WIN_VK[name] for name in ("LMENU", "RMENU", "LWIN", "RWIN"))
 #: Keys to press in between, so that they do not.
 _HARMLESS_KEYS = (WIN_VK["LCONTROL"], WIN_VK["RCONTROL"])
 
-_ESCAPE = WIN_VK["ESCAPE"]
-
 #: What was read last of each default configuration, by its path.
 _templates: dict[str, bytes] = {}
 
@@ -95,9 +93,8 @@ class YamlConfig:
             keymap.tap_wait.before_press(code, lambda: self._assigned(keymap, code))
             # Still there when the release was missed.
             keymap.blocked_keys.discard(code)
-            if code == _ESCAPE and not presses.is_playback:
-                # After the tap that waited, which can be a list as well.
-                keymap.key_sequences.cancel()
+            # After the tap that waited, which can be a list as well.
+            keymap.key_sequences.before_press(code)
         return self.stays_blocked(keymap, code)
 
     def stays_blocked(self, keymap: "Keymap", code: int) -> bool:

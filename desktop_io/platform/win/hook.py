@@ -491,6 +491,7 @@ class WinInputHook(InputHook):
             inputs[i].union.ki = KEYBDINPUT(vk, scan, flags, 0, extra)
         sent = user32.SendInput(len(events), inputs, ctypes.sizeof(INPUT))
         if sent != len(events):
+            self.send_failures += 1
             error = ctypes.get_last_error()
             logger.error(f"SendInput sent {sent}/{len(events)} events "
                          f"(error {error}: {ctypes.FormatError(error)})")
@@ -851,4 +852,5 @@ class WinInputHook(InputHook):
                     0, code, flags, 0, self._own_tag)
         sent = user32.SendInput(n * 2, inputs, ctypes.sizeof(INPUT))
         if sent != n * 2:
+            self.send_failures += 1
             logger.error(f"send_text sent {sent}/{n * 2} events")
