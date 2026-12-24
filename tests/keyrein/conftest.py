@@ -15,7 +15,7 @@ from desktop_io.platform.base import Window, WindowProvider
 from desktop_io.vk import get_key_names
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
-from keyrein import double_tap, key_presses
+from keyrein import engine_timer, key_presses
 
 _HOLD_MUTEX = """
 import os, sys
@@ -455,11 +455,11 @@ class Hands:
 
 @pytest.fixture
 def hands(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Hands:
-    """Provide hands that also move the timer that waits for a second tap.
+    """Provide hands that also move the timers of the engine.
 
     Returns:
         The hands, to be given a keyboard.
     """
     made = Hands(clock)
-    monkeypatch.setattr(double_tap, "threading", SimpleNamespace(Timer=made.timer))
+    monkeypatch.setattr(engine_timer, "threading", SimpleNamespace(Timer=made.timer))
     return made
