@@ -95,12 +95,6 @@ class WinImeProvider(ImeProvider):
     def __init__(self, hwnd=None):
         self._hwnd = hwnd       # the window to ask about; None: the focused one
 
-    def __eq__(self, other):
-        return isinstance(other, WinImeProvider) and self._hwnd == other._hwnd
-
-    def __hash__(self):
-        return hash(self._hwnd)
-
     def for_current_window(self) -> "WinImeProvider | None":
         hwnd = self._input_window()
         return WinImeProvider(hwnd) if hwnd else None

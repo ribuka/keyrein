@@ -2,6 +2,7 @@
 
 import datetime
 import threading
+import time
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
@@ -50,6 +51,9 @@ _TOOLS: dict[str, tuple[str, Callable[[str], str]]] = {
 #: Further than any screen is wide: the window stops at an edge before.
 _FAR = 9999
 _BALLOON_SECONDS = 2.0
+#: Windows waits up to a second before it repeats a key that is held down. After
+#: longer than this, the release was missed, and the press is a new one.
+_REPEAT_SECONDS = 2.0
 
 _WindowAction = MoveWindow | SnapWindow | ActivateWindow | ActivateApp
 #: The actions that take a function.
@@ -96,6 +100,8 @@ class ActionFactory:
             return blocking(self._keymap, code)
         if isinstance(action, Then):
             return self._second_keys(action, name)
+        if action == Command(TOGGLE_IME):
+            return ToggleIme(self._keymap, code)
         return self._callable(action)
 
     def _second_keys(self, action: Then, name: str) -> object:
@@ -152,7 +158,6 @@ class ActionFactory:
             The function.
         """
         commands: dict[str, Callable[[], Callable[[], object]]] = {
-            TOGGLE_IME: lambda: ToggleIme(self._keymap),
             "minimize_window": lambda: MinimizeWindow(self._keymap),
             "record_macro": ToggleRecordingKeys,
             "play_macro": PlaybackRecordedKeys,
@@ -309,12 +314,7 @@ class _ImeToggler:
             ime: The IME of a window.
         """
         with self._lock:
-            if self._waiting and self._waiting[-1] == ime:
-                # Two that wait cancel out. So a key held down adds no more than a
-                # slow application can take.
-                self._waiting.pop()
-            else:
-                self._waiting.append(ime)
+            self._waiting.append(ime)
             if self._is_running:
                 return
             try:
@@ -368,13 +368,16 @@ _ime_toggler = _ImeToggler()
 class ToggleIme:
     """Turns the IME on when it is off, and off when it is on."""
 
-    def __init__(self, keymap: "Keymap") -> None:
-        """Keep the engine.
+    def __init__(self, keymap: "Keymap", code: int) -> None:
+        """Keep the engine and the key.
 
         Args:
             keymap: What asks the IME.
+            code: The virtual key code of the key.
         """
         self._keymap = keymap
+        self._code = code
+        self._pressed_at = -_REPEAT_SECONDS
 
     def __repr__(self) -> str:
         """Describe it for the log and the list of key bindings.
@@ -386,12 +389,30 @@ class ToggleIme:
 
     def __call__(self) -> None:
         """Ask for it, for the window that has the focus now."""
+        if self._is_repeat():
+            return
         provider = self._keymap.ime_provider
         ime = provider.for_current_window() if provider is not None else None
         if ime is None:
             logger.warning("No IME to toggle.")
         else:
             _ime_toggler.request(ime)
+
+    def _is_repeat(self) -> bool:
+        """Say whether the key is only still held down, and note that it is.
+
+        Returns:
+            Whether it was pressed before, and not released since.
+        """
+        if self._keymap._last_keydown != self._code:
+            return False  # a tap, or chosen from the list of key bindings
+        now = time.monotonic()
+        is_recent = now - self._pressed_at < _REPEAT_SECONDS
+        self._pressed_at = now
+        is_held = self._code in self._keymap.blocked_keys
+        # Taken out by `YamlConfig.layer_action` when the key is released.
+        self._keymap.blocked_keys.add(self._code)
+        return is_held and is_recent
 
 
 class MinimizeWindow:

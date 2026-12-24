@@ -375,7 +375,6 @@ def test_the_ime_of_the_window_at_the_press_is_toggled(
     bound.set_status(True)
     provider.get_status()
     assert asked == [1, 1, 2]
-    assert bound != provider.for_current_window()
 
 
 def test_no_ime_is_toggled_when_no_window_has_the_focus(
@@ -459,19 +458,85 @@ def test_an_ime_that_hangs_does_not_hold_up_the_keys(
 
 
 @pytest.mark.parametrize(
-    ("more", "changes"),
-    [(0, [True]), (1, [True, False]), (100, [True]), (101, [True, False])],
+    ("more", "changes"), [(0, [True]), (1, [True, False]), (2, [True, False, True])]
 )
 def test_every_press_counts_while_the_ime_does_not_answer(
     slow_ime: tuple[Keyboard, _SlowIme], more: int, changes: list[bool]
 ) -> None:
-    """Without doing each of a hundred: two of them come to nothing."""
+    """They are done in order when it does."""
     board, ime = slow_ime
     for _ in range(more):
         board.tap("F1")
     ime.answers.set()
     _wait_for(lambda: not engine_actions._ime_toggler._is_running)
     assert ime.changes == changes
+
+
+def test_an_ime_that_cannot_be_read_is_told_for_every_press(
+    slow_ime: tuple[Keyboard, _SlowIme], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Also for two presses that wait together."""
+    board, ime = slow_ime
+    board.keymap.ime_provider = FakeImeProvider(None)
+    board.tap("F1")
+    board.tap("F1")
+    ime.answers.set()
+    _wait_for(lambda: not engine_actions._ime_toggler._is_running)
+    assert _warnings(caplog) == ["No IME to toggle."] * 2
+
+
+@pytest.mark.parametrize(
+    ("keys", "holder"),
+    [
+        ("keys: {F1: {ime: toggle}}", ()),
+        (
+            ("keys: {LWin: {hold: {layer: A}}}\n"
+            "layers: {A: {keys: {F1: {ime: toggle}}}}"),
+            ("LWin",),
+        ),
+    ],
+)
+def test_a_key_held_down_toggles_the_ime_once(
+    keyboard: Start, keys: str, holder: tuple[str, ...]
+) -> None:
+    """Windows repeats it. Pressed again, it does so again."""
+    board = keyboard(keys)
+    ime = board.keymap.ime_provider = _SlowIme()
+    ime.answers.set()
+    board.down(*holder, "F1", "F1", "F1")
+    board.up("F1")
+    board.down("F1", "F1")
+    board.up("F1", *holder)
+    _wait_for(lambda: not engine_actions._ime_toggler._is_running)
+    assert ime.changes == [True, False]
+
+
+def test_a_tap_toggles_the_ime_every_time(keyboard: Start) -> None:
+    """The key is up by the time a tap is done."""
+    board = keyboard("keys: {RCtrl: {tap: {ime: toggle}}}")
+    ime = board.keymap.ime_provider = _SlowIme()
+    ime.answers.set()
+    board.tap("RCtrl")
+    board.tap("RCtrl")
+    _wait_for(lambda: not engine_actions._ime_toggler._is_running)
+    assert ime.changes == [True, False]
+
+
+def test_a_release_that_was_missed_does_not_take_a_later_press(
+    keyboard: Start, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The key can be released on the screen of Ctrl + Alt + Delete."""
+    now = 100.0
+    monkeypatch.setattr(engine_actions.time, "monotonic", lambda: now)
+    board = keyboard("keys: {F1: {ime: toggle}}")
+    ime = board.keymap.ime_provider = _SlowIme()
+    ime.answers.set()
+    board.down("F1")
+    now += 3
+    board.tap("F1")
+    monkeypatch.undo()
+    _wait_for(lambda: not engine_actions._ime_toggler._is_running)
+    assert ime.changes == [True, False]
 
 
 def test_a_press_in_another_window_counts_too(
