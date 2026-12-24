@@ -25,11 +25,19 @@ user32.CreateWindowExW.argtypes = (
 )
 user32.CreateWindowExW.restype = wintypes.HWND
 user32.DestroyWindow.argtypes = (wintypes.HWND,)
+user32.DestroyWindow.restype = wintypes.BOOL
 user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+user32.ShowWindow.restype = wintypes.BOOL
 user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
 user32.FindWindowW.restype = wintypes.HWND
 user32.IsIconic.argtypes = (wintypes.HWND,)
+user32.IsIconic.restype = wintypes.BOOL
 user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+user32.IsWindowVisible.restype = wintypes.BOOL
+user32.GetWindowRect.argtypes = (wintypes.HWND, wintypes.LPRECT)
+user32.GetWindowRect.restype = wintypes.BOOL
+user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, *(ctypes.c_int,) * 4, wintypes.UINT)
+user32.SetWindowPos.restype = wintypes.BOOL
 user32.SendMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 user32.SendMessageW.restype = wintypes.LPARAM
 
@@ -40,6 +48,7 @@ WM_SYSCOMMAND = 0x0112
 SC_MINIMIZE = 0xF020
 SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
+SW_MINIMIZE = 6
 SW_SHOWMINNOACTIVE = 7
 SW_SHOWNA = 8
 SWP_NOSIZE_NOZORDER_NOACTIVATE = 0x0001 | 0x0004 | 0x0010
@@ -94,7 +103,7 @@ def test_minimize_in_the_title_bar_menu_hides_the_window(window: int) -> None:
 
 def test_minimizing_from_code_hides_the_window(window: int) -> None:
     """A key bound to window.minimize() goes through ShowWindow, not the menu."""
-    user32.ShowWindow(window, SW_SHOWMINNOACTIVE)
+    user32.ShowWindow(window, SW_MINIMIZE)  # the value window.minimize() passes
     assert not user32.IsWindowVisible(window)
     assert not user32.IsIconic(window)
 
@@ -102,10 +111,10 @@ def test_minimizing_from_code_hides_the_window(window: int) -> None:
 def test_a_hidden_window_comes_back_at_its_own_size(window: int) -> None:
     """Showing it again must not bring back a minimized title bar."""
     before, after = wintypes.RECT(), wintypes.RECT()
-    user32.GetWindowRect(wintypes.HWND(window), ctypes.byref(before))
+    assert user32.GetWindowRect(window, ctypes.byref(before))
     user32.SendMessageW(window, WM_SYSCOMMAND, SC_MINIMIZE, 0)
     user32.ShowWindow(window, SW_SHOWNA)  # shows it as it is; does not restore
-    user32.GetWindowRect(wintypes.HWND(window), ctypes.byref(after))
+    assert user32.GetWindowRect(window, ctypes.byref(after))
     assert user32.IsWindowVisible(window)
     assert bytes(after) == bytes(before)
 
@@ -114,6 +123,7 @@ def test_other_windows_of_the_app_still_minimize(window: int) -> None:
     """Only the watched window hides."""
     other = _tool_window()
     try:
+        # Unlike SW_MINIMIZE, this does not bring another window to the front.
         user32.ShowWindow(other, SW_SHOWMINNOACTIVE)
         assert user32.IsIconic(other)
         assert user32.IsWindowVisible(window)
@@ -136,7 +146,7 @@ def test_the_main_window_of_puikit_hides() -> None:
     try:
         assert watch is not None
         hwnd = user32.FindWindowW("PuiKitWindowClass", "keyrein test")
-        user32.SetWindowPos(wintypes.HWND(hwnd), None, OFF_SCREEN, OFF_SCREEN, 0, 0, SWP_NOSIZE_NOZORDER_NOACTIVATE)
+        user32.SetWindowPos(hwnd, None, OFF_SCREEN, OFF_SCREEN, 0, 0, SWP_NOSIZE_NOZORDER_NOACTIVATE)
         user32.ShowWindow(hwnd, SW_SHOWNA)
         assert backend.main_window.is_visible()
         user32.SendMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0)
