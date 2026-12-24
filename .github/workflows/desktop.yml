@@ -1,0 +1,41 @@
+name: Desktop tests
+
+# Runs the tests marked `desktop`, which ci.yml skips: they send real keys, move
+# windows and replace the clipboard. Started by hand only. Why, and what the
+# runner cannot check: docs/spec/development.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Desktop
+    runs-on: windows-latest
+    # A test that waits on a window would otherwise hold the runner for six hours.
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Takes the uv version from pyproject.toml. This action has no major-version tag.
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      # Also installs the Python of .python-version, and fails when uv.lock is out of date.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # -rfEs: most of these tests skip instead of failing when they cannot take the focus,
+      # so only the reasons in the summary show what was checked.
+      # --deselect: Windows Server, which the runner is, does not come with the Calculator app
+      # that this case starts.
+      - name: Test
+        run: >-
+          uv run -m pytest --desktop -m "desktop and not slow" --tb=short -q -rfEs --durations=10
+          --deselect "tests/test_win_start_menu.py::TestLive::test_launch_by_display_name_starts_the_application[Microsoft.WindowsCalculator_-CalculatorApp.exe]"
