@@ -31,6 +31,7 @@ from keyrein.key_presses import KeyPresses
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
 from keyrein.overlap import put_over
+from keyrein.remote_desktop import RemoteDesktop
 from keyrein.yaml_config import YamlConfig, create_from_template
 
 logger = log.getLogger("Keymap")
@@ -246,6 +247,7 @@ class Keymap(Runtime):
         self.blocked_keys = set()           # pressed last without the application seeing it
         self.key_presses = KeyPresses()     # what is known of each press
         self.tap_wait = TapWait(self)       # the wait for the second of two taps
+        self.remote_desktop = RemoteDesktop(self)  # the keys for another PC
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable
@@ -772,6 +774,8 @@ class Keymap(Runtime):
         # console's hook checkbox both install it.
         stands_aside = self._stands_aside
         if stands_aside is not None and stands_aside():
+            return False
+        if self.remote_desktop.takes(event):
             return False
 
         # on_key_handled is set only during a profile (keyhac.core.profiler),

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from keyhac.core.clipboard_history import ClipboardHistory
+from keyrein.keymap_file import read_keymap_file
 from tests.keyrein.conftest import Keyboard
 
 ACTIONS = (
@@ -415,6 +416,14 @@ def complaints(
             "line 2: tapping_term must be 10000 or less: 10001",
         ),
         ("settings:\n  tapping_term:", "line 2: tapping_term is empty"),
+        (
+            "settings:\n  pass_to_remote_desktop: off",
+            "line 2: pass_to_remote_desktop must be true or false: off",
+        ),
+        (
+            "settings:\n  pass_to_remote_desktop:",
+            "line 2: pass_to_remote_desktop is empty",
+        ),
         ("settings:\n  tap: 1", "line 2: unknown item in settings: tap"),
     ],
 )
@@ -487,6 +496,38 @@ keys:
         "line 13: unknown key: Kanna",
         "line 13: unknown layer: Mov",
     ]
+
+
+def test_mistakes_in_both_settings_are_told(
+    complaints: Callable[[str | bytes], list[str]],
+) -> None:
+    """The first one does not hide the second."""
+    text = "settings:\n  tapping_term: 0\n  pass_to_remote_desktop: off"
+    assert complaints(text) == [
+        "line 2: tapping_term must be a whole number above 0: 0",
+        "line 3: pass_to_remote_desktop must be true or false: off",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "term", "passes"),
+    [
+        ("", 200, True),
+        ("settings: {}", 200, True),
+        ("settings: {pass_to_remote_desktop: true}", 200, True),
+        ("settings: {pass_to_remote_desktop: false}", 200, False),
+        ("settings: {tapping_term: 300}", 300, True),
+        ("settings: {tapping_term: 300, pass_to_remote_desktop: false}", 300, False),
+    ],
+)
+def test_each_setting_is_read_without_the_other(
+    tmp_path: Path, text: str, term: int, passes: bool
+) -> None:
+    """One that is left out has its default."""
+    path = tmp_path / "keymap.yml"
+    path.write_text(text, encoding="utf-8")
+    read = read_keymap_file(path)
+    assert (read.tapping_term, read.pass_to_remote_desktop) == (term, passes)
 
 
 def test_one_mistake_keeps_all_of_the_file_from_taking_effect(tmp_path: Path) -> None:

@@ -11,9 +11,9 @@ from desktop_io.platform.base import Focus
 from desktop_io.vk import get_key_names
 from keyhac.core.sources import KeyBindingsSource
 from keyhac.platform.fake import FakeImeProvider
-from keyrein import double_tap, toggle_ime
+from keyrein import toggle_ime
 from keyrein.stand_aside import StandAside
-from tests.keyrein.conftest import Clock, Keyboard
+from tests.keyrein.conftest import Desktop, FakeWindow, Hands, Keyboard
 
 Start = Callable[[str], Keyboard]
 
@@ -36,99 +36,6 @@ PLACES = {
         "Muhenkan",
     ),
 }
-
-
-class _Timer:
-    """A `threading.Timer` that waits for the test's clock."""
-
-    daemon = False
-
-    def __init__(self, clock: Clock, seconds: float, function: Callable) -> None:
-        """Keep what to call, and when from now."""
-        self.due = clock.now + seconds
-        self.function = function
-        self.waits = False
-
-    def start(self) -> None:
-        """Begin to wait."""
-        self.waits = True
-
-    def cancel(self) -> None:
-        """End the wait."""
-        self.waits = False
-
-
-class Hands:
-    """Plays keys on a keyboard, at the times that are written."""
-
-    def __init__(self, clock: Clock) -> None:
-        """Start without a keyboard.
-
-        Args:
-            clock: The clock to move.
-        """
-        self._clock = clock
-        self._timers: list[_Timer] = []
-        self.board: Keyboard
-
-    def timer(self, seconds: float, function: Callable) -> _Timer:
-        """Make a timer in place of `threading.Timer`."""
-        self._timers.append(_Timer(self._clock, seconds, function))
-        return self._timers[-1]
-
-    def play(self, script: str) -> list[str]:
-        """Press and release keys, and let time pass.
-
-        Args:
-            script: Words such as ``+P`` for a press, ``-P`` for a release, ``50``
-                for 50 ms, and ``~50`` for 50 ms in which the timers are late.
-
-        Returns:
-            What the application got, as `Keyboard.down` gives it.
-        """
-        received = []
-        for word in script.split():
-            self.board.hook.received.clear()
-            if word[0] in "+-":
-                code = get_key_names().str_to_vk(word[1:])
-                self.board.hook.key(code, word[0] == "+")
-            else:
-                self._clock.now += int(word.removeprefix("~")) / 1000
-                if word[0] != "~":
-                    self._ring()
-            received += self.board.hook.received
-        return received
-
-    def _ring(self) -> None:
-        """Call what is due."""
-        # A nanosecond of leeway: the times are sums of fractions.
-        now = self._clock.now + 1e-9
-        for timer in [each for each in self._timers if each.waits and each.due <= now]:
-            timer.waits = False
-            timer.function()
-
-    def ring_all(self) -> list[str]:
-        """Call every timer there was, as if it was cancelled too late.
-
-        Returns:
-            What the application got.
-        """
-        self.board.hook.received.clear()
-        for timer in self._timers:
-            timer.function()
-        return list(self.board.hook.received)
-
-
-@pytest.fixture
-def hands(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Hands:
-    """Provide hands that also move the timers of the module under test.
-
-    Returns:
-        The hands, to be given a keyboard.
-    """
-    made = Hands(clock)
-    monkeypatch.setattr(double_tap, "threading", SimpleNamespace(Timer=made.timer))
-    return made
 
 
 @pytest.fixture
@@ -338,7 +245,9 @@ def test_a_tap_that_fails_does_not_take_the_other_key(
         """Stand for a window system that fails."""
         raise OSError
 
-    monkeypatch.setattr(hands.board.keymap, "get_active_window", fail)
+    window = FakeWindow("notepad", "a")
+    monkeypatch.setattr(window, "minimize", fail)
+    hands.board.keymap.window_provider = Desktop(window)
     assert hands.play("+F -F") == ["F"]
 
 

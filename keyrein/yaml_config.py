@@ -56,6 +56,11 @@ class YamlConfig:
             create_from_template(config_path, template_path)
         self._file = read_keymap_file(path)
 
+    @property
+    def pass_to_remote_desktop(self) -> bool:
+        """Whether keys go unchanged to a PC shown by Remote Desktop."""
+        return self._file.pass_to_remote_desktop
+
     def call(self, _name: str, keymap: "Keymap") -> None:
         """Set up the engine.
 
