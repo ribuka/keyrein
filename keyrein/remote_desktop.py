@@ -34,9 +34,8 @@ class RemoteDesktop:
         self._keymap = keymap
         # Not the engine's: that one does not hear of the keys left alone.
         self._presses = KeyPresses()
-        self._left_alone: set[int] = set()
-        #: The key pressed last of those the engine handles. It can be released.
-        self._last_handled = 0
+        #: The keys held down, with whether they go to the other PC.
+        self._left_alone: dict[int, bool] = {}
 
     def is_in_front(self) -> bool:
         """Say whether a key pressed now is for the other PC.
@@ -73,17 +72,11 @@ class RemoteDesktop:
             code = event.vk
             if not event.down:
                 self._presses.up(code)
-                is_left_alone = code in self._left_alone
-                self._left_alone.discard(code)
-                return is_left_alone
+                return self._left_alone.pop(code, False)
             self._presses.down(code)
             if not self._presses.is_repeat:
-                self._left_alone.discard(code)
-                if in_front:
-                    self._left_alone.add(code)
-                else:
-                    self._last_handled = code
-            return code in self._left_alone
+                self._left_alone[code] = in_front
+            return self._left_alone[code]
 
     def _stop_waiting(self) -> None:
         """End what the engine waits for, without doing it.
@@ -95,7 +88,11 @@ class RemoteDesktop:
         keymap._last_keydown = None
         keymap.tap_wait.give_up()
         if keymap._multi_stroke_keytable is not None:
-            # Else its repeats would start the wait for a second key again.
-            code = keymap._vk_vk_map.get(self._last_handled, self._last_handled)
-            keymap.blocked_keys.add(code)
+            # Else the repeats of the first key would start the wait again. It is one
+            # of these, unless it is released; the others do not repeat after it.
+            keymap.blocked_keys.update(
+                keymap._vk_vk_map.get(code, code)
+                for code, is_left_alone in self._left_alone.items()
+                if not is_left_alone
+            )
         keymap._leave_multi_stroke()

@@ -341,6 +341,9 @@ def test_the_balloon_of_a_second_key_closes_at_the_next_event(
     [
         (THEN, "+X", "300 +X +X"),
         (f"replace: {{CapsLock: X}}\n{THEN}", "+CapsLock", "300 +CapsLock +CapsLock"),
+        (THEN, "+X +LCtrl -LCtrl", "300 +X +X"),
+        (THEN, "+X +LCtrl", "-LCtrl 300 +X +X"),
+        (IN_LAYER, "+Muhenkan +X +LShift -LShift", "-Muhenkan 300 +X +X"),
         (IN_LAYER, "+Muhenkan +X", "300 +X +X"),
         (IN_LAYER, "+Muhenkan +X", "-Muhenkan 300 +X +X"),
         (IN_LAYER, "+Muhenkan +X -Muhenkan", "300 +X +X"),
@@ -364,6 +367,19 @@ def test_a_key_held_since_before_does_not_wait_anew(
     for word in set(before.split()):
         if word[0] == "+" and f"-{word[1:]}" not in f"{before} {after}".split():
             hands.play(f"-{word[1:]}")
+
+
+@pytest.mark.parametrize("key", ["LCtrl", "CapsLock"])
+def test_a_modifier_held_for_a_second_key_is_released(
+    start: Start, hands: Hands, key: str
+) -> None:
+    """It does not end the wait, and Windows takes it for held meanwhile."""
+    board = start(f"{REPLACE}\n{THEN}", "notepad")
+    hands.play(f"+X -X +{key}")
+    _go_to(board, "mstsc")
+    assert hands.play(f"+C -C +{key} -{key}") == ["Ctrl-C"]
+    assert board.held == set()
+    assert board.keymap._modifier == 0
 
 
 def test_a_key_that_waited_works_again_when_pressed_anew(
