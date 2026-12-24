@@ -24,9 +24,8 @@ class KeyPresses:
         is_repeat: Whether the event told last is a press of a key held already.
         is_playback: Whether the event is of a macro played back. The engine sets
             it before it tells of the event.
-        pressed_by_playback: The keys whose last press that was no repeat was of a
-            macro played back. `YamlConfig.on_press` keeps it, by the virtual key
-            codes after a replacement: a macro presses the key that took the place.
+        pressed_by_playback: Whether the last press, a repeat or not, was of a macro
+            played back.
         pressed_at_ns: When the last press that was no repeat came.
         held_ns: How long the key released last had been held, in nanoseconds
             since the first press of it, not since a repeat.
@@ -38,7 +37,7 @@ class KeyPresses:
         """Start with no key held."""
         self.is_repeat = False
         self.is_playback = False
-        self.pressed_by_playback: set[int] = set()
+        self.pressed_by_playback = False
         self.pressed_at_ns = 0
         self.held_ns = 0
         self.ime: ImeProvider | None = None
@@ -51,6 +50,7 @@ class KeyPresses:
         Args:
             code: The virtual key code of the key on the keyboard.
         """
+        self.pressed_by_playback = self.is_playback
         now = time.monotonic_ns()
         before = self._last_pressed_at.get(code)
         self.is_repeat = before is not None and now - before <= _REPEAT_NS

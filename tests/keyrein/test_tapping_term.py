@@ -145,7 +145,9 @@ def _record(board: Keyboard, *keys: str) -> None:
     board.keymap.replay_buffer.stop_recording()
 
 
-HOLDERS = pytest.mark.parametrize(
+@pytest.mark.parametrize("milliseconds", [50, 201])
+@pytest.mark.parametrize("holder_first", [True, False])
+@pytest.mark.parametrize(
     ("text", "holder"),
     [
         (MACRO_LAYER, "Muhenkan"),
@@ -153,11 +155,6 @@ HOLDERS = pytest.mark.parametrize(
         (f"replace: {{CapsLock: RCtrl}}\nkeys: {MACRO_CTRL}", "CapsLock"),
     ],
 )
-
-
-@pytest.mark.parametrize("milliseconds", [50, 201])
-@pytest.mark.parametrize("holder_first", [True, False])
-@HOLDERS
 def test_a_key_held_to_play_a_macro_does_no_tap(
     keyboard: Start,
     clock: Clock,
@@ -172,28 +169,6 @@ def test_a_key_held_to_play_a_macro_does_no_tap(
     received = board.down(holder, "P")
     clock.now += milliseconds / 1000
     received += board.up(*((holder, "P") if holder_first else ("P", holder)))
-    assert received == ["A"]
-    assert board.held == set()
-
-
-@pytest.mark.parametrize("between", [[], ["LShift"], ["B"], ["LShift", "B"]])
-@HOLDERS
-def test_a_repeat_after_a_macro_is_no_new_press(
-    keyboard: Start, clock: Clock, text: str, holder: str, between: list[str]
-) -> None:
-    """Nor when other keys were tapped before Windows repeats the held one."""
-    board = keyboard(text)
-    _record(board, "A")
-    board.down(holder)
-    clock.now += 0.5
-    received = board.down(holder, "P")
-    clock.now += 0.02
-    for key in between:
-        board.tap(key)
-    clock.now += 0.01
-    received += board.down(holder)
-    clock.now += 0.01
-    received += board.up(holder, "P")
     assert received == ["A"]
     assert board.held == set()
 

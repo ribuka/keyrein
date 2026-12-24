@@ -85,10 +85,6 @@ class YamlConfig:
         if not presses.is_repeat:
             provider = keymap.ime_provider
             presses.ime = provider.for_current_window() if provider else None
-            if presses.is_playback:
-                presses.pressed_by_playback.add(code)
-            else:
-                presses.pressed_by_playback.discard(code)
             keymap.tap_wait.before_press(code, lambda: self._assigned(keymap, code))
             # Still there when the release was missed.
             keymap.blocked_keys.discard(code)
@@ -179,10 +175,8 @@ class YamlConfig:
         presses = keymap.key_presses
         if presses.is_playback:
             return False
-        # The engine takes only the key pressed last for tapped.
-        if keymap._last_keydown in presses.pressed_by_playback:
-            return True
-        return presses.held_ns > self._file.tapping_term * 1_000_000
+        limit_ns = self._file.tapping_term * 1_000_000
+        return presses.pressed_by_playback or presses.held_ns > limit_ns
 
     def before_tap(self, keymap: "Keymap", code: int) -> None:
         """Release a modifier that was tapped alone, before its tap is done.
