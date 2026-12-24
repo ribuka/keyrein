@@ -12,6 +12,9 @@
 # Everything here is a working example, taken from the default configuration of
 # Keyhac. Delete what you do not want.
 
+settings:
+  tapping_term: 200 # milliseconds; a key held longer does not do its tap
+
 clipboard_history:
   max_items: 500
   max_data_size: 10485760 # bytes

@@ -941,6 +941,8 @@ class Keymap(Runtime):
             replaced = False
 
         oneshot = (vk == self._last_keydown)
+        if isinstance(self.config, YamlConfig) and self.config.held_too_long(self):
+            oneshot = False
         self._last_keydown = None
 
         try:  # for errors

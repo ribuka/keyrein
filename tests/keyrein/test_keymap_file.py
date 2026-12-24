@@ -318,6 +318,20 @@ def complaints(
             "clipboard_history: {size: 1}",
             "line 1: unknown item in clipboard_history: size",
         ),
+        # settings
+        *(
+            (
+                f"settings:\n  tapping_term: {term}",
+                f"line 2: tapping_term must be a whole number above 0: {term}",
+            )
+            for term in ("0", "-1", "1.5", "fast")
+        ),
+        (
+            "settings:\n  tapping_term: 10001",
+            "line 2: tapping_term must be 10000 or less: 10001",
+        ),
+        ("settings:\n  tapping_term:", "line 2: tapping_term is empty"),
+        ("settings:\n  tap: 1", "line 2: unknown item in settings: tap"),
     ],
 )
 def test_a_mistake_is_told_with_its_line(

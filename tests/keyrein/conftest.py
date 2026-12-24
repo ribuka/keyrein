@@ -318,7 +318,7 @@ class Keyboard:
 
 
 class Clock:
-    """The clock that tells a press from a repeat. It moves when it is told to.
+    """The clock that times the presses of keys. It moves when it is told to.
 
     Attributes:
         now: The time in seconds.
@@ -326,14 +326,14 @@ class Clock:
 
     now = 100.0
 
-    def monotonic(self) -> float:
-        """Tell the time."""
-        return self.now
+    def monotonic_ns(self) -> int:
+        """Tell the time in nanoseconds."""
+        return round(self.now * 1_000_000_000)
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
-    """Stop the clock.
+    """Stop the clock, also where a test does not ask: a slow machine taps too long.
 
     Returns:
         The clock.
