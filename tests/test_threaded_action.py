@@ -16,9 +16,13 @@ from keyhac.core.action import ThreadedAction
 
 
 class RecordingAction(ThreadedAction):
-    """Records the thread each callback ran on, and signals when done."""
+    """Records the thread each callback ran on, and signals when done.
 
-    def __init__(self):
+    With *hold*, an Event, run() does not return before it is set.
+    """
+
+    def __init__(self, hold=None):
+        self.hold = hold
         self.threads = {}
         self.result = None
         self.calls = []         # finished()'s results, one per call
@@ -29,6 +33,8 @@ class RecordingAction(ThreadedAction):
 
     def run(self):
         self.threads["run"] = threading.get_ident()
+        if self.hold is not None:
+            self.hold.wait(5.0)
         return "payload"
 
     def finished(self, result):
@@ -45,6 +51,7 @@ class QueueDispatcher:
     def __init__(self):
         self.queue = []
         self.lock = threading.Lock()
+        self.drained = threading.Event()    # set once a drain() has ended
 
     def __call__(self, callback):
         with self.lock:
@@ -55,6 +62,7 @@ class QueueDispatcher:
             callbacks, self.queue = self.queue, []
         for callback in callbacks:
             callback()
+        self.drained.set()
         return len(callbacks)
 
 
@@ -117,7 +125,9 @@ class TestThreadDispatch:
         assert action.threads["run"] != threading.get_ident()
 
     def test_starting_and_finished_share_a_thread(self, dispatcher):
-        action = RecordingAction()
+        # Held so that a leftover is always drained before this finished()
+        # arrives: one drain() that ran something is not enough to stop at.
+        action = RecordingAction(hold=dispatcher.drained)
         action()
         deadline = time.monotonic() + 5.0
         while not action.done.is_set():
