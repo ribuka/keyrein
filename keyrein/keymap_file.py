@@ -28,6 +28,12 @@ MAX_LAYERS = 4
 #: The engine tells the keys that hold a layer apart as a left and a right one.
 MAX_HOLDERS = 2
 
+#: How long a key can be held and still count as tapped, in milliseconds, when the
+#: file does not say. QMK and ZMK have the same default.
+DEFAULT_TAPPING_TERM = 200
+#: The longest that can be written.
+MAX_TAPPING_TERM = 10000
+
 #: The clipboard tools there are.
 TOOLS = ("quote", "unindent", "upper_case", "half_width", "full_width")
 
@@ -125,6 +131,8 @@ class KeymapFile:
         snippets: The texts to choose from.
         tools: The clipboard tools to choose from, some of ``TOOLS``.
         clipboard: The clipboard history settings.
+        tapping_term: How long a key can be held and still count as tapped, in
+            milliseconds.
     """
 
     replacements: dict[str, str] = field(default_factory=dict)
@@ -135,6 +143,7 @@ class KeymapFile:
     snippets: list[Snippet] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
     clipboard: ClipboardSettings = ClipboardSettings()
+    tapping_term: int = DEFAULT_TAPPING_TERM
 
 
 class KeymapFileError(Exception):
@@ -209,6 +218,7 @@ class _KeymapReader(ActionReader):
             "snippets": self._read_snippets,
             "clipboard_tools": self._read_tools,
             "clipboard_history": self._read_clipboard_history,
+            "settings": self._read_settings,
         }
         found = self.fields(root, "the file", sections)
         for name, read in sections.items():
@@ -588,3 +598,23 @@ class _KeymapReader(ActionReader):
             max_items=counts.get("max_items"),
             max_data_size=counts.get("max_data_size"),
         )
+
+    # -- settings ----------------------------------------------------------
+
+    def _read_settings(self, node: Node) -> None:
+        """Read the ``settings`` section.
+
+        Args:
+            node: Its value.
+        """
+        name = "tapping_term"
+        found = self.fields(node, "settings", (name,))
+        if name not in found:
+            return
+        value = found[name][1]
+        term = self.count(value, name)
+        if term is None:
+            return
+        if term > MAX_TAPPING_TERM:
+            self.report(value, f"{name} must be {MAX_TAPPING_TERM} or less: {term}")
+        self._result.tapping_term = term

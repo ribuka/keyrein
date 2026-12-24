@@ -814,6 +814,7 @@ class Keymap(Runtime):
         # inside the hook's deadline, and a second call into a hung
         # application would pay the limit again.
         with self._lock, one_timeout_per_key_event():
+            self.key_presses.is_playback = event.kind == "replay"
             if event.down:
                 return bool(self._on_key_down(event.vk))
             else:
@@ -941,6 +942,8 @@ class Keymap(Runtime):
             replaced = False
 
         oneshot = (vk == self._last_keydown)
+        if isinstance(self.config, YamlConfig) and self.config.held_too_long(self):
+            oneshot = False
         self._last_keydown = None
 
         try:  # for errors
