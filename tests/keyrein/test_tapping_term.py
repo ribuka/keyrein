@@ -1,4 +1,4 @@
-"""How long a key can be held and still do its tap."""
+"""Which presses of a key count as a tap: how long it is held, and who pressed it."""
 
 from collections.abc import Callable
 
@@ -13,6 +13,11 @@ Start = Callable[[str], Keyboard]
 LAYER = """
 keys: {Muhenkan: {tap: F1, hold: {layer: Move}}}
 layers: {Move: {keys: {H: Left}}}
+"""
+
+MACRO_LAYER = """
+keys: {Muhenkan: {tap: F1, hold: {layer: M}}, P: play_macro}
+layers: {M: {keys: {P: play_macro}}}
 """
 
 
@@ -126,6 +131,52 @@ def test_a_long_press_is_played_back_as_a_tap(keyboard: Start, clock: Clock) -> 
         clock.now += 0.01
     assert board.hook.received == ["F1"]
     assert _hold(board, clock, "Muhenkan", 2) == []
+
+
+# -- after a macro ------------------------------------------------------------
+
+
+def _record(board: Keyboard, *keys: str) -> None:
+    """Record a macro of keys tapped one after another."""
+    board.keymap.replay_buffer.start_recording()
+    for key in keys:
+        board.tap(key)
+    board.keymap.replay_buffer.stop_recording()
+
+
+@pytest.mark.parametrize("milliseconds", [50, 201])
+@pytest.mark.parametrize("holder_first", [True, False])
+@pytest.mark.parametrize(
+    ("text", "holder"),
+    [
+        (MACRO_LAYER, "Muhenkan"),
+        ("keys: {RCtrl: {tap: F1}, Ctrl-P: play_macro}", "RCtrl"),
+    ],
+)
+def test_a_key_held_to_play_a_macro_does_no_tap(
+    keyboard: Start,
+    clock: Clock,
+    text: str,
+    holder: str,
+    holder_first: bool,
+    milliseconds: int,
+) -> None:
+    """The macro ends with a press of the held key, which is not the user's."""
+    board = keyboard(text)
+    _record(board, "A")
+    received = board.down(holder, "P")
+    clock.now += milliseconds / 1000
+    received += board.up(*((holder, "P") if holder_first else ("P", holder)))
+    assert received == ["A"]
+    assert board.held == set()
+
+
+def test_a_tap_in_a_macro_and_one_after_it_both_count(keyboard: Start) -> None:
+    """Only a press of the macro with a release of the user is no tap."""
+    board = keyboard(MACRO_LAYER)
+    _record(board, "Muhenkan")
+    assert board.tap("P") == ["F1"]
+    assert board.tap("Muhenkan") == ["F1"]
 
 
 # -- the layer ----------------------------------------------------------------

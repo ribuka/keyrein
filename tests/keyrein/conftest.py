@@ -118,7 +118,12 @@ class _Application(FakeInputHook):
             self.received.append("-".join([*sorted(modifiers), name]))
 
     def send(self, events: Sequence[tuple[int, bool]], replay: bool = False) -> None:
-        """Note the keys keyrein sends."""
+        """Note the keys keyrein sends; those of a macro go through keyrein first."""
+        if replay:
+            for code, down in events:
+                self.sent.append((code, down, replay))
+                self.key(code, down, "replay")
+            return
         for code, down in events:
             self._receive(code, down)
         super().send(events, replay)
