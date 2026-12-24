@@ -14,7 +14,7 @@ from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyrein import engine_actions, locations
 from keyrein.first_load import load_first_configuration
-from tests.keyrein.conftest import Keyboard
+from tests.keyrein.conftest import Clock, Keyboard
 
 Start = Callable[[str], Keyboard]
 
@@ -354,6 +354,38 @@ def test_a_blocked_key_stays_blocked_until_it_is_released(
     board.up("W")
     assert "W" not in board.released
     assert board.tap("W") == (["F1"] if everywhere else ["W"])
+
+
+def test_a_blocked_key_works_again_when_its_release_was_missed(
+    keyboard: Start, clock: Clock
+) -> None:
+    """The next press is a new one, and so are the repeats of that."""
+    board = keyboard(BLOCKING)
+    board.down("Muhenkan", "Space")
+    board.up("Muhenkan")
+    clock.now += 2.1
+    assert board.down("Space", "Space") == ["Space", "Space"]
+    board.up("Space")
+    assert board.released[-1] == "Space"
+
+
+def test_the_repeats_of_a_blocked_key_are_not_recorded(keyboard: Start) -> None:
+    """They do nothing, and would leave less room for the rest of the macro."""
+    board = keyboard(BLOCKING)
+    buffer = board.keymap.replay_buffer
+    buffer.start_recording()
+    board.down("Muhenkan", "Space", "Space", "Space")
+    board.up("Space", "Muhenkan")
+    board.tap("A")
+    names = get_key_names()
+    assert [(names.vk_to_str(code), down) for code, down in buffer.seq] == [
+        ("Muhenkan", True),
+        ("Space", True),
+        ("Space", False),
+        ("Muhenkan", False),
+        ("A", True),
+        ("A", False),
+    ]
 
 
 def test_a_key_seen_before_the_hook_was_off_can_be_blocked(keyboard: Start) -> None:

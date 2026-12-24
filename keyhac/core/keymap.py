@@ -868,11 +868,10 @@ class Keymap(Runtime):
     def _on_key_down(self, vk):
 
         self.key_presses.down(vk)
-        if isinstance(self.config, YamlConfig):
-            self.config.on_press(self)
+        blocked = isinstance(self.config, YamlConfig) and self.config.on_press(self, vk)
         self._check_focus_change()
 
-        if self.replay_buffer.recording:
+        if self.replay_buffer.recording and not blocked:
             self.replay_buffer.record(vk, True)
 
         try:
@@ -982,7 +981,7 @@ class Keymap(Runtime):
 
         logger.debug(f"INPUT    : {key}")
 
-        if isinstance(self.config, YamlConfig) and self.config.stays_blocked(self, key):
+        if isinstance(self.config, YamlConfig) and self.config.stays_blocked(self, key.vk):
             return True
 
         action = None

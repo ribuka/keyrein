@@ -83,32 +83,39 @@ class YamlConfig:
         history.max_data_size = settings.max_data_size or defaults.max_data_size
         history.trim()
 
-    def on_press(self, keymap: "Keymap") -> None:
-        """Note the window of a press, before anything can change it.
+    def on_press(self, keymap: "Keymap", code: int) -> bool:
+        """Look at a press before anything is done with it.
 
         Args:
             keymap: The engine, which has told its `KeyPresses` of the press.
+            code: The virtual key code of the key on the keyboard.
+
+        Returns:
+            Whether it `stays_blocked`.
         """
+        code = keymap._vk_vk_map.get(code, code)
         presses = keymap.key_presses
         if not presses.is_repeat:
             provider = keymap.ime_provider
             presses.ime = provider.for_current_window() if provider else None
+            # Still there when the release was missed.
+            keymap.blocked_keys.discard(code)
+        return self.stays_blocked(keymap, code)
 
-    def stays_blocked(self, keymap: "Keymap", key: KeyCondition) -> bool:
-        """Say whether a key only repeats a press that was kept from the application.
+    def stays_blocked(self, keymap: "Keymap", code: int) -> bool:
+        """Say whether the event is a repeat of a press kept from the application.
 
         Asked before the assignments: the key can have another one by now, as the
         layer was released or the wait for a second key is over.
 
         Args:
             keymap: The engine.
-            key: The key, with the modifiers held.
+            code: The virtual key code of the key, after a replacement.
 
         Returns:
             Whether it is to do nothing.
         """
-        is_repeat = key.down and keymap.key_presses.is_repeat
-        return is_repeat and key.vk in keymap.blocked_keys
+        return keymap.key_presses.is_repeat and code in keymap.blocked_keys
 
     def layer_action(self, keymap: "Keymap", key: KeyCondition) -> object | None:
         """Answer for a key that no assignment matches as it was pressed.

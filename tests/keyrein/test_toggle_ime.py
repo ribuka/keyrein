@@ -11,8 +11,8 @@ from desktop_io.platform.base import Focus
 from desktop_io.platform.win import ime as win_ime
 from desktop_io.platform.win.ime import WinImeProvider
 from keyhac.platform.fake import FakeImeProvider
-from keyrein import key_presses, toggle_ime
-from tests.keyrein.conftest import Keyboard
+from keyrein import toggle_ime
+from tests.keyrein.conftest import Clock, Keyboard
 
 Start = Callable[[str], Keyboard]
 
@@ -446,23 +446,11 @@ def test_one_chosen_from_the_list_of_key_bindings_counts(keyboard: Start) -> Non
 @pytest.mark.parametrize(("seconds", "changes"), [(2.0, [True]), (2.1, [True, False])])
 def test_a_press_long_after_the_last_is_a_new_one(
     keyboard: Start,
-    monkeypatch: pytest.MonkeyPatch,
+    clock: Clock,
     seconds: float,
     changes: list[bool],
 ) -> None:
     """The release can go missing, as on the screen of Ctrl + Alt + Delete."""
-
-    class Clock:
-        """A clock that moves when it is told to."""
-
-        now = 100.0
-
-        def monotonic(self) -> float:
-            """Tell the time."""
-            return self.now
-
-    clock = Clock()
-    monkeypatch.setattr(key_presses, "time", clock)
     board = keyboard("keys: {F1: {ime: toggle}}")
     ime = _Ime()
     _give(board, ime)

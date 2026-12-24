@@ -14,6 +14,7 @@ from desktop_io.platform.base import Window, WindowProvider
 from desktop_io.vk import get_key_names
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
+from keyrein import key_presses
 
 _HOLD_MUTEX = """
 import os, sys
@@ -314,6 +315,32 @@ class Keyboard:
         for key in keys:
             self.hook.key(get_key_names().str_to_vk(key), down)
         return list(self.hook.received)
+
+
+class Clock:
+    """The clock that tells a press from a repeat. It moves when it is told to.
+
+    Attributes:
+        now: The time in seconds.
+    """
+
+    now = 100.0
+
+    def monotonic(self) -> float:
+        """Tell the time."""
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """Stop the clock.
+
+    Returns:
+        The clock.
+    """
+    stopped = Clock()
+    monkeypatch.setattr(key_presses, "time", stopped)
+    return stopped
 
 
 @pytest.fixture
