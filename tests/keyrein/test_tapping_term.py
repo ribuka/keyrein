@@ -105,9 +105,15 @@ def test_a_press_after_a_missed_release_is_timed_anew(
     assert board.tap("Muhenkan") == received
 
 
+def test_the_longest_tap_is_not_lost_to_rounding(keyboard: Start, clock: Clock) -> None:
+    """These two times are 200 ms apart, but more as fractions of a millisecond."""
+    clock.now = 1048.476000008
+    assert _hold(keyboard(LAYER), clock, "Muhenkan", 200) == ["F1"]
+
+
 def test_a_long_press_is_played_back_as_a_tap(keyboard: Start, clock: Clock) -> None:
-    """A macro does not keep how long a key was held."""
-    board = keyboard(LAYER)
+    """A macro does not keep how long a key was held, and can be slow to play."""
+    board = keyboard(f"settings: {{tapping_term: 1}}\n{LAYER}")
     buffer = board.keymap.replay_buffer
     buffer.start_recording()
     assert _hold(board, clock, "Muhenkan", 1000) == []
@@ -117,7 +123,9 @@ def test_a_long_press_is_played_back_as_a_tap(keyboard: Start, clock: Clock) -> 
     board.hook.received.clear()
     for vk, down in buffer.seq:
         board.hook.key(vk, down, "replay")
+        clock.now += 0.01
     assert board.hook.received == ["F1"]
+    assert _hold(board, clock, "Muhenkan", 2) == []
 
 
 # -- the layer ----------------------------------------------------------------

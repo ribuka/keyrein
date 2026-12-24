@@ -149,13 +149,17 @@ class YamlConfig:
     def held_too_long(self, keymap: "Keymap") -> bool:
         """Say whether the key released now was held too long to count as tapped.
 
+        A macro does not keep how long a key was held, so its keys never are.
+
         Args:
             keymap: The engine, which has told its `KeyPresses` of the release.
 
         Returns:
             Whether it is to do no tap.
         """
-        return keymap.key_presses.held_ms > self._file.tapping_term
+        presses = keymap.key_presses
+        limit_ns = self._file.tapping_term * 1_000_000
+        return not presses.is_playback and presses.held_ns > limit_ns
 
     def before_tap(self, keymap: "Keymap", code: int) -> None:
         """Release a modifier that was tapped alone, before its tap is done.
