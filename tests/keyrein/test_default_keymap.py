@@ -31,6 +31,8 @@ FOCUSES = {
         "WindowsTerminal", 1, "pwsh", "CASCADIA", "/WindowsTerminal/X(pwsh)"
     ),
 }
+#: The setting that keeps the items of a list apart.
+PAUSE = "delay_between_keys: 30"
 #: What the comments of the default configuration say to change for the history.
 TURNING_THE_HISTORY_ON = {
     "  max_items: 0\n": "  max_items: 500\n",
@@ -68,7 +70,12 @@ class _Loaded:
             ("balloon", text, seconds)
         )
         keymap._focus_provider.focus = focus
-        assert self.board.reload(config.read_text(encoding="utf-8"))
+        text = config.read_text(encoding="utf-8")
+        if config.suffix == ".yml":
+            # The assignments are done one after another, and compared at once.
+            assert text.count(PAUSE) == 1
+            text = text.replace(PAUSE, "delay_between_keys: 0")
+        assert self.board.reload(text)
         self.board.tap("F24")  # not assigned; this tells the engine the window
 
     def assignments(self) -> dict[str, object]:

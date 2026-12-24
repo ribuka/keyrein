@@ -49,8 +49,8 @@ _FAR = 9999
 _BALLOON_SECONDS = 2.0
 
 _WindowAction = MoveWindow | SnapWindow | ActivateWindow | ActivateApp
-#: The actions that take a function.
-_More = Steps | Command | Show | ShowPages | Balloon | _WindowAction
+#: The other actions that take a function.
+_More = Command | Show | ShowPages | Balloon | _WindowAction
 
 
 class ActionFactory:
@@ -71,6 +71,8 @@ class ActionFactory:
         """
         self._key_of = key_of
         self._tapping_term = file.tapping_term
+        self._delay_between_keys = file.delay_between_keys
+        self._repeat_while_held = file.repeat_while_held
         self._keymap = keymap
         self._snippets = [_snippet(snippet) for snippet in file.snippets]
         self._tools = [(_TOOL_ICON, *_TOOLS[name]) for name in file.tools]
@@ -90,6 +92,8 @@ class ActionFactory:
             return action.key
         if isinstance(action, Block):
             return blocking(self._keymap, code)
+        if isinstance(action, Steps):
+            return self._send(action, code, repeats=self._repeat_while_held)
         if isinstance(action, Then):
             return self._second_keys(action, name)
         if isinstance(action, DoubleTap):
@@ -113,8 +117,28 @@ class ActionFactory:
         table = self._keymap.define_keytable(name=name)
         for assignment in action.assignments:
             key, code = self._key_of(assignment.key)
-            table[key] = self.make(assignment.action, code, assignment.key)
+            second = assignment.action
+            table[key] = (
+                # The table is not in effect any more when the key is repeated.
+                self._send(second, code, repeats=False)
+                if isinstance(second, Steps)
+                else self.make(second, code, assignment.key)
+            )
         return table
+
+    def _send(self, action: Steps, code: int, *, repeats: bool) -> Send:
+        """Make the function that sends keys and text.
+
+        Args:
+            action: What to send.
+            code: The virtual key code of the key.
+            repeats: Whether to send a list again while the key is held.
+
+        Returns:
+            The function.
+        """
+        delay = self._delay_between_keys
+        return Send(self._keymap, action.steps, code, delay, repeats=repeats)
 
     def _callable(self, action: _More) -> Callable[[], object]:
         """Make the function for an action that is more than a key.
@@ -126,8 +150,6 @@ class ActionFactory:
             The function.
         """
         match action:
-            case Steps(steps):
-                return Send(self._keymap, steps)
             case Command(name):
                 return self._command(name)
             case Balloon(text):

@@ -54,6 +54,13 @@ _KINDS: dict[str, tuple[str, ...]] = {
     "then": (),
     "balloon": (),
 }
+#: The item of a list that is no action.
+_WAIT = "wait"
+#: The longest that can be written, in milliseconds.
+_MAX_WAIT = 10000
+#: How many UTF-16 units an action can type. Windows can take the hook out when a key
+#: takes longer than about 300 ms: 300 units took up to 249 ms, and 1000 up to 681.
+_MAX_TEXT = 300
 _ITEMS = (*_KINDS, *(option for options in _KINDS.values() for option in options))
 
 
@@ -81,13 +88,24 @@ class Text:
 
 @dataclass(frozen=True)
 class Date:
-    """Types the date and time of the key press.
+    """Types the date and time it is typed at.
 
     Attributes:
         format: A ``strftime`` format.
     """
 
     format: str
+
+
+@dataclass(frozen=True)
+class Wait:
+    """Lets time pass before the next item of a list.
+
+    Attributes:
+        milliseconds: How long.
+    """
+
+    milliseconds: int
 
 
 Step = Keystroke | Text | Date
@@ -98,10 +116,10 @@ class Steps:
     """Does several things in order.
 
     Attributes:
-        steps: What to do.
+        steps: What to do, and where to wait. Not only waits.
     """
 
-    steps: tuple[Step, ...]
+    steps: tuple[Step | Wait, ...]
 
 
 @dataclass(frozen=True)
@@ -275,6 +293,18 @@ def has_item(node: Node, names: Sequence[str]) -> bool:
     )
 
 
+def _utf16_length(text: str) -> int:
+    """Count what Windows is sent for a text.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The number of UTF-16 units: two for most emoji.
+    """
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
 class ActionReader(NodeReader):
     """Reads keys and actions.
 
@@ -346,6 +376,9 @@ class ActionReader(NodeReader):
             return self._steps(node)
         if isinstance(node, ScalarNode):
             return self._word(node)
+        if has_item(node, (_WAIT,)):
+            self.report(node, f"{_WAIT} can only be in a list")
+            return None
         action = self._item(node)
         # Not only for its type: the keys for the IME take no held modifiers along.
         return Steps((action,)) if isinstance(action, Step) else action
@@ -392,13 +425,34 @@ class ActionReader(NodeReader):
             return None
         steps = [self._step(item) for item in node.value]
         good = tuple(step for step in steps if step is not None)
-        return Steps(good) if len(good) == len(steps) else None
+        self._check_total_text(good, node)
+        if len(good) != len(steps):
+            return None
+        if all(isinstance(step, Wait) for step in good):
+            self.report(node, "the list only waits")
+            return None
+        return Steps(good)
 
-    def _step(self, node: Node) -> Step | None:
+    def _check_total_text(self, steps: Sequence[Step | Wait], node: Node) -> None:
+        """Report a list that types too much, unless one of its texts is too long.
+
+        Args:
+            steps: The items that are right, but for the length of a text.
+            node: The list.
+        """
+        lengths = [_utf16_length(step.text) for step in steps if isinstance(step, Text)]
+        if max(lengths, default=0) <= _MAX_TEXT < sum(lengths):
+            self.report(
+                node,
+                f"the texts of a list must be {_MAX_TEXT} characters or less in total: "
+                f"{sum(lengths)}",
+            )
+
+    def _step(self, node: Node) -> Step | Wait | None:
         """Read one thing to send, in a list.
 
         Args:
-            node: A key, or one of ``text``, ``date`` and ``ime``.
+            node: A key, or one of ``text``, ``date``, ``ime`` and ``wait``.
 
         Returns:
             The step, or None when it is wrong.
@@ -411,6 +465,8 @@ class ActionReader(NodeReader):
                 self.report(node, f"{node.value} cannot be in a list")
                 return None
             return self._keystroke(node)
+        if has_item(node, (_WAIT,)):
+            return self._wait(node)
         # Not read further: with an alias, ``then`` can have itself in the list.
         is_then = has_item(node, ("then",))
         action = None if is_then else self._item(node)
@@ -418,9 +474,22 @@ class ActionReader(NodeReader):
             return action
         if is_then or action is not None:
             self.report(
-                node, "only keys, text, date, ime: on and ime: off can be listed"
+                node, "only keys, text, date, wait, ime: on and ime: off can be listed"
             )
         return None
+
+    def _wait(self, node: Node) -> Wait | None:
+        """Read how long to wait.
+
+        Args:
+            node: The item of the list.
+
+        Returns:
+            The wait, or None when it is wrong.
+        """
+        value = self.fields(node, _WAIT, (_WAIT,))[_WAIT][1]
+        milliseconds = self.count(value, _WAIT, minimum=0, maximum=_MAX_WAIT)
+        return None if milliseconds is None else Wait(milliseconds)
 
     def _item(self, node: Node) -> Step | Action | None:
         """Read an action written as a mapping.
@@ -446,6 +515,7 @@ class ActionReader(NodeReader):
         for name in stray:
             self.report(found[name], f"{name} cannot be beside {kind}")
         read = {
+            "text": self._text,
             "ime": self._ime,
             "show": self._show,
             "move_window": lambda value: self._move(value, found.get("distance")),
@@ -473,11 +543,31 @@ class ActionReader(NodeReader):
         if kind == "snap_window":
             return SnapWindow(text) if self._one_of(node, kind, _POSITIONS) else None
         make: dict[str, Callable[[str], Step | Action]] = {
-            "text": Text,
             "activate_window": ActivateWindow,
             "balloon": Balloon,
         }
         return make[kind](text)
+
+    def _text(self, node: Node) -> Text | None:
+        """Read text to type.
+
+        Args:
+            node: The text.
+
+        Returns:
+            The step, also when it is too long; None when there is no text.
+        """
+        text = self.text(node, "text")
+        if text is None:
+            return None
+        length = _utf16_length(text)
+        if length > _MAX_TEXT:
+            self.report(
+                node,
+                f"text must be {_MAX_TEXT} characters or less, "
+                f"put a longer one in snippets: {length}",
+            )
+        return Text(text)
 
     def _one_of(self, node: Node, what: str, known: Sequence[str]) -> bool:
         """Check a value that can only be one of a few words.

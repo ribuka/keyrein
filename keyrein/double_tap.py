@@ -15,6 +15,7 @@ from keyhac.core import log
 from keyhac.core.action import ToggleRecordingKeys
 from keyrein.engine_timer import EngineTimer
 from keyrein.key_expressions import add_modifiers
+from keyrein.key_sequence import Send
 from keyrein.toggle_ime import ToggleIme
 
 if TYPE_CHECKING:
@@ -178,7 +179,7 @@ class TapWait:
         if not is_repeat or key.vk not in self._decided:
             return None
         press, action = self._decided[key.vk]
-        return partial(_run, self._keymap, action, press)
+        return partial(_run, self._keymap, action, press, is_repeat=True)
 
     def before_press(self, code: int, find: Callable[[], object | None]) -> None:
         """Do the tap that waits, unless this press can be the second one.
@@ -291,13 +292,16 @@ class TapWait:
         _run(self._keymap, action, press)
 
 
-def _run(keymap: "Keymap", action: object, press: _Press) -> None:
+def _run(
+    keymap: "Keymap", action: object, press: _Press, *, is_repeat: bool = False
+) -> None:
     """Do an action as the engine does it, for a press that can be over by now.
 
     Args:
         keymap: The engine.
         action: The value of a key table.
         press: The press it is for.
+        is_repeat: Whether it is for a repeat of that press.
     """
     try:
         if isinstance(action, str):
@@ -307,6 +311,8 @@ def _run(keymap: "Keymap", action: object, press: _Press) -> None:
             keymap._enter_multi_stroke(action)
         elif isinstance(action, ToggleIme):
             action.toggle(press.ime)
+        elif isinstance(action, Send):
+            action.start(is_repeat=is_repeat)
         elif callable(action):
             action()
     except Unresponsive as error:
