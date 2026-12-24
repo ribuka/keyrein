@@ -55,8 +55,8 @@ uv run --no-dev keyrein
 
 ## Data files
 
-The configuration is in `config/`, beside `keyrein.exe` or in the cloned folder. The clipboard history and the app
-state are in `%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file,
+The configuration is in `config/`, beside `keyrein.exe` or in the cloned folder. The app state, and the clipboard
+history once you turn it on, are in `%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file,
 except that a `--dev` run always keeps the history and the state in `%LOCALAPPDATA%\keyrein-dev\`.
 
 | File | Contents |
@@ -65,7 +65,7 @@ except that a `--dev` run always keeps the history and the state in `%LOCALAPPDA
 | `config/keymap.yml` | The default configuration |
 | `config/extensions/` | Actions of your own, offered by the list `actions` ([in Japanese](keymap.md#一覧の窓)) |
 | `config/diagnostics/` | Reports written from the **Advanced** menu |
-| `%LOCALAPPDATA%\keyrein\clipboard.json` | The clipboard history |
+| `%LOCALAPPDATA%\keyrein\clipboard.json` | The clipboard history, only when `max_items` and `persist: true` are set |
 | `%LOCALAPPDATA%\keyrein\settings.json` | App state, such as whether the console is shown |
 
 When keyrein is slow, choose **Advanced > Start Profiling** and then **Stop Profiling** while it is, and attach the
@@ -95,13 +95,16 @@ as follows:
 
 - keyrein receives every key you press and stores none. Only a keyboard macro being recorded is kept, in memory.
 - Started with `-d`, it shows the keys you press in the console.
-- **The clipboard history is saved to disk**, except what a password manager marks as concealed. To keep it in memory
-  only, put this in the configuration:
+- **The clipboard history is off: what you copy is neither recorded nor saved.** To use it, put this in the
+  configuration. What a password manager marks as concealed is not recorded even then.
 
   ```yaml
   clipboard_history:
-    persist: false
+    max_items: 500 # how many to keep; with this alone, in memory only
+    persist: true # also save them to disk
   ```
+
+- Loading a configuration that does not save the history deletes the `clipboard.json` saved before.
 
 ## Uninstalling
 

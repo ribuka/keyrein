@@ -13,6 +13,8 @@ ACTIONS = (
     "text, date, ime, show, move_window, snap_window, activate_window, activate_app, "
     "then, balloon"
 )
+HISTORY = "clipboard_history: {max_items: 1}\n"
+OFF = "cannot be shown: the clipboard history is off (set its max_items above 0)"
 HOLDS = "keys:\n  Muhenkan: {hold: {layer: A}}\n"
 
 
@@ -165,8 +167,8 @@ def complaints(
         ("keys:\n  H: {show: windows}", "line 2: windows can only be shown in a page"),
         ("keys:\n  H: {show: snippets}", "line 2: there are no snippets to show"),
         (
-            "keys:\n  H: {show: {All: [clipboard_tools]}}",
-            "line 2: there are no clipboard_tools to show",
+            HISTORY + "keys:\n  H: {show: {All: [clipboard_tools]}}",
+            "line 3: there are no clipboard_tools to show",
         ),
         ("keys:\n  H: {show: {}}", "line 2: show has no pages"),
         ("keys:\n  H: {show: {All: []}}", "line 2: page All has no lists"),
@@ -376,9 +378,16 @@ def complaints(
             "clipboard_history: {persist: off}",
             "line 1: persist must be true or false: off",
         ),
+        *(
+            (
+                f"clipboard_history: {{max_items: {count}}}",
+                f"line 1: max_items must be a whole number, 0 or above: {count}",
+            )
+            for count in ("-1", "1.5", "many")
+        ),
         (
-            "clipboard_history: {max_items: 0}",
-            "line 1: max_items must be a whole number above 0: 0",
+            "clipboard_history: {max_data_size: 0}",
+            "line 1: max_data_size must be a whole number above 0: 0",
         ),
         (
             "clipboard_history: {max_data_size: 10MB}",
@@ -388,6 +397,10 @@ def complaints(
         (
             "clipboard_history: {size: 1}",
             "line 1: unknown item in clipboard_history: size",
+        ),
+        (  # not also that the history is off: it would not be, without the mistake
+            "clipboard_history: {max_item: 500}\nkeys: {H: {show: clipboard_history}}",
+            "line 1: unknown item in clipboard_history: max_item",
         ),
         # settings
         *(
@@ -410,6 +423,37 @@ def test_a_mistake_is_told_with_its_line(
 ) -> None:
     """Each mistake alone, and nothing else is told with it."""
     assert complaints(content) == [problem]
+
+
+@pytest.mark.parametrize("history", ["", "clipboard_history: {max_items: 0}"])
+@pytest.mark.parametrize("shown", ["clipboard_history", "clipboard_tools"])
+@pytest.mark.parametrize(
+    "action",
+    [
+        "{{show: {}}}",
+        "{{show: {{All: [windows, {}]}}}}",
+        "{{double_tap: {{show: {}}}}}",
+    ],
+)
+def test_a_list_that_needs_the_history_cannot_be_shown_while_it_is_off(
+    complaints: Callable[[str | bytes], list[str]],
+    history: str,
+    shown: str,
+    action: str,
+) -> None:
+    """Alone, in a page, and with a double tap. It would always be empty."""
+    text = f"clipboard_tools: [quote]\n{history}\nkeys:\n  H: {action.format(shown)}"
+    assert complaints(text) == [f"line 4: {shown} {OFF}"]
+
+
+def test_an_empty_list_that_needs_the_history_has_two_mistakes(
+    complaints: Callable[[str | bytes], list[str]],
+) -> None:
+    """Turning the history on would not be enough."""
+    assert complaints("keys: {H: {show: clipboard_tools}}") == [
+        f"line 1: clipboard_tools {OFF}",
+        "line 1: there are no clipboard_tools to show",
+    ]
 
 
 def test_every_mistake_is_told_in_the_order_of_the_file(

@@ -205,13 +205,16 @@ class NodeReader:
             return None
         return text == "true"
 
-    def count(self, node: Node, what: str, alternative: str = "") -> int | None:
-        """Read a whole number above zero.
+    def count(
+        self, node: Node, what: str, alternative: str = "", minimum: int = 1
+    ) -> int | None:
+        """Read a whole number with a lower limit.
 
         Args:
             node: The value.
             what: What it is, for the message.
             alternative: What else it could have been, for the message.
+            minimum: The smallest it can be.
 
         Returns:
             The number, or None when it is wrong.
@@ -219,9 +222,10 @@ class NodeReader:
         text = self.text(node, what)
         if text is None:
             return None
-        if not (text.isascii() and text.isdigit() and int(text) > 0):
+        if not (text.isascii() and text.isdigit() and int(text) >= minimum):
+            limit = " above 0" if minimum == 1 else f", {minimum} or above"
             self.report(
-                node, f"{what} must be a whole number above 0{alternative}: {text}"
+                node, f"{what} must be a whole number{limit}{alternative}: {text}"
             )
             return None
         return int(text)
