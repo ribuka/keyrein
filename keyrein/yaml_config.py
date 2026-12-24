@@ -20,6 +20,7 @@ from keyhac.core import permissions
 from keyrein.blocked_keys import blocking, releasing
 from keyrein.key_expressions import add_modifiers
 from keyrein.keymap_file import Layer, read_keymap_file
+from keyrein.toggle_ime import ToggleIme
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -97,6 +98,15 @@ class YamlConfig:
             return None
         if not key.down:
             return releasing(keymap, key.vk)
+        presses = keymap.key_presses
+        tap = keymap._unified_keytable.get(KeyCondition(key.vk, key.mod, oneshot=True))
+        if isinstance(tap, ToggleIme) and not presses.is_repeat:
+            tap.note_press()
+        is_modifier = key.vk in keymap._vk_mod_map
+        if keymap._multi_stroke_keytable is not None and not is_modifier:
+            return blocking(keymap, key.vk)  # a second key that is not in the file
+        if presses.is_repeat and key.vk in keymap.blocked_keys:
+            return blocking(keymap, key.vk)
         layer = self._active_layer(key.mod)
         if layer is None:
             return None
@@ -105,7 +115,7 @@ class YamlConfig:
         action = keymap._unified_keytable.get(KeyCondition(key.vk, user))
         if action is not None:
             return add_modifiers(action, held) if isinstance(action, str) else action
-        if layer.blocks_unlisted and key.vk not in keymap._vk_mod_map:
+        if layer.blocks_unlisted and not is_modifier:
             return blocking(keymap, key.vk)
         return None
 

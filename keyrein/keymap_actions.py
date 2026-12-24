@@ -394,10 +394,15 @@ class ActionReader(NodeReader):
                 self.report(node, f"{node.value} cannot be in a list")
                 return None
             return self._keystroke(node)
-        action = self._item(node)
-        if action is None or isinstance(action, Step):
+        # Not read further: with an alias, ``then`` can have itself in the list.
+        is_then = has_item(node, ("then",))
+        action = None if is_then else self._item(node)
+        if isinstance(action, Step):
             return action
-        self.report(node, "only keys, text, date, ime: on and ime: off can be listed")
+        if is_then or action is not None:
+            self.report(
+                node, "only keys, text, date, ime: on and ime: off can be listed"
+            )
         return None
 
     def _item(self, node: Node) -> Step | Action | None:

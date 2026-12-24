@@ -5,6 +5,7 @@ A layer is one of the engine's user modifiers, which no application sees.
 
 from typing import TYPE_CHECKING, Any
 
+from desktop_io.focus import FocusCondition
 from desktop_io.key import KeyTable
 from desktop_io.vk import WIN_VK
 from keyrein.engine_actions import ActionFactory
@@ -20,9 +21,6 @@ if TYPE_CHECKING:
 #: replaced by a key code that no keyboard sends (as Keyhac's default configuration
 #: does it).
 _STAND_INS = {WIN_VK["LWIN"]: 235, WIN_VK["RWIN"]: 218}
-
-#: The condition that holds in every window.
-_ANYWHERE = {"focus_path_pattern": "*"}
 
 
 class KeyTables:
@@ -71,7 +69,7 @@ class KeyTables:
         for holders in self._holders.values():
             for code, modifier in holders.items():
                 self._keymap.define_modifier(code, modifier)
-        table = self._table("keys", _ANYWHERE)
+        table = self._table_for_all()
         self._assign(table, file.assignments, file.taps)
         for layer in file.layers:
             self._assign_layer(table, layer.name, layer.assignments)
@@ -80,6 +78,20 @@ class KeyTables:
             self._assign(table, app.assignments, app.taps)
             for name, assignments in app.layers.items():
                 self._assign_layer(table, name, assignments)
+        # The engine does so when the focus changes, which it does not when the first
+        # key comes while no window has it.
+        self._keymap._update_unified_keytable()
+
+    def _table_for_all(self) -> KeyTable:
+        """Add the key table that is always in effect.
+
+        Returns:
+            The table. Not made with the pattern ``*``: that holds only while a
+            window has the focus.
+        """
+        table = self._keymap.define_keytable(name="keys")
+        self._keymap._keytable_list.append((FocusCondition(), table))
+        return table
 
     def _table(self, name: str, conditions: dict[str, Any]) -> KeyTable:
         """Add an empty key table.

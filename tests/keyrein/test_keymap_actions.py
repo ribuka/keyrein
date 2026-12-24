@@ -323,6 +323,17 @@ apps: [{app: notepad, layers: {A: {keys: {Z: F1}}}}]
     assert board.tap("LWin", "Z") == []
 
 
+def test_the_top_level_works_while_no_window_has_the_focus(keyboard: Start) -> None:
+    """Before the first window has it as well as between two. ``apps`` has none."""
+    board = keyboard("keys: {A: B}\napps: [{app: '*', keys: {A: F1}}]")
+    board.keymap._focus_provider.focus = None
+    assert board.tap("A") == ["B"]
+    _go_to(board, "notepad")
+    assert board.tap("A") == ["F1"]
+    board.keymap._focus_provider.focus = None
+    assert board.tap("A") == ["B"]
+
+
 # -- then ---------------------------------------------------------------------
 
 TWO_KEYS = """
@@ -356,6 +367,20 @@ def test_a_second_key_must_match_as_it_is_written(keyboard: Start) -> None:
     assert board.tap("Z") == ["Z"]
     board.tap("LWin", "X")
     assert board.tap("LWin", "C") == []
+
+
+@pytest.mark.parametrize("key", ["Z", "RAlt"])
+def test_a_second_key_that_is_not_there_is_kept_as_a_whole(
+    keyboard: Start, key: str
+) -> None:
+    """Its repeats and its release too, also when it is taken for another key."""
+    board = keyboard("replace: {RAlt: Apps}\n" + TWO_KEYS.lstrip())
+    board.tap("F1")
+    board.released.clear()
+    assert board.down(key, key, key) == []
+    board.up(key)
+    assert board.released == []
+    assert board.tap(key) == ["Apps" if key == "RAlt" else key]
 
 
 def test_a_second_key_can_be_blocked(keyboard: Start) -> None:

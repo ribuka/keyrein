@@ -7,12 +7,15 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
+from desktop_io.platform.win import ime as win_ime
 from desktop_io.platform.win.ime import WinImeProvider
 from keyhac.platform.fake import FakeImeProvider
 from keyrein import key_presses, toggle_ime
 from tests.keyrein.conftest import Keyboard
 
 Start = Callable[[str], Keyboard]
+
+LAYER = "keys: {LWin: {hold: {layer: A}}}\nlayers: {A: {keys: {F1: {ime: toggle}}}}"
 
 NO_FOCUS = "The IME was not toggled: no window has the focus."
 NOT_READ = "The IME was not toggled: its state could not be read."
@@ -112,37 +115,138 @@ def test_the_ime_is_toggled(keyboard: Start, before: bool, after: bool) -> None:
 # -- the window ---------------------------------------------------------------
 
 
+class _Windows:
+    """Stands for the part of Windows that tells which window has the focus.
+
+    Attributes:
+        foreground: The window in front; None for none.
+        focus: The one that gets the keys; None for none.
+        can_tell: Whether Windows can tell the focus. It cannot for a console.
+    """
+
+    def __init__(self) -> None:
+        """Start with a window that has the focus."""
+        self.foreground: int | None = 1
+        self.focus: int | None = 11
+        self.can_tell = True
+
+    def GetForegroundWindow(self) -> int | None:
+        """Tell the window in front."""
+        return self.foreground
+
+    def GetWindowThreadProcessId(self, _window: int, _process: None) -> int:
+        """Tell its thread."""
+        return 1
+
+    def GetGUIThreadInfo(self, _thread: int, info: object) -> bool:
+        """Tell the focus of a thread."""
+        info._obj.hwndFocus = self.focus  # ty: ignore[unresolved-attribute]
+        return self.can_tell
+
+
+@pytest.fixture
+def windows(monkeypatch: pytest.MonkeyPatch) -> _Windows:
+    """Replace what tells the focus.
+
+    Returns:
+        The replacement.
+    """
+    replacement = _Windows()
+    monkeypatch.setattr(win_ime, "user32", replacement)
+    return replacement
+
+
+@pytest.fixture
+def asked(windows: _Windows, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Provide the windows of which the IME is asked, in order. All have it off."""
+    found: list[int] = []
+
+    def control(_self: WinImeProvider, window: int, _command: int, _value: int) -> int:
+        """Note the window, and answer."""
+        found.append(window)
+        return 0
+
+    monkeypatch.setattr(WinImeProvider, "_layout_has_ime", lambda _self, _window: True)
+    monkeypatch.setattr(WinImeProvider, "_ime_control", control)
+    return found
+
+
 def test_the_window_at_the_press_is_the_one(
-    keyboard: Start, slow: _Ime, monkeypatch: pytest.MonkeyPatch
+    busy: Keyboard, slow: _Ime, windows: _Windows, asked: list[int]
 ) -> None:
     """Another one can be in front by the time the first is asked."""
-    asked = []
-    front = [1]
-    monkeypatch.setattr(WinImeProvider, "_input_window", lambda _self: front[0])
-    monkeypatch.setattr(
-        WinImeProvider, "_layout_has_ime", lambda _self, window: asked.append(window)
-    )
-    board = keyboard("keys: {F1: {ime: toggle}}")
-    _give(board, slow)
-    board.tap("F1")
-    assert slow.asked.wait(10)
-    _give(board, WinImeProvider())
-    board.tap("F1")
-    front[0] = 2
+    _give(busy, WinImeProvider())
+    busy.tap("F1")
+    windows.focus = 22
     slow.answers.set()
     _finish()
-    assert {*asked} == {1}
+    assert {*asked} == {11}
 
 
-def test_without_a_window_nothing_is_toggled(
-    keyboard: Start, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("hold", ["", ", hold: {layer: A}"])
+def test_a_tap_is_for_the_window_at_the_press(
+    keyboard: Start, windows: _Windows, asked: list[int], hold: str
 ) -> None:
-    """Not that of the window that comes to the front a moment later either."""
-    monkeypatch.setattr(WinImeProvider, "_input_window", lambda _self: None)
+    """Another one can come to the front before the key is released."""
+    board = keyboard(
+        f"keys: {{RCtrl: {{tap: {{ime: toggle}}{hold}}}}}\n"
+        "layers: {A: {keys: {H: Left}}}"
+    )
+    _give(board, WinImeProvider())
+    board.down("RCtrl")
+    windows.focus = 22
+    board.down("RCtrl")
+    board.up("RCtrl")
+    _finish()
+    assert {*asked} == {11}
+
+
+def test_a_tap_chosen_from_the_list_is_for_the_window_in_front(
+    keyboard: Start, windows: _Windows, asked: list[int]
+) -> None:
+    """Not for the one where the key was pressed before."""
+    board = keyboard("keys: {RCtrl: {tap: {ime: toggle}}}")
+    _give(board, WinImeProvider())
+    board.tap("RCtrl", "C")
+    windows.focus = 22
+    board.down("Enter")
+    (action,) = board.keymap._effective_keytable().values()
+    action()
+    board.up("Enter")
+    _finish()
+    assert {*asked} == {22}
+
+
+@pytest.mark.parametrize("foreground", [1, None])
+def test_without_the_focus_nothing_is_toggled(
+    keyboard: Start,
+    windows: _Windows,
+    asked: list[int],
+    caplog: pytest.LogCaptureFixture,
+    foreground: int | None,
+) -> None:
+    """Neither in the window in front, nor in one that comes there a moment later."""
+    board = keyboard(LAYER)
+    _give(board, WinImeProvider())
+    windows.foreground, windows.focus = foreground, None
+    if foreground is None:
+        board.keymap._focus_provider.focus = None
+    assert board.tap("LWin", "F1") == []
+    windows.foreground, windows.focus = 1, 11
+    _finish()
+    assert (asked, _warnings(caplog)) == ([], [NO_FOCUS])
+
+
+def test_a_window_whose_focus_windows_cannot_tell_is_toggled(
+    keyboard: Start, windows: _Windows, asked: list[int]
+) -> None:
+    """It gets the keys itself, as a console does."""
     board = keyboard("keys: {F1: {ime: toggle}}")
     _give(board, WinImeProvider())
-    assert board.tap("F1") == []
-    assert _warnings(caplog) == [NO_FOCUS]
+    windows.can_tell = False
+    board.tap("F1")
+    _finish()
+    assert {*asked} == {1}
 
 
 @pytest.mark.parametrize(
@@ -238,7 +342,6 @@ def test_repeats_meanwhile_do_not_count(busy: Keyboard, slow: _Ime) -> None:
 
 # -- keys held down -----------------------------------------------------------
 
-LAYER = "keys: {LWin: {hold: {layer: A}}}\nlayers: {A: {keys: {F1: {ime: toggle}}}}"
 TWO_WAYS = "keys: {Ctrl-F1: {ime: toggle}, Ctrl-Shift-F1: {ime: toggle}}"
 OTHER_FIRST = "keys: {Ctrl-F1: {ime: toggle}, Ctrl-Shift-F1: F2}"
 

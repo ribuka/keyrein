@@ -129,6 +129,10 @@ def complaints(
                 "balloon: a",
             )
         ),
+        (
+            "keys:\n  H: &x\n    then:\n      A: [*x]",
+            "line 2: only keys, text, date, ime: on and ime: off can be listed",
+        ),
         # windows
         (
             "keys:\n  H: {move_window: top}",

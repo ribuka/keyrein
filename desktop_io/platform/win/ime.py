@@ -96,7 +96,7 @@ class WinImeProvider(ImeProvider):
         self._hwnd = hwnd       # the window to ask about; None: the focused one
 
     def for_current_window(self) -> "WinImeProvider | None":
-        hwnd = self._input_window()
+        hwnd = self._input_window(focus_only=True)
         return WinImeProvider(hwnd) if hwnd else None
 
     def get_status(self) -> bool | None:
@@ -130,7 +130,7 @@ class WinImeProvider(ImeProvider):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _input_window():
+    def _input_window(focus_only: bool = False):
         """The window whose IME state is the one the user is typing into.
 
         Not the foreground window: a frame and the control that actually has
@@ -141,7 +141,8 @@ class WinImeProvider(ImeProvider):
         frame reads a phantom flag that nothing consumes and writing to it
         changes nothing the user can see.  Falls back to the foreground window
         when the thread reports no focus (a window can be active with focus
-        nowhere).
+        nowhere) - unless `focus_only`, where that gives None.  A thread that
+        cannot be asked, such as a console's, still gives the foreground window.
         """
         hwnd = user32.GetForegroundWindow()
         if not hwnd:
@@ -149,8 +150,9 @@ class WinImeProvider(ImeProvider):
         tid = user32.GetWindowThreadProcessId(hwnd, None)
         info = GUITHREADINFO()
         info.cbSize = ctypes.sizeof(info)
-        if user32.GetGUIThreadInfo(tid, ctypes.byref(info)) and info.hwndFocus:
-            return info.hwndFocus
+        if user32.GetGUIThreadInfo(tid, ctypes.byref(info)):
+            if info.hwndFocus or focus_only:
+                return info.hwndFocus
         return hwnd
 
     @staticmethod

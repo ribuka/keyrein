@@ -17,11 +17,13 @@ class KeyPresses:
 
     Attributes:
         is_repeat: Whether the event told last is a press of a key held already.
+        count: How many keys were pressed so far, without the repeats.
     """
 
     def __init__(self) -> None:
         """Start with no key held."""
         self.is_repeat = False
+        self.count = 0
         self._pressed_at: dict[int, float] = {}
 
     def down(self, code: int) -> None:
@@ -33,6 +35,7 @@ class KeyPresses:
         now = time.monotonic()
         before = self._pressed_at.get(code)
         self.is_repeat = before is not None and now - before <= _REPEAT_SECONDS
+        self.count += not self.is_repeat
         self._pressed_at[code] = now
 
     def up(self, code: int) -> None:

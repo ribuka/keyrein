@@ -97,6 +97,8 @@ class ToggleIme:
         """
         self._keymap = keymap
         self._code = code
+        #: The number of the press, and the IME at that time.
+        self._noted: tuple[int, ImeProvider | None] = (-1, None)
 
     def __repr__(self) -> str:
         """Describe it for the log and the list of key bindings.
@@ -106,16 +108,30 @@ class ToggleIme:
         """
         return "ToggleIme()"
 
+    def note_press(self) -> None:
+        """Remember the window for a tap: that is told only when the key is released."""
+        self._noted = (self._keymap.key_presses.count, self._ime())
+
     def __call__(self) -> None:
-        """Ask for it, for the window that has the focus now."""
+        """Ask for it, for the window that had the focus at the press."""
         keymap = self._keymap
+        presses = keymap.key_presses
         # The key pressed last is another one when this was chosen from a list, and
         # none when it is a tap: that comes with the release.
-        if keymap._last_keydown == self._code and keymap.key_presses.is_repeat:
+        if keymap._last_keydown == self._code and presses.is_repeat:
             return
-        provider = keymap.ime_provider
-        ime = provider.for_current_window() if provider is not None else None
+        count, noted = self._noted
+        ime = noted if count == presses.count else self._ime()
         if ime is None:
             logger.warning("The IME was not toggled: no window has the focus.")
         else:
             _toggler.request(ime)
+
+    def _ime(self) -> "ImeProvider | None":
+        """Find the IME of the window that has the focus now.
+
+        Returns:
+            The IME, or None when no window has it.
+        """
+        provider = self._keymap.ime_provider
+        return provider.for_current_window() if provider is not None else None
