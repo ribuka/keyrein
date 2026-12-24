@@ -52,7 +52,8 @@ uv run --no-dev keyrein
 
 ## データファイル
 
-設定は、`keyrein.exe` の隣か、clone したフォルダの `config/` に置きます。アプリの状態と、[有効にした](keymap.md#クリップボードの履歴)クリップボードの履歴は、`%LOCALAPPDATA%\keyrein\` に保存されます。
+設定は、`keyrein.exe` の隣か、clone したフォルダの `config/` に置きます。アプリの状態は、`%LOCALAPPDATA%\keyrein\` に保存されます。
+[クリップボードの履歴](keymap.md#クリップボードの履歴)もここに保存されるのは、`max_items` が 1 以上で `persist: true` のときだけです。
 `--config PATH` を付けて起動すると、すべてその設定ファイルの隣に置かれます。ただし、開発版（`--dev`）の履歴と状態は、いつも `%LOCALAPPDATA%\keyrein-dev\` に保存されます。
 
 | ファイル | 内容 |
@@ -61,7 +62,7 @@ uv run --no-dev keyrein
 | `config/keymap.yml` | 既定の設定 |
 | `config/extensions/` | 自分で作った動作の置き場所。`actions` の[一覧](keymap.md#一覧の窓)に出ます |
 | `config/diagnostics/` | **Advanced** メニューから出力したレポート |
-| `%LOCALAPPDATA%\keyrein\clipboard.json` | クリップボードの履歴。`max_items` と `persist: true` を設定したときだけ作ります |
+| `%LOCALAPPDATA%\keyrein\clipboard.json` | クリップボードの履歴。`max_items` が 1 以上で `persist: true` のときだけ作ります |
 | `%LOCALAPPDATA%\keyrein\settings.json` | ウィンドウの表示状態など |
 
 動作が重いときは、その間に **Advanced > Start Profiling** と **Stop Profiling** を順に選ぶと、

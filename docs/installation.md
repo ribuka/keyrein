@@ -55,8 +55,9 @@ uv run --no-dev keyrein
 
 ## Data files
 
-The configuration is in `config/`, beside `keyrein.exe` or in the cloned folder. The app state, and the clipboard
-history once you turn it on, are in `%LOCALAPPDATA%\keyrein\`. Started with `--config PATH`, everything is beside that config file,
+The configuration is in `config/`, beside `keyrein.exe` or in the cloned folder. The app state is in
+`%LOCALAPPDATA%\keyrein\`. The clipboard history ([in Japanese](keymap.md#クリップボードの履歴)) is saved there too, but only when
+`max_items` is 1 or more and `persist: true` is set. Started with `--config PATH`, everything is beside that config file,
 except that a `--dev` run always keeps the history and the state in `%LOCALAPPDATA%\keyrein-dev\`.
 
 | File | Contents |
@@ -65,7 +66,7 @@ except that a `--dev` run always keeps the history and the state in `%LOCALAPPDA
 | `config/keymap.yml` | The default configuration |
 | `config/extensions/` | Actions of your own, offered by the list `actions` ([in Japanese](keymap.md#一覧の窓)) |
 | `config/diagnostics/` | Reports written from the **Advanced** menu |
-| `%LOCALAPPDATA%\keyrein\clipboard.json` | The clipboard history, only when `max_items` and `persist: true` are set |
+| `%LOCALAPPDATA%\keyrein\clipboard.json` | The clipboard history, only when `max_items` is 1 or more and `persist: true` is set |
 | `%LOCALAPPDATA%\keyrein\settings.json` | App state, such as whether the console is shown |
 
 When keyrein is slow, choose **Advanced > Start Profiling** and then **Stop Profiling** while it is, and attach the
