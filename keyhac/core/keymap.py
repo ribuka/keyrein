@@ -883,7 +883,7 @@ class Keymap(Runtime):
             vk = self._vk_vk_map[vk]
             replaced = True
         except KeyError:
-            replaced = self.tap_wait.resends(vk)
+            replaced = self.tap_wait.resends_press(vk)
 
         self._last_keydown = vk
 
@@ -943,7 +943,7 @@ class Keymap(Runtime):
             vk = self._vk_vk_map[vk]
             replaced = True
         except KeyError:
-            replaced = self.tap_wait.resends(vk)
+            replaced = self.tap_wait.resends_release(vk)
 
         oneshot = (vk == self._last_keydown)
         if isinstance(self.config, YamlConfig) and self.config.held_too_long(self):
@@ -991,8 +991,10 @@ class Keymap(Runtime):
         if isinstance(self.config, YamlConfig) and self.config.stays_blocked(self, key.vk):
             return True
 
-        action = None
-        if key in self._unified_keytable:
+        action = self.tap_wait.repeat_of(key)
+        if action is not None:
+            pass
+        elif key in self._unified_keytable:
             action = self._unified_keytable[key]
         elif isinstance(self.config, YamlConfig):
             action = self.config.layer_action(self, key)

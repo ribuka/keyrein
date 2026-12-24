@@ -278,6 +278,21 @@ def test_an_unassigned_key_is_sent_again_after_the_tap(
     assert not any(hands.board.hook.decisions)
 
 
+@pytest.mark.parametrize("other", ["LShift", "D"])
+def test_the_keys_after_one_sent_again_do_not_overtake_it(
+    play: Callable, hands: Hands, other: str
+) -> None:
+    """Windows can have them already. It is over when those keys are released."""
+    play(f"keys: {{P: {BOTH}}}", f"+P -P +{other}")
+    hands.board.hook.clear()
+    hands.play("+F -F")
+    assert hands.board.hook.decisions == [True, True]
+    hands.play(f"+G -{other} +H -G -H")
+    hands.board.hook.clear()
+    hands.play("+F -F")
+    assert hands.board.hook.decisions == [False, False]
+
+
 def test_without_a_tap_the_other_key_is_left_alone(
     play: Callable, hands: Hands
 ) -> None:
@@ -367,6 +382,42 @@ def test_the_release_of_the_layer_key_does_not_end_the_wait(play: Callable) -> N
     script = "+Muhenkan +P -Muhenkan 50 +P 50 +P 99"
     assert play(LAYER, f"{script} -P") == []
     assert play(LAYER, f"{script} 1 -P") == ["End"]
+
+
+@pytest.mark.parametrize(
+    ("script", "received"),
+    [
+        ("+P -P +P +F -F +P +P -P", ["Home", "F", "Home", "Home"]),
+        ("+P +F -F +P +P -P", ["End", "F", "End", "End"]),
+        ("+P 200 +F -F +P -P", ["End", "F", "End"]),
+        # A new press starts anew.
+        ("+P +F -F -P +P +P -P", ["End", "F"]),
+    ],
+)
+def test_a_key_held_down_repeats_after_another_key(
+    play: Callable, script: str, received: list[str]
+) -> None:
+    """What was decided holds until the key is released."""
+    assert play(f"keys: {{P: {BOTH}}}", script) == received
+
+
+@pytest.mark.parametrize("everywhere", ["", "P: F9, ", "P: {double_tap: F9}, "])
+@pytest.mark.parametrize(
+    ("taps", "script", "received"),
+    [
+        (BOTH, "+P -P +P -Muhenkan +P +P -P", ["Home"] * 3),
+        (BOTH, "+P 200 -Muhenkan +P +P -P", ["End"] * 3),
+        ("{double_tap: {ime: toggle}}", "+P -P +P -Muhenkan +P +P -P", []),
+        ("{double_tap: {then: {C: D}}}", "+P -P +P -Muhenkan +P +P -P", []),
+        ("{double_tap: Home}", "+P -Muhenkan 200 +P +P -P", []),
+    ],
+)
+def test_a_key_held_down_repeats_after_the_layer(
+    play: Callable, everywhere: str, taps: str, script: str, received: list[str]
+) -> None:
+    """The application does not get the key itself, nor what it does elsewhere."""
+    text = LAYER.replace(BOTH, taps).replace("keys: {", f"keys: {{{everywhere}", 1)
+    assert play(text, f"+Muhenkan {script}") == received
 
 
 # -- the modifiers and the IME ------------------------------------------------
@@ -556,6 +607,19 @@ def test_the_taps_that_stop_a_recording_are_not_in_it(
         ("A", True),
         ("A", False),
     ]
+
+
+def test_a_full_recording_loses_no_earlier_taps(play: Callable, hands: Hands) -> None:
+    """The tap that stops it was not recorded, so there is nothing to take out."""
+    play("keys: {P: {tap: record_macro, double_tap: End}}", "")
+    buffer = hands.board.keymap.replay_buffer
+    buffer.max_seq = 4
+    assert hands.play("+P -P 200 +P -P +P -P 200") == ["End"]
+    recorded = list(buffer.seq)
+    assert len(recorded) == 4
+    hands.play("+P -P 200")
+    assert not buffer.recording
+    assert buffer.seq == recorded
 
 
 def test_a_double_tap_can_be_recorded(play: Callable, hands: Hands) -> None:

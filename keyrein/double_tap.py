@@ -5,12 +5,12 @@ the first one waits for it, until the time is over or another key is pressed.
 """
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
-from desktop_io.key import KeyTable
+from desktop_io.key import KeyCondition, KeyTable
 from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
 from keyhac.core import log
 from keyhac.core.action import ToggleRecordingKeys
@@ -95,12 +95,14 @@ class _Press:
         held: The bits of the modifiers to pass on to a key that is sent.
         at_ns: The time.
         ime: The IME of the window that had the focus.
+        recorded_at: Where it is in the macro being recorded; None when it is not.
     """
 
     key: TapKey
     held: int
     at_ns: int
     ime: "ImeProvider | None"
+    recorded_at: int | None = None
 
 
 class TapWait:
@@ -119,9 +121,11 @@ class TapWait:
         self._keymap = keymap
         self._first: _Press | None = None
         self._timer: threading.Timer | None = None
-        #: What the repeats of the key pressed last do again.
-        self._decided: tuple[TapKey, object] | None = None
+        #: By key code: the action the last press of the key led to, for its repeats.
+        self._decided: dict[int, tuple[_Press, object]] = {}
+        self._resends = False
         self._resent: set[int] = set()
+        self._recorded = 0
 
     def is_for(self, code: int) -> bool:
         """Say whether a second press of a key is awaited.
@@ -134,19 +138,49 @@ class TapWait:
         """
         return self._first is not None and self._first.key.code == code
 
-    def resends(self, code: int) -> bool:
+    def resends_press(self, code: int) -> bool:
         """Say whether keyrein is to send a key itself, for want of an assignment.
 
-        A key sent for the tap goes behind those Windows has already, so a key
-        pressed after it goes there too, and so does its release.
+        A key sent for the tap goes behind those Windows has already. So the key
+        that ended the wait has to go there too, and those pressed while it is held.
+
+        Args:
+            code: The virtual key code of the key, of which a press is handled.
+
+        Returns:
+            Whether to send it.
+        """
+        if self._resends:
+            self._resent.add(code)
+        return code in self._resent
+
+    def resends_release(self, code: int) -> bool:
+        """Say whether keyrein is to send the release of a key, as it did the press.
 
         Args:
             code: The virtual key code of the key.
 
         Returns:
-            Whether the press of it ended a wait.
+            Whether to send it.
         """
-        return code in self._resent
+        was_resent = code in self._resent
+        self._resent.discard(code)
+        return was_resent
+
+    def repeat_of(self, key: KeyCondition) -> Callable[[], None] | None:
+        """Give what a key held down does again, whatever it is assigned by now.
+
+        Args:
+            key: The key event.
+
+        Returns:
+            The action, or None when the event is no repeat of a key with one.
+        """
+        is_repeat = self._keymap.key_presses.is_repeat and not key.oneshot
+        if not is_repeat or key.vk not in self._decided:
+            return None
+        press, action = self._decided[key.vk]
+        return partial(_run, self._keymap, action, press)
 
     def before_press(self, code: int, find: Callable[[], object | None]) -> None:
         """Do the tap that waits, unless this press can be the second one.
@@ -157,41 +191,59 @@ class TapWait:
             code: The virtual key code of the key, which is no repeat.
             find: Gives what the key is assigned now.
         """
-        self._decided = None
         self._resent.discard(code)
+        self._resends = bool(self._resent)
         first = self._first
-        if first is None:
-            return
+        if first is not None and not self._can_be_second(first, code, find):
+            self._resends = self._resends or first.key.tap is not None
+            self._decide(first.key.tap, first)
+        self._decided.pop(code, None)
+        self._recorded = len(self._keymap.replay_buffer.seq)
+
+    def _can_be_second(
+        self, first: _Press, code: int, find: Callable[[], object | None]
+    ) -> bool:
+        """Say whether the press that is handled is the second of two taps.
+
+        Args:
+            first: The first one.
+            code: The virtual key code of the key.
+            find: Gives what the key is assigned now.
+
+        Returns:
+            Whether it is the same key, in time, with the same assignment.
+        """
         waited_ns = self._keymap.key_presses.pressed_at_ns - first.at_ns
         in_time = waited_ns <= first.key.term_ms * 1_000_000
-        if self.is_for(code) and in_time and find() is first.key:
-            return
-        self._stop()
-        if first.key.tap is not None:
-            self._resent.add(code)
-            _run(self._keymap, first.key.tap, first, taps=1)
+        return self.is_for(code) and in_time and find() is first.key
 
     def press(self, key: TapKey, held: int) -> None:
-        """Count a press, or do the action again for a repeat.
+        """Count a press.
+
+        A repeat is none. It gets here when the key had another assignment as it was
+        pressed, or when the wait was canceled.
 
         Args:
             key: What the key is assigned.
             held: The bits of the modifiers to pass on to a key that is sent.
         """
         presses = self._keymap.key_presses
-        press = _Press(key, held, presses.pressed_at_ns, presses.ime)
         if presses.is_repeat:
-            if self._decided is not None and self._decided[0] is key:
-                _run(self._keymap, self._decided[1], press)
-        elif self._first is not None and self._first.key is key:
-            self._decide(press, key.double_tap, taps=2)
+            return
+        is_recorded = len(self._keymap.replay_buffer.seq) > self._recorded
+        recorded_at = self._recorded if is_recorded else None
+        press = _Press(key, held, presses.pressed_at_ns, presses.ime, recorded_at)
+        if self._first is not None and self._first.key is key:
+            self._decide(key.double_tap, self._first, press)
         else:
             self._wait(press)
 
     def cancel(self) -> None:
-        """Stop waiting, and do no tap."""
+        """Stop waiting, do no tap, and forget the keys held down."""
         self._stop()
-        self._decided = None
+        self._decided.clear()
+        self._resent.clear()
+        self._resends = False
 
     def _wait(self, press: _Press) -> None:
         """Wait for the second press.
@@ -229,32 +281,36 @@ class TapWait:
             if not keymap._hook.installed or (stands_aside and stands_aside()):
                 self.cancel()
             if self._first is first:
-                self._decide(first, first.key.tap, taps=1)
+                self._decide(first.key.tap, first)
 
-    def _decide(self, press: _Press, action: object | None, taps: int) -> None:
+    def _decide(self, action: object | None, *presses: _Press) -> None:
         """End the wait with an action.
 
         Args:
-            press: The press it is for.
             action: The action; None for nothing.
-            taps: How many presses led to it.
+            *presses: The presses that led to it. It is for the last one.
         """
         self._stop()
         if action is None:
             return
-        if not isinstance(action, ToggleIme):  # once per press
-            self._decided = press.key, action
-        _run(self._keymap, action, press, taps)
+        press = presses[-1]
+        if isinstance(action, ToggleIme):
+            # Once per press: the repeats do nothing, whatever the key is by then.
+            self._keymap.blocked_keys.add(press.key.code)
+        elif not isinstance(action, KeyTable):  # there the key is a second one
+            self._decided[press.key.code] = press, action
+        if isinstance(action, ToggleRecordingKeys):
+            _leave_out_of_macro(self._keymap, presses)
+        _run(self._keymap, action, press)
 
 
-def _run(keymap: "Keymap", action: object, press: _Press, taps: int = 0) -> None:
+def _run(keymap: "Keymap", action: object, press: _Press) -> None:
     """Do an action as the engine does it, for a press that can be over by now.
 
     Args:
         keymap: The engine.
         action: The value of a key table.
         press: The press it is for.
-        taps: How many presses led to it; 0 when they were counted before.
     """
     try:
         if isinstance(action, str):
@@ -265,8 +321,6 @@ def _run(keymap: "Keymap", action: object, press: _Press, taps: int = 0) -> None
         elif isinstance(action, ToggleIme):
             action.toggle(press.ime)
         elif callable(action):
-            if isinstance(action, ToggleRecordingKeys):
-                _leave_out_of_macro(keymap, press.key.code, taps)
             action()
     except Unresponsive as error:
         logger.warning(f"{action!r} stopped: {error}")
@@ -275,7 +329,7 @@ def _run(keymap: "Keymap", action: object, press: _Press, taps: int = 0) -> None
         logger.exception(f"{action!r} failed.")
 
 
-def _leave_out_of_macro(keymap: "Keymap", code: int, taps: int) -> None:
+def _leave_out_of_macro(keymap: "Keymap", presses: Sequence[_Press]) -> None:
     """Take the presses that end a recording out of it.
 
     Played back, they would start another recording, or do what one tap does. Their
@@ -283,16 +337,9 @@ def _leave_out_of_macro(keymap: "Keymap", code: int, taps: int) -> None:
 
     Args:
         keymap: The engine.
-        code: The virtual key code of the key.
-        taps: How many presses to take out.
+        presses: The presses, in order.
     """
-    recorded = keymap.replay_buffer.seq
-    if not keymap.replay_buffer.recording:
-        return
-    presses = [
-        index
-        for index, (other, down) in enumerate(recorded)
-        if down and keymap._vk_vk_map.get(other, other) == code
-    ]
-    for index in reversed(presses[len(presses) - taps :]):
-        del recorded[index]
+    buffer = keymap.replay_buffer
+    for press in reversed(presses):
+        if buffer.recording and press.recorded_at is not None:
+            del buffer.seq[press.recorded_at]

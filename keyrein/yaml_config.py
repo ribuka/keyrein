@@ -99,9 +99,9 @@ class YamlConfig:
         if not presses.is_repeat:
             provider = keymap.ime_provider
             presses.ime = provider.for_current_window() if provider else None
+            keymap.tap_wait.before_press(code, lambda: self._assigned(keymap, code))
             # Still there when the release was missed.
             keymap.blocked_keys.discard(code)
-            keymap.tap_wait.before_press(code, lambda: self._assigned(keymap, code))
         return self.stays_blocked(keymap, code)
 
     def stays_blocked(self, keymap: "Keymap", code: int) -> bool:
