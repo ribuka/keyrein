@@ -19,7 +19,9 @@ import pytest
 if sys.platform != "win32":
     pytest.skip("Windows-only platform layer", allow_module_level=True)
 
+import ctypes  # noqa: E402
 import logging  # noqa: E402
+from ctypes import wintypes  # noqa: E402
 
 from keyhac.platform.win.hook import WinInputHook  # noqa: E402
 
@@ -97,6 +99,7 @@ def test_the_force_cancellation_path_releases_before_it_reports(monkeypatch):
     # Whatever happens to be in front of the machine running the tests has no
     # business in this one - see the elevation test below.
     monkeypatch.setattr(hook, "_foreground_is_out_of_reach", lambda: False)
+    _input_desktop(monkeypatch, [True])
     hook._on_restored = lambda: order.append("on_restored")
     hook._sanity_count = WinInputHook.SANITY_CHECK_STRIKES - 1
     hook._callback_seen = False
@@ -118,6 +121,7 @@ def test_an_elevated_window_in_front_is_not_a_cancellation(monkeypatch):
     monkeypatch.setattr(hook, "uninstall", lambda: done.append("uninstall"))
     monkeypatch.setattr(hook, "install", lambda *a, **k: done.append("install"))
     monkeypatch.setattr(hook, "_foreground_is_out_of_reach", lambda: True)
+    _input_desktop(monkeypatch, [True])
     hook._on_restored = lambda: done.append("on_restored")
     hook._sanity_count = WinInputHook.SANITY_CHECK_STRIKES - 1
     hook._callback_seen = False
@@ -293,8 +297,82 @@ def test_our_own_desktop_is_the_ordinary_case(monkeypatch):
     assert done == ["uninstall", "install", "release", "on_restored"]
 
 
+WTS_CURRENT_SESSION = 0xFFFFFFFF
+WTS_SESSION_INFO_EX = 25                # WTSSessionInfoEx
+WTS_ACTIVE, WTS_DISCONNECTED = 0, 4     # SessionState
+WTS_LOCK, WTS_UNLOCK = 0, 1             # SessionFlags
+
+
+class _WtsInfoExLevel1(ctypes.Structure):
+    """WTSINFOEX_LEVEL1_W as far as LogonTime. The later fields are not read;
+    LogonTime is here because it aligns the whole structure to 8 bytes."""
+
+    _fields_ = [
+        ("SessionId", wintypes.ULONG),
+        ("SessionState", ctypes.c_int),
+        ("SessionFlags", wintypes.LONG),
+        ("WinStationName", wintypes.WCHAR * 33),
+        ("UserName", wintypes.WCHAR * 21),
+        ("DomainName", wintypes.WCHAR * 18),
+        ("LogonTime", wintypes.LARGE_INTEGER),
+    ]
+
+
+class _WtsInfoEx(ctypes.Structure):
+    _fields_ = [("Level", wintypes.DWORD), ("Data", _WtsInfoExLevel1)]
+
+
+wtsapi32 = ctypes.WinDLL("wtsapi32")
+wtsapi32.WTSQuerySessionInformationW.argtypes = [
+    wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+    ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD)]
+wtsapi32.WTSQuerySessionInformationW.restype = wintypes.BOOL
+wtsapi32.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+wtsapi32.WTSFreeMemory.restype = None
+
+
+def _session_is_away():
+    """Whether this session is disconnected or locked, so that the input is
+    on Winlogon's desktop. Not asked of OpenInputDesktop, which is what the
+    test below checks; a call that fails is a "no", so that it hides nothing."""
+    buffer, size = ctypes.c_void_p(), wintypes.DWORD()
+    if not wtsapi32.WTSQuerySessionInformationW(
+            None, WTS_CURRENT_SESSION, WTS_SESSION_INFO_EX,
+            ctypes.byref(buffer), ctypes.byref(size)):
+        return False
+    try:
+        info = _WtsInfoEx.from_address(buffer.value).Data
+        return info.SessionState != WTS_ACTIVE or info.SessionFlags == WTS_LOCK
+    finally:
+        wtsapi32.WTSFreeMemory(buffer)
+
+
+@pytest.mark.parametrize("answered, state, flags, away", [
+    pytest.param(True, WTS_DISCONNECTED, WTS_UNLOCK, True, id="disconnected"),
+    pytest.param(True, WTS_ACTIVE, WTS_LOCK, True, id="locked"),
+    pytest.param(True, WTS_ACTIVE, WTS_UNLOCK, False, id="in use"),
+    pytest.param(False, WTS_DISCONNECTED, WTS_LOCK, False, id="call failed"),
+])
+def test_only_a_disconnected_or_locked_session_is_away(
+        monkeypatch, answered, state, flags, away):
+    """A failed call is not away, whatever it left behind: the test below
+    then runs, and a real failure shows."""
+    info = _WtsInfoEx(1, _WtsInfoExLevel1(SessionState=state, SessionFlags=flags))
+
+    def query(_server, _session, _info_class, buffer, _size):
+        buffer._obj.value = ctypes.addressof(info)
+        return answered
+
+    monkeypatch.setattr(wtsapi32, "WTSQuerySessionInformationW", query)
+    monkeypatch.setattr(wtsapi32, "WTSFreeMemory", lambda _p: None)
+    assert _session_is_away() is away
+
+
 def test_the_input_desktop_is_ours_while_the_tests_run():
     """The real call, from the desktop the test runner is on: a handle, so
     the ordinary tick takes the ordinary path."""
+    if _session_is_away():
+        pytest.skip("the session is disconnected or locked, so the input is "
+                    "on another desktop")
     hook = WinInputHook()
     assert hook._input_is_elsewhere() is False
