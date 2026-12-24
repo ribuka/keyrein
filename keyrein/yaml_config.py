@@ -158,10 +158,13 @@ class YamlConfig:
             return _without_held_modifiers(keymap, key)
         return action
 
-    def held_too_long(self, keymap: "Keymap") -> bool:
-        """Say whether the key released now was held too long to count as tapped.
+    def rules_out_tap(self, keymap: "Keymap") -> bool:
+        """Say whether the key released now does not count as tapped.
 
-        A macro does not keep how long a key was held, so its keys never are.
+        A key held too long does not. A macro does not keep how long a key was held,
+        so its keys never are. Nor does a key that a macro pressed and the user
+        releases: a macro ends with a press of the modifiers and layer keys that are
+        still held, which is no new press of the user.
 
         Args:
             keymap: The engine, which has told its `KeyPresses` of the release.
@@ -170,8 +173,10 @@ class YamlConfig:
             Whether it is to do no tap.
         """
         presses = keymap.key_presses
+        if presses.is_playback:
+            return False
         limit_ns = self._file.tapping_term * 1_000_000
-        return not presses.is_playback and presses.held_ns > limit_ns
+        return presses.pressed_by_playback or presses.held_ns > limit_ns
 
     def before_tap(self, keymap: "Keymap", code: int) -> None:
         """Release a modifier that was tapped alone, before its tap is done.
