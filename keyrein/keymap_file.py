@@ -214,6 +214,7 @@ class _KeymapReader(ActionReader):
             if name in found:
                 read(found[name][1])
         self._check_holders_inside()
+        self._check_second_keys()
         self._check_shown()
         return self._result
 
@@ -285,6 +286,17 @@ class _KeymapReader(ActionReader):
             if parse_key(key.value).vk == parse_key(layer.holders[0]).vk:
                 self.report(
                     key, f"{key.value} is the only key that holds layer {layer.name}"
+                )
+
+    def _check_second_keys(self) -> None:
+        """Report a second key that the engine takes for held for a key to come."""
+        holders = [
+            parse_key(key).vk for layer in self._result.layers for key in layer.holders
+        ]
+        for condition, key in self.second_keys:
+            if condition.vk in (*_MODIFIER_KEYS, *holders):
+                self.report(
+                    key, f"{key.value} is held for other keys, so it cannot be in then"
                 )
 
     # -- keys --------------------------------------------------------------

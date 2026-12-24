@@ -293,8 +293,9 @@ class Send:
 class ToggleIme:
     """Turns the IME on when it is off, and off when it is on."""
 
-    #: Two quick presses are two changes, not twice the same one.
-    _one_at_a_time = threading.Lock()
+    #: Held while one is under way. Another press does nothing then: a key held down
+    #: would otherwise add changes faster than a slow application takes them.
+    _under_way = threading.Lock()
 
     def __init__(self, keymap: "Keymap") -> None:
         """Keep the engine.
@@ -319,6 +320,8 @@ class ToggleIme:
         if ime is None:
             logger.warning("No IME to toggle.")
             return
+        if not self._under_way.acquire(blocking=False):
+            return
         # Outside the keyboard hook, as it waits for the application. Not a
         # ThreadedAction: that takes Esc while it runs, and this cannot be stopped.
         threading.Thread(target=self._toggle, args=(ime,), daemon=True).start()
@@ -331,12 +334,14 @@ class ToggleIme:
         Args:
             ime: The IME of the window.
         """
-        with self._one_at_a_time:
+        try:
             is_on = ime.get_status()
             if is_on is None:
                 logger.warning("No IME to toggle.")
             elif not ime.set_status(not is_on):
                 logger.warning("The IME did not take the change.")
+        finally:
+            self._under_way.release()
 
 
 class MinimizeWindow:

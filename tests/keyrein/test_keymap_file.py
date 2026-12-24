@@ -184,6 +184,14 @@ def complaints(
             "keys:\n  H:\n    then:\n      A: {then: {B: C}}",
             "line 4: then cannot be in another then",
         ),
+        *(
+            (
+                (f"keys:\n  F1: {{then: {{{key}: A}}}}\n"
+                "  Muhenkan: {hold: {layer: B}}\nlayers: {B: {keys: {C: D}}}"),
+                f"line 2: {key} is held for other keys, so it cannot be in then",
+            )
+            for key in ("RCtrl", "LWin", "Shift-LAlt", "Muhenkan")
+        ),
         ("keys:\n  H: {date: '%Q'}", "line 2: not a strftime format: %Q"),
         # tap and hold
         (

@@ -328,28 +328,6 @@ def test_a_second_key_must_match_as_it_is_written(keyboard: Start) -> None:
     assert board.tap("Z") == ["Z"]
 
 
-def test_a_modifier_can_be_the_second_key(keyboard: Start) -> None:
-    """It ends the wait, unlike one that is held for the second key."""
-    board = keyboard("keys: {F1: {then: {RCtrl: F2, LCtrl-A: F3}}}")
-    board.tap("F1")
-    assert board.tap("RCtrl") == ["F2"]
-    assert board.tap("A") == ["A"]
-    board.tap("F1")
-    assert board.tap("LCtrl", "A") == ["F3"]
-
-
-def test_a_modifier_that_was_the_second_key_does_not_do_its_tap(
-    keyboard: Start,
-) -> None:
-    """Also when it was held until it repeated. The next time it does."""
-    board = keyboard("keys: {F1: {then: {RCtrl: F2}}, RCtrl: {tap: F3}}")
-    for repeats in (0, 2):
-        board.tap("F1")
-        assert board.down("RCtrl", *["RCtrl"] * repeats) == ["F2"]
-        assert board.up("RCtrl") == []
-        assert board.tap("RCtrl") == ["F3"]
-
-
 def test_a_second_key_can_be_blocked(keyboard: Start) -> None:
     """The application does not see it released either."""
     board = keyboard(TWO_KEYS)
@@ -381,36 +359,7 @@ def test_the_ime_is_toggled(keyboard: Start, before: bool, after: bool) -> None:
     ime = board.keymap.ime_provider = FakeImeProvider(before)
     assert board.tap("F1") == []
     _wait_for(lambda: ime.status is after)
-
-
-def test_two_quick_presses_toggle_the_ime_twice(keyboard: Start) -> None:
-    """The second one starts from what the first one left."""
-
-    class SlowIme(FakeImeProvider):
-        """Takes a moment to answer, and notes each change."""
-
-        def __init__(self, status: bool) -> None:
-            """Start with no change."""
-            super().__init__(status)
-            self.changes: list[bool] = []
-
-        def get_status(self) -> bool | None:
-            """Answer with the state from before the wait."""
-            status = super().get_status()
-            time.sleep(0.02)
-            return status
-
-        def set_status(self, on: bool) -> bool:
-            """Note it."""
-            self.changes.append(on)
-            return super().set_status(on)
-
-    board = keyboard("keys: {F1: {ime: toggle}}")
-    ime = board.keymap.ime_provider = SlowIme(False)
-    board.tap("F1")
-    board.tap("F1")
-    _wait_for(lambda: len(ime.changes) == 2)
-    assert ime.changes == [True, False]
+    _wait_for(lambda: not engine_actions.ToggleIme._under_way.locked())
 
 
 def test_the_ime_of_the_window_at_the_press_is_toggled(
@@ -459,11 +408,12 @@ def test_an_ime_that_cannot_be_toggled_is_told(
     board.keymap.ime_provider = ime
     assert board.tap("F1") == []
     _wait_for(lambda: bool(_warnings(caplog)))
+    _wait_for(lambda: not engine_actions.ToggleIme._under_way.locked())
     assert _warnings(caplog) == [message]
 
 
 def test_an_ime_that_hangs_does_not_hold_up_the_keys(keyboard: Start) -> None:
-    """Windows would take the hook out. Esc still goes to the application."""
+    """Windows would take the hook out. Presses meanwhile are not saved up."""
     answers = threading.Event()
     asked = threading.Event()
 
@@ -481,8 +431,13 @@ def test_an_ime_that_hangs_does_not_hold_up_the_keys(keyboard: Start) -> None:
         assert not answers.is_set()
         assert board.tap("F2") == ["F3"]
         assert board.tap("Escape") == ["Escape"]
+        asked.clear()
+        board.down("F1", "F1", "F1")
+        board.up("F1")
     finally:
         answers.set()
+    _wait_for(lambda: not engine_actions.ToggleIme._under_way.locked())
+    assert not asked.is_set()
 
 
 # -- windows ------------------------------------------------------------------

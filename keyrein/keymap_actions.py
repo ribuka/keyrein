@@ -263,12 +263,14 @@ class ActionReader(NodeReader):
 
     Attributes:
         shown: The lists the actions open, each with where that is written.
+        second_keys: The keys after a first one, each with where it is written.
     """
 
     def __init__(self) -> None:
         """Start with nothing read."""
         super().__init__()
         self.shown: list[tuple[str, Node]] = []
+        self.second_keys: list[tuple[KeyCondition, ScalarNode]] = []
 
     # -- keys --------------------------------------------------------------
 
@@ -552,7 +554,9 @@ class ActionReader(NodeReader):
             The action.
         """
         assignments = []
-        for key, _condition, value in self.keys(node, "then"):
+        for key, condition, value in self.keys(node, "then"):
+            if condition is not None:
+                self.second_keys.append((condition, key))
             if has_item(value, ("then",)):
                 self.report(value, "then cannot be in another then")
                 continue
