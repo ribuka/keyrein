@@ -5,6 +5,7 @@
 - 自分用の設定は `config/keymap.local.yml` に書く。最初は `config/keymap.yml` を写して作る。あれば、こちらだけが読まれる。
 - トレイのメニューの Edit Config で開き、保存してから Reload Config で反映する。
 - 書き間違いがあると、コンソールに行番号と理由がすべて出る。直して反映するまで、前の割り当てが働く。
+- 既定の設定（`config/keymap.yml`）は、書ける動作の見本を兼ねる。左 Win がレイヤーのキーになるなど、ふつうの Windows と変わるところは[既定の設定で変わるキー](#既定の設定で変わるキー)にある。
 - 起動したときに書き間違いがあると、割り当てなしで動く。直して反映するまで、クリップボードの履歴もディスクに保存しない。
 - 文字コードは UTF-8。
 
@@ -61,20 +62,121 @@ layers:
 | `{ime: on}`、`{ime: off}` | IME を ON、OFF にする。何度押しても同じ状態になる |
 | `[…, …]` | 上の動作を、書いた順に続けて行う |
 | `block` | 何もしない。キーはアプリに届かない |
+| `{ime: toggle}` | IME が ON なら OFF に、OFF なら ON にする。押し続けても 1 回だけ。状態が分からないときは何もせず、コンソールに出す |
+| `{then: {C: Ctrl-C, V: Ctrl-V}}` | 2 打目のキーを待つ。待っている間、`Main: X` のように名前が出る |
+| `{show: …}` | 一覧の窓を開く（[一覧の窓](#一覧の窓)） |
+| `{move_window: left, distance: 20}` | 前面のウィンドウを動かす。向きは `left`、`right`、`up`、`down`。`distance` はピクセル数か、ほかのウィンドウか画面の端まで動く `to_edge`。省略すると 10 |
+| `{snap_window: left}` | 前面のウィンドウを画面の半分にそろえる。`left`、`right`、`top`、`bottom`、画面全体の `full` |
+| `minimize_window` | 前面のウィンドウを最小化する |
+| `{activate_window: "chrome"}` | そのアプリのウィンドウを前に出す |
+| `{activate_app: "chrome", launch: chrome.exe}` | 前に出す。もう前にあれば次のウィンドウへ移り、なければ `launch` を起動する。`reverse: true` を足すと、逆の順に移る。`launch` と `reverse` は省略できる |
+| `record_macro`、`play_macro` | キー入力の記録の開始と終了、再生 |
+| `{balloon: 文字}` | 文字を 2 秒間、入力位置の近くに出す |
+| `report_caret` | 入力位置をどう読み取ったかをコンソールに出す。窓の開く位置がおかしいときに使う |
 | `{tap: …, hold: {layer: 名前}}` | 押している間はレイヤーを有効にし、単押しでは `tap` の動作をする。`tap` は省略できる |
+| `{tap: …}` | 修飾キーだけに書ける。単押しでは `tap` の動作をし、押している間は元の修飾キーのまま働く |
 
-- `{tap: …, hold: …}` は、最上位の `keys` の、修飾キーを付けていないキーにだけ書ける。
+- `[…, …]` の中に書けるのは、キー、`text`、`date`、`ime: on`、`ime: off` だけ。
+- `then` の 2 打目は、書いたとおりに押したときだけ働く。レイヤーのキーは離してから押す。書いていないキーを押すと、待つのをやめる。そのキーはアプリに届かない。2 打目には、`RCtrl` のような修飾キーだけのキーと、レイヤーを出すキーは書けない（`Ctrl-C` は書ける）。`then` の中に `then` も書けない。
+- アプリの名前は、exe の名前から `.exe` を除いたもの。`"code|chrome"` のように `|` で並べられ、`*` は何文字にでも合う。大文字と小文字は区別しない。
+- `hold` は、最上位の `keys` の、修飾キーを付けていないキーにだけ書ける。
+- `Shift-RCtrl: {tap: …}` のように、修飾キーを先に押しておく単押しも書ける。
 - 単押しは、ほかのキーを打たずに離すこと。押していた時間は問わない。間にクリックやホイールの操作があると、単押しにはならない。
 
 ## レイヤー
 
-- 4 個まで作れる。1 つのレイヤーを出すキーは 2 個まで。左右の Windows キーは使えない。
+- 4 個まで作れる。1 つのレイヤーを出すキーは 2 個まで。
+- Windows キーも使える。Win+E などのショートカットは効かなくなる。Win+L（画面のロック）と Win+G（Game Bar）は Windows が先に受け取るので、そのまま働く。
 - レイヤーの中で Shift、Ctrl、Alt、Win を一緒に押すと、送るキーにも付く。上の例では、無変換 + Shift + H が Shift + 左になる。
   - 文字、日付、IME、続けて行う動作は、修飾キーを押していても同じ動作をする。
   - `Shift-V: Ctrl-V` のように修飾キーを付けて書いた割り当てが優先される。
 - 2 つのキーで同じレイヤーを出すときは、そのキー自身もレイヤーの中に書ける。もう一方を押している間に押すと働く。
 - 2 つのレイヤーを同時に押している間は、どちらも働かない。
 - レイヤーの外の `keys` には、修飾キーは引き継がれない。`H: Left` と書いても、Shift + H は変わらない。
+
+## キーの入れ替え
+
+```yaml
+replace:
+  RAlt: Apps                  # 右 Alt をメニューキーとして扱う
+  RWin: (255)                 # 右 Win を何もしないキーにする
+```
+
+- ほかのすべての割り当てより先に働く。上の例では、`keys` に `Apps` の割り当てを書くと、右 Alt でも働く。
+- 左右とも、修飾キーを付けずにキーを 1 つ書く。
+
+## アプリごとの割り当て
+
+```yaml
+keys:
+  LWin: {hold: {layer: Main}}
+
+layers:
+  Main:
+    keys:
+      K: Down
+
+apps:
+  - app: "WindowsTerminal|cmd"
+    keys:
+      Ctrl-W: block
+    layers:
+      Main: {keys: {K: Ctrl-K}}
+  - app: notepad
+    title: "*.md*"            # 並べた条件のすべてに合うときだけ
+    keys:
+      F1: {text: "# "}
+```
+
+- 条件は、次のうち 1 つ以上を書く。大文字と小文字は区別しない。`*` は何文字にでも合う。`focus_path` 以外は、`"cmd|pwsh"` のように `|` で並べられる。
+
+| 条件 | 合わせるもの |
+| --- | --- |
+| `app` | アプリの名前 |
+| `title` | ウィンドウのタイトル |
+| `class_name` | ウィンドウのクラス名 |
+| `focus_path` | 入力欄までの道筋。コンソールの Focus path に出る。例：`"*/Edit(*)"` |
+
+- 最上位の割り当てより優先される。複数の項目に合うときは、下に書いたものほど強い。
+- 同じキーの最上位の `tap` にも代わる。`RCtrl: F1` と書いたアプリでは、最上位の `RCtrl: {tap: …}` は働かない。
+- `Ctrl-K` と `LCtrl-K` のように、片方だけが左右を書いているときは、実際に押した側に合うもののうち、強いほうが働く。最上位が `Ctrl-K`、`apps` が `LCtrl-K` なら、右 Ctrl + K と、両方の Ctrl + K は最上位のまま。
+- `layers` には、最上位で作ったレイヤーの `keys` だけを書ける。`hold` は書けない。
+- 修飾キーを付けて書いた割り当ては、どこに書いたものでも、修飾キーの引き継ぎより優先される。最上位の `Main` に `Ctrl-K` があれば、上の例のターミナルでも、レイヤー + Ctrl + K はそちらが働く。
+
+## 一覧の窓
+
+```yaml
+snippets:                     # 定型文。text か date のどちらかを書く
+  - {icon: 📧, text: me@example.com}
+  - {icon: 🕒, label: 今日の日付, date: "%Y-%m-%d"}
+
+clipboard_tools: [quote, upper_case]
+
+keys:
+  Ctrl-Alt-V: {show: clipboard_history}
+  Ctrl-Alt-P:
+    show:                     # 左右のキーでページを移る
+      貼り付け: [clipboard_history, snippets, clipboard_tools]
+      移動: [windows, browser_tabs]
+```
+
+- 文字を打って絞り込み、Enter で選ぶ。
+- `icon` と `label` は省略できる。`label` を省くと、`text` か `date` に書いたものが出る。
+
+| 一覧 | 中身と、選んだときの動作 |
+| --- | --- |
+| `clipboard_history` | クリップボードの履歴。貼り付ける |
+| `snippets` | 定型文。貼り付ける |
+| `clipboard_tools` | クリップボードの文字の変換。`quote`（行頭に `> `）、`unindent`（全部の行に共通の字下げを取る）、`upper_case`（大文字）、`half_width`（半角）、`full_width`（全角） |
+| `key_bindings` | いま有効な割り当て。実行する |
+| `actions` | `config/extensions/` に置いた動作。実行する |
+| `applications` | アプリ。起動する |
+| `bookmarks` | ブラウザーのブックマーク。開く |
+| `controls` | 前面のウィンドウのボタンなど。押す |
+| `windows` | 開いているウィンドウ。前に出す |
+| `browser_tabs` | ブラウザーのタブ。移る |
+
+- 単独で `{show: 一覧}` と書けるのは、上の 3 つだけ。ほかはページに入れる。
 
 ## クリップボードの履歴
 
@@ -84,6 +186,20 @@ clipboard_history:
   max_items: 1000             # 残す件数
   max_data_size: 10485760     # 1 件の大きさの上限（バイト）
 ```
+
+## 既定の設定で変わるキー
+
+既定の設定は、元にした Keyhac の既定の設定と同じ割り当てにしてある。ふつうの Windows と変わるのは次のところ。戻すには、`config/keymap.local.yml` から右の行を消す。
+
+| キー | 変わること | 消す行 |
+| --- | --- | --- |
+| 左 Win | レイヤー `Main` を出す。Win+E などは効かない（Win+L と Win+G は働く） | `keys` の `LWin: …` |
+| 右 Win | 何もしない | `replace` の `RWin: …` |
+| 右 Alt | メニューキーになる | `replace` の `RAlt: …` |
+| 右 Ctrl の単押し | ターミナルを前に出す。なければ起動する | `keys` の `RCtrl: …` と `Shift-RCtrl: …` |
+
+- `replace` のように、中の行をすべて消したときは、見出しの行も消す。
+- 左 Win を戻しても `Main` を使うには、`LWin` を `Muhenkan`（無変換）や `CapsLock` に書き換える。
 
 ## 書けないこと
 

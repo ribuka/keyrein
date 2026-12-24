@@ -399,6 +399,7 @@ stable	method	Window.maximize	[["self", "pk", null]]
 stable	method	Window.minimize	[["self", "pk", null]]
 stable	property	Window.native	ro
 stable	property	Window.pid	ro
+stable	method	Window.request_minimize	[["self", "pk", null]]
 stable	method	Window.restore	[["self", "pk", null]]
 stable	method	Window.set_frame	[["self", "pk", null], ["x", "pk", null], ["y", "pk", null], ["w", "pk", "None"], ["h", "pk", "None"]]
 stable	property	Window.title	ro

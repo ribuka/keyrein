@@ -17,7 +17,8 @@ YAML で設定を書く、Windows 用のキーボードカスタマイズアプ�
 uv run --no-dev keyrein
 ```
 
-- 最初は `config/keymap.yml` の割り当てで動く。自分用にするには、`config/keymap.local.yml` に写して起動し直す。その後は、トレイのメニューの Edit Config で編集し、Reload Config で反映する。
+- 最初は `config/keymap.yml` の割り当てで動く。左 Win がレイヤーのキーになり、Win+E などのショートカットは効かなくなる。右 Win は何もしないキー、右 Alt はメニューキーになるので、右 Alt を AltGr として使う人は注意（[元に戻す方法](docs/keymap.md#既定の設定で変わるキー)）。
+- 自分用にするには、`config/keymap.local.yml` に写して起動し直す。その後は、トレイのメニューの Edit Config で編集し、Reload Config で反映する。
 
 ## 文書
 

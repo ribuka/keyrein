@@ -1,100 +1,51 @@
-"""The key assignment file: its format, and the check of a whole file.
+"""The key assignment file: its sections, and the check of a whole file.
 
 What the engine does with it is in ``yaml_config``. How to write one is in
 ``docs/keymap.md``, and why it looks this way in ``docs/spec/keymap.md``.
 """
 
-import datetime
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
+from yaml.nodes import MappingNode, Node, ScalarNode
 
 from desktop_io.key import KeyCondition
 from desktop_io.vk import WIN_VK
 from keyrein.key_expressions import parse_key
-from keyrein.yaml_nodes import NodeReader, Problem, YamlSyntaxError, line_of, parse
+from keyrein.keymap_actions import (
+    ActionReader,
+    Assignment,
+    Block,
+    Date,
+    Text,
+    has_item,
+)
+from keyrein.yaml_nodes import Problem, YamlSyntaxError, line_of, parse
 
 #: The engine has this many modifiers that no application sees.
 MAX_LAYERS = 4
 #: The engine tells the keys that hold a layer apart as a left and a right one.
 MAX_HOLDERS = 2
 
+#: The clipboard tools there are.
+TOOLS = ("quote", "unindent", "upper_case", "half_width", "full_width")
+
+_MODIFIER_KEYS = tuple(
+    WIN_VK[side + name]
+    for name in ("SHIFT", "CONTROL", "MENU", "WIN")
+    for side in ("L", "R")
+)
 _WINDOWS_KEYS = (WIN_VK["LWIN"], WIN_VK["RWIN"])
-_IME_KEYS = {"on": "Kana", "off": "Eisu"}
 _BLOCK = "block"
-_STEP_KINDS = ("text", "date", "ime")
-_HOLD_KINDS = ("tap", "hold")
-
-
-@dataclass(frozen=True)
-class Keystroke:
-    """Sends a key.
-
-    Attributes:
-        key: The key expression.
-    """
-
-    key: str
-
-
-@dataclass(frozen=True)
-class Text:
-    """Types text as it is.
-
-    Attributes:
-        text: The text.
-    """
-
-    text: str
-
-
-@dataclass(frozen=True)
-class Date:
-    """Types the date and time of the key press.
-
-    Attributes:
-        format: A ``strftime`` format.
-    """
-
-    format: str
-
-
-Step = Keystroke | Text | Date
-
-
-@dataclass(frozen=True)
-class Steps:
-    """Does several things in order.
-
-    Attributes:
-        steps: What to do.
-    """
-
-    steps: tuple[Step, ...]
-
-
-@dataclass(frozen=True)
-class Block:
-    """Keeps the key from the application."""
-
-
-#: A key on its own is not a ``Steps``: in a layer it takes held modifiers along.
-Action = Keystroke | Steps | Block
-
-
-@dataclass(frozen=True)
-class Assignment:
-    """What one key does.
-
-    Attributes:
-        key: The key expression as written.
-        action: What it does.
-    """
-
-    key: str
-    action: Action
+_HOLD_ITEMS = ("tap", "hold")
+#: The conditions of ``apps``, with what `Keymap.define_keytable` calls them.
+_CONDITIONS = {
+    "app": "app",
+    "title": "title",
+    "class_name": "class_name",
+    "focus_path": "focus_path_pattern",
+}
 
 
 @dataclass
@@ -129,20 +80,60 @@ class ClipboardSettings:
     max_data_size: int | None = None
 
 
+@dataclass(frozen=True)
+class Snippet:
+    """Text to choose from a list.
+
+    Attributes:
+        icon: What to show before it.
+        label: What to show for it.
+        content: What to paste.
+    """
+
+    icon: str
+    label: str
+    content: Text | Date
+
+
+@dataclass
+class AppKeys:
+    """Assignments in effect in some windows only.
+
+    Attributes:
+        conditions: Which windows, as arguments of `Keymap.define_keytable`.
+        assignments: What keys do outside the layers.
+        taps: What modifiers do when tapped alone.
+        layers: What keys do in a layer, by its name.
+    """
+
+    conditions: dict[str, str]
+    assignments: list[Assignment] = field(default_factory=list)
+    taps: list[Assignment] = field(default_factory=list)
+    layers: dict[str, list[Assignment]] = field(default_factory=dict)
+
+
 @dataclass
 class KeymapFile:
     """A key assignment file without mistakes.
 
     Attributes:
+        replacements: The keys taken for another key, with that one.
         assignments: What keys do outside the layers.
-        taps: What the keys that hold a layer do when tapped alone.
+        taps: What modifiers, and the keys that hold a layer, do when tapped alone.
         layers: The layers in the order of the file.
+        apps: The assignments for some windows, the strongest last.
+        snippets: The texts to choose from.
+        tools: The clipboard tools to choose from, some of ``TOOLS``.
         clipboard: The clipboard history settings.
     """
 
+    replacements: dict[str, str] = field(default_factory=dict)
     assignments: list[Assignment] = field(default_factory=list)
     taps: list[Assignment] = field(default_factory=list)
     layers: list[Layer] = field(default_factory=list)
+    apps: list[AppKeys] = field(default_factory=list)
+    snippets: list[Snippet] = field(default_factory=list)
+    tools: list[str] = field(default_factory=list)
     clipboard: ClipboardSettings = ClipboardSettings()
 
 
@@ -189,7 +180,7 @@ def read_keymap_file(path: Path) -> KeymapFile:
     return result
 
 
-class _KeymapReader(NodeReader):
+class _KeymapReader(ActionReader):
     """Turns the nodes of one file into a `KeymapFile`."""
 
     def __init__(self) -> None:
@@ -197,6 +188,8 @@ class _KeymapReader(NodeReader):
         super().__init__()
         self._result = KeymapFile()
         self._layer_keys: list[tuple[Layer, ScalarNode]] = []
+        self._replaced: dict[int, int] = {}  # key code: line
+        self._listed: set[str] = set()  # the lists with something in them
 
     def read(self, root: Node) -> KeymapFile:
         """Read the whole file.
@@ -208,9 +201,13 @@ class _KeymapReader(NodeReader):
             The result, to be used only when no problem was reported.
         """
         sections = {
-            # The layers first: the keys refer to them.
+            # What the others refer to comes first.
             "layers": self._read_layers,
+            "replace": self._read_replace,
             "keys": self._read_keys,
+            "apps": self._read_apps,
+            "snippets": self._read_snippets,
+            "clipboard_tools": self._read_tools,
             "clipboard_history": self._read_clipboard_history,
         }
         found = self.fields(root, "the file", sections)
@@ -218,6 +215,8 @@ class _KeymapReader(NodeReader):
             if name in found:
                 read(found[name][1])
         self._check_holders_inside()
+        self._check_second_keys()
+        self._check_shown()
         return self._result
 
     # -- layers ------------------------------------------------------------
@@ -244,8 +243,7 @@ class _KeymapReader(NodeReader):
             The layer, without the keys that hold it.
         """
         layer = Layer(name)
-        what = f"layer {name}"
-        found = self.fields(node, what, ("keys", "unlisted"))
+        found = self.fields(node, f"layer {name}", ("keys", "unlisted"))
         if "unlisted" in found:
             value = found["unlisted"][1]
             unlisted = self.text(value, "unlisted")
@@ -253,16 +251,30 @@ class _KeymapReader(NodeReader):
                 self.report(value, f"unlisted must be block or pass: {unlisted}")
             layer.blocks_unlisted = unlisted == _BLOCK
         if "keys" in found:
-            for key, condition, value in self._keys(found["keys"][1], f"keys of {what}"):
-                if self._is_hold(value):
-                    self.report(value, "tap and hold can only be in the top-level keys")
-                else:
-                    self._assign(layer.assignments, key, value)
-                if condition is not None:
-                    self._layer_keys.append((layer, key))
+            layer.assignments = self._layer_assignments(layer, found["keys"][1])
         elif isinstance(node, MappingNode):
-            self.report(node, f"{what} has no keys")
+            self.report(node, f"layer {name} has no keys")
         return layer
+
+    def _layer_assignments(self, layer: Layer, node: Node) -> list[Assignment]:
+        """Read what keys do in a layer.
+
+        Args:
+            layer: The layer.
+            node: The list of assignments.
+
+        Returns:
+            The assignments.
+        """
+        assignments: list[Assignment] = []
+        for key, condition, value in self.keys(node, f"keys of layer {layer.name}"):
+            if has_item(value, _HOLD_ITEMS):
+                self.report(value, "tap and hold cannot be in a layer")
+            else:
+                self._assign(assignments, key, value)
+            if condition is not None:
+                self._layer_keys.append((layer, key))
+        return assignments
 
     def _check_holders_inside(self) -> None:
         """Report a layer that assigns the only key holding it.
@@ -277,7 +289,37 @@ class _KeymapReader(NodeReader):
                     key, f"{key.value} is the only key that holds layer {layer.name}"
                 )
 
+    def _check_second_keys(self) -> None:
+        """Report a second key that the engine takes for held for a key to come."""
+        holders = [
+            parse_key(key).vk for layer in self._result.layers for key in layer.holders
+        ]
+        for condition, key in self.second_keys:
+            if condition.vk in (*_MODIFIER_KEYS, *holders):
+                self.report(
+                    key, f"{key.value} is held for other keys, so it cannot be in then"
+                )
+
     # -- keys --------------------------------------------------------------
+
+    def _read_replace(self, node: Node) -> None:
+        """Read the ``replace`` section.
+
+        Args:
+            node: Its value.
+        """
+        for key, condition, value in self.keys(node, "replace"):
+            if condition is not None:
+                self._replaced[condition.vk] = line_of(key)
+            if condition is not None and condition.mod:
+                self.report(key, "only a key without modifiers can be replaced")
+            if self.text(value, "a key to replace with") is None:
+                continue
+            assert isinstance(value, ScalarNode)
+            other = self.condition(value)
+            if other is not None and other.mod:
+                self.report(value, "a key can only be replaced with one key")
+            self._result.replacements[key.value] = value.value
 
     def _read_keys(self, node: Node) -> None:
         """Read the top-level ``keys`` section.
@@ -285,36 +327,12 @@ class _KeymapReader(NodeReader):
         Args:
             node: Its value.
         """
-        for key, condition, value in self._keys(node, "keys"):
-            if self._is_hold(value):
+        for key, condition, value in self.keys(node, "keys"):
+            if has_item(value, _HOLD_ITEMS):
+                self._read_tap(self._result.taps, key, condition, value)
                 self._read_hold(key, condition, value)
             else:
                 self._assign(self._result.assignments, key, value)
-
-    def _keys(
-        self, node: Node, what: str
-    ) -> list[tuple[ScalarNode, KeyCondition | None, Node]]:
-        """Read a list of assignments, each to a key of its own.
-
-        Args:
-            node: The list.
-            what: What it is, for the message.
-
-        Returns:
-            The node of each key, the key it names, and the node of its value. A
-            wrong key names None; its value is still to be checked.
-        """
-        lines: dict[KeyCondition, int] = {}
-        found = []
-        for key, value in self.items(node, what):
-            condition = self._condition(key)
-            if condition is not None and condition in lines:
-                line = lines[condition]
-                self.report(key, f"{key.value} is already assigned on line {line}")
-            elif condition is not None:
-                lines[condition] = line_of(key)
-            found.append((key, condition, value))
-        return found
 
     def _assign(
         self, assignments: list[Assignment], key: ScalarNode, value: Node
@@ -326,80 +344,66 @@ class _KeymapReader(NodeReader):
             key: The key.
             value: The action.
         """
-        action = self._action(value)
+        action = self.action(value)
         if action is not None:
             assignments.append(Assignment(key.value, action))
 
-    def _condition(self, key: ScalarNode) -> KeyCondition | None:
-        """Read a key expression.
-
-        Args:
-            key: The node.
-
-        Returns:
-            The key, or None when it is wrong.
-        """
-        try:
-            return parse_key(key.value)
-        except ValueError as error:
-            self.report(key, str(error))
-            return None
-
-    @staticmethod
-    def _is_hold(node: Node) -> bool:
-        """Say whether a value gives a key a second role.
-
-        Args:
-            node: The value of a key.
-
-        Returns:
-            Whether it has a ``tap`` or a ``hold``.
-        """
-        return isinstance(node, MappingNode) and any(
-            name.value in _HOLD_KINDS
-            for name, _value in node.value
-            if isinstance(name, ScalarNode)
-        )
-
-    def _read_hold(
-        self, key: ScalarNode, condition: KeyCondition | None, node: Node
+    def _read_tap(
+        self,
+        taps: list[Assignment],
+        key: ScalarNode,
+        condition: KeyCondition | None,
+        node: Node,
     ) -> None:
-        """Read a key that holds a layer.
+        """Read what a key does when it is tapped alone.
 
         Args:
+            taps: Where to add it.
             key: The key.
             condition: The key it names; None when it is wrong.
             node: Its ``tap`` and ``hold``.
         """
-        if condition is not None and condition.mod:
-            self.report(key, "a key with modifiers cannot have a tap or a hold")
-        elif condition is not None and condition.vk in _WINDOWS_KEYS:
-            self.report(key, "a Windows key cannot hold a layer")
-        found = self.fields(node, f"tap and hold of {key.value}", _HOLD_KINDS)
+        found = self.fields(node, f"tap and hold of {key.value}", _HOLD_ITEMS)
         if "tap" in found:
-            self._read_tap(key, found["tap"][1])
-        if "hold" not in found:
-            self.report(node, "tap needs a hold beside it")
+            tap = found["tap"][1]
+            action = self.action(tap)
+            if isinstance(action, Block):
+                self.report(tap, "tap cannot be block; leave it out")
+            elif action is not None:
+                taps.append(Assignment(key.value, action))
+        is_modifier = condition is None or condition.vk in _MODIFIER_KEYS
+        if "hold" not in found and not is_modifier:
+            self.report(node, "only Ctrl, Shift, Alt and Win can have a tap alone")
+
+    def _read_hold(
+        self, key: ScalarNode, condition: KeyCondition | None, node: Node
+    ) -> None:
+        """Read which layer a key holds.
+
+        Args:
+            key: The key.
+            condition: The key it names; None when it is wrong.
+            node: Its ``tap`` and ``hold``, of which the names were checked.
+        """
+        hold = next((value for name, value in node.value if name.value == "hold"), None)
+        if hold is None:
             return
-        layer = self._held_layer(found["hold"][1])
+        if condition is not None and condition.mod:
+            self.report(key, "a key with modifiers cannot hold a layer")
+        # Another key can be swapped with this one, and then holds the layer.
+        if (
+            condition is not None
+            and condition.vk in _WINDOWS_KEYS
+            and condition.vk in self._replaced
+        ):
+            line = self._replaced[condition.vk]
+            self.report(key, f"{key.value} is already replaced on line {line}")
+        layer = self._held_layer(hold)
         if layer is None or condition is None:
             return
         if len(layer.holders) == MAX_HOLDERS:
             self.report(key, f"only {MAX_HOLDERS} keys can hold a layer: {layer.name}")
         layer.holders.append(key.value)
-
-    def _read_tap(self, key: ScalarNode, node: Node) -> None:
-        """Read what a key does when it is tapped alone.
-
-        Args:
-            key: The key.
-            node: The action.
-        """
-        action = self._action(node)
-        if isinstance(action, Block):
-            self.report(node, "tap cannot be block; leave it out")
-        elif action is not None:
-            self._result.taps.append(Assignment(key.value, action))
 
     def _held_layer(self, node: Node) -> Layer | None:
         """Read which layer a ``hold`` names.
@@ -417,110 +421,148 @@ class _KeymapReader(NodeReader):
             return None
         value = found["layer"][1]
         name = self.text(value, "layer")
-        layers = {layer.name: layer for layer in self._result.layers}
-        if name is not None and name not in layers:
-            self.report(value, f"unknown layer: {name}")
-        return layers.get(name or "")
+        return self._defined_layer(value, name) if name is not None else None
 
-    # -- actions -----------------------------------------------------------
-
-    def _action(self, node: Node) -> Action | None:
-        """Read what a key does.
+    def _defined_layer(self, node: Node, name: str) -> Layer | None:
+        """Look up a layer.
 
         Args:
-            node: The value of a key.
+            node: Where its name is written.
+            name: The name.
 
         Returns:
-            The action, or None when it is wrong.
+            The layer, or None when there is none of that name.
         """
-        if isinstance(node, ScalarNode):
-            return Block() if node.value == _BLOCK else self._keystroke(node)
-        if not isinstance(node, SequenceNode):
-            step = self._step(node)
-            return Steps((step,)) if step is not None else None
-        if not node.value:
-            self.report(node, "the list is empty")
-            return None
-        steps = [self._step(item) for item in node.value]
-        good = tuple(step for step in steps if step is not None)
-        return Steps(good) if len(good) == len(steps) else None
+        for layer in self._result.layers:
+            if layer.name == name:
+                return layer
+        self.report(node, f"unknown layer: {name}")
+        return None
 
-    def _step(self, node: Node) -> Step | None:
-        """Read one thing to send.
+    # -- apps --------------------------------------------------------------
+
+    def _read_apps(self, node: Node) -> None:
+        """Read the ``apps`` section.
 
         Args:
-            node: A key, or one of ``text``, ``date`` and ``ime``.
-
-        Returns:
-            The step, or None when it is wrong.
+            node: Its value.
         """
-        if isinstance(node, ScalarNode):
-            if node.value == _BLOCK:
-                self.report(node, "block cannot be in a list")
-                return None
-            return self._keystroke(node)
-        if isinstance(node, SequenceNode):
-            self.report(node, "a list cannot be in a list")
-            return None
-        readers = {
-            "text": lambda text, _node: Text(text),
-            "date": self._date,
-            "ime": self._ime,
-        }
-        found = self.fields(node, "an action", _STEP_KINDS)
-        if len(found) != 1:
-            # An unknown item was reported already.
-            if found or not node.value:
-                self.report(node, f"an action is one of {', '.join(_STEP_KINDS)}")
-            return None
-        ((kind, (_name, value)),) = found.items()
-        text = self.text(value, kind)
-        return readers[kind](text, value) if text is not None else None
+        for item in self.sequence(node, "apps"):
+            found = {
+                name: value
+                for name, (_name, value) in self.fields(
+                    item, "apps", (*_CONDITIONS, "keys", "layers")
+                ).items()
+            }
+            app = AppKeys(self._conditions(item, found))
+            if "keys" in found:
+                self._read_app_keys(app, found["keys"])
+            if "layers" in found:
+                self._read_app_layers(app, found["layers"])
+            if isinstance(item, MappingNode) and not {"keys", "layers"} & {*found}:
+                self.report(item, "an item of apps needs keys or layers")
+            self._result.apps.append(app)
 
-    def _keystroke(self, node: ScalarNode) -> Keystroke | None:
-        """Read a key to send.
+    def _conditions(self, node: Node, found: dict[str, Node]) -> dict[str, str]:
+        """Read which windows an item of ``apps`` is for.
 
         Args:
-            node: The key.
+            node: The item.
+            found: What it has, by name.
 
         Returns:
-            The step, or None when it is wrong.
+            The arguments for `Keymap.define_keytable`.
         """
-        if self.text(node, "an action") is None or self._condition(node) is None:
-            return None
-        return Keystroke(node.value)
+        written = [name for name in _CONDITIONS if name in found]
+        if isinstance(node, MappingNode) and not written:
+            names = ", ".join(_CONDITIONS)
+            self.report(node, f"an item of apps needs one of {names}")
+        texts = {_CONDITIONS[name]: self.text(found[name], name) for name in written}
+        return {name: text for name, text in texts.items() if text is not None}
 
-    def _date(self, text: str, node: Node) -> Date | None:
-        """Check a date format by using it.
+    def _read_app_keys(self, app: AppKeys, node: Node) -> None:
+        """Read what keys do in some windows.
 
         Args:
-            text: The format.
-            node: Where it is written.
-
-        Returns:
-            The step, or None when Python refuses the format.
+            app: Where to add it.
+            node: The list of assignments.
         """
-        try:
-            datetime.datetime.now().strftime(text)
-        except ValueError:
-            self.report(node, f"not a strftime format: {text}")
-            return None
-        return Date(text)
+        for key, condition, value in self.keys(node, "keys of apps"):
+            if has_item(value, ("hold",)):
+                self.report(value, "hold can only be in the top-level keys")
+            elif has_item(value, _HOLD_ITEMS):
+                self._read_tap(app.taps, key, condition, value)
+            else:
+                self._assign(app.assignments, key, value)
 
-    def _ime(self, text: str, node: Node) -> Keystroke | None:
-        """Read the state to put the IME in.
+    def _read_app_layers(self, app: AppKeys, node: Node) -> None:
+        """Read what keys do in the layers in some windows.
 
         Args:
-            text: The state.
-            node: Where it is written.
-
-        Returns:
-            The step, or None when there is no such state.
+            app: Where to add it.
+            node: The layers.
         """
-        if text not in _IME_KEYS:
-            self.report(node, f"ime must be on or off: {text}")
-            return None
-        return Keystroke(_IME_KEYS[text])
+        for name, value in self.fields(node, "layers of apps").values():
+            layer = self._defined_layer(name, name.value)
+            found = self.fields(value, f"layer {name.value} of apps", ("keys",))
+            if "keys" in found:
+                app.layers[name.value] = self._layer_assignments(
+                    # The keys of a layer that is not there are checked as well.
+                    layer or Layer(name.value),
+                    found["keys"][1],
+                )
+            elif isinstance(value, MappingNode) and not value.value:
+                self.report(value, f"layer {name.value} of apps has no keys")
+
+    # -- lists to choose from ----------------------------------------------
+
+    def _read_snippets(self, node: Node) -> None:
+        """Read the ``snippets`` section.
+
+        Args:
+            node: Its value.
+        """
+        for item in self.sequence(node, "snippets"):
+            self._listed.add("snippets")
+            found = self.fields(item, "a snippet", ("icon", "label", "text", "date"))
+            texts = {
+                name: self.text(value, name) for name, (_name, value) in found.items()
+            }
+            if ("text" in found) == ("date" in found):
+                if isinstance(item, MappingNode):
+                    self.report(item, "a snippet needs either a text or a date")
+                continue
+            content = (
+                Text(texts["text"] or "")
+                if "text" in found
+                else self.date(texts["date"] or "", found["date"][1])
+            )
+            if content is None:
+                continue
+            label = texts.get("label") or texts.get("text") or texts.get("date") or ""
+            self._result.snippets.append(
+                Snippet(texts.get("icon") or "", label, content)
+            )
+
+    def _read_tools(self, node: Node) -> None:
+        """Read the ``clipboard_tools`` section.
+
+        Args:
+            node: Its value.
+        """
+        for item in self.sequence(node, "clipboard_tools"):
+            self._listed.add("clipboard_tools")
+            name = self.text(item, "a clipboard tool")
+            if name is not None and name not in TOOLS:
+                self.report(item, f"unknown clipboard tool: {name}")
+            elif name is not None:
+                self._result.tools.append(name)
+
+    def _check_shown(self) -> None:
+        """Report the opening of a list that has nothing in it."""
+        for name, node in self.shown:
+            if name in ("snippets", "clipboard_tools") and name not in self._listed:
+                self.report(node, f"there are no {name} to show")
 
     # -- clipboard_history -------------------------------------------------
 
@@ -537,43 +579,12 @@ class _KeymapReader(NodeReader):
                 node, "clipboard_history", known
             ).items()
         }
+        counts = {
+            name: self.count(found[name], name) for name in known[1:] if name in found
+        }
+        persist = found.get("persist")
         self._result.clipboard = ClipboardSettings(
-            persist=self._switch(found.get("persist"), "persist"),
-            max_items=self._count(found.get("max_items"), "max_items"),
-            max_data_size=self._count(found.get("max_data_size"), "max_data_size"),
+            persist=self.switch(persist, "persist") if persist is not None else None,
+            max_items=counts.get("max_items"),
+            max_data_size=counts.get("max_data_size"),
         )
-
-    def _switch(self, node: Node | None, what: str) -> bool | None:
-        """Read ``true`` or ``false``.
-
-        Args:
-            node: The value; None when it is not written.
-            what: What it is, for the message.
-
-        Returns:
-            The value, or None when it is wrong or not written.
-        """
-        text = self.text(node, what) if node is not None else None
-        if node is None or text is None:
-            return None
-        if text not in ("true", "false"):
-            self.report(node, f"{what} must be true or false: {text}")
-        return text == "true"
-
-    def _count(self, node: Node | None, what: str) -> int | None:
-        """Read a whole number above zero.
-
-        Args:
-            node: The value; None when it is not written.
-            what: What it is, for the message.
-
-        Returns:
-            The number, or None when it is wrong or not written.
-        """
-        text = self.text(node, what) if node is not None else None
-        if node is None or text is None:
-            return None
-        if not (text.isascii() and text.isdigit() and int(text) > 0):
-            self.report(node, f"{what} must be a whole number above 0: {text}")
-            return None
-        return int(text)
