@@ -88,7 +88,7 @@ git config core.hooksPath .githooks
 ## テスト
 
 - 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1923、失敗 0、スキップ 154。
-- RDP の切断中は、`tests/test_win_hook_recovery.py` の 3 件が失敗する。キーの入力がロック画面の側に移るため。接続中に実行する。
+- RDP の切断中と画面のロック中は、`tests/test_win_hook_recovery.py` の `test_the_input_desktop_is_ours_while_the_tests_run` をスキップする。キーの入力がロック画面の側に移り、手元のデスクトップに入力があることを確かめられないため。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテスト。
 - 本家には CI がなく、リリースの前に仮想マシンで全件を実行している（[testing.md](../dev/testing.md)）。
 
