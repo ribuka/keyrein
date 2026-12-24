@@ -14,7 +14,7 @@ from desktop_io.platform.base import Window, WindowProvider
 from desktop_io.vk import get_key_names
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
-from keyrein import key_presses
+from keyrein import double_tap, key_presses
 
 _HOLD_MUTEX = """
 import os, sys
@@ -340,6 +340,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     """
     stopped = Clock()
     monkeypatch.setattr(key_presses, "time", stopped)
+    monkeypatch.setattr(double_tap, "time", stopped)
     return stopped
 
 

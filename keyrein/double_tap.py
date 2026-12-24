@@ -5,6 +5,7 @@ the first one waits for it, until the time is over or another key is pressed.
 """
 
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -22,6 +23,10 @@ if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
 
 logger = log.getLogger("DoubleTap")
+
+#: How long the keys Windows had already can take to come through the hook. It takes
+#: a hook out that needs about this long for one key.
+_CATCH_UP_NS = 300_000_000
 
 
 class TapKey:
@@ -95,14 +100,14 @@ class _Press:
         held: The bits of the modifiers to pass on to a key that is sent.
         at_ns: The time.
         ime: The IME of the window that had the focus.
-        recorded_at: Where it is in the macro being recorded; None when it is not.
+        recorded: The macro it is recorded in, and where; None when it is in none.
     """
 
     key: TapKey
     held: int
     at_ns: int
     ime: "ImeProvider | None"
-    recorded_at: int | None = None
+    recorded: tuple[list[tuple[int, bool]], int] | None = None
 
 
 class TapWait:
@@ -123,6 +128,8 @@ class TapWait:
         self._timer: threading.Timer | None = None
         #: By key code: the action the last press of the key led to, for its repeats.
         self._decided: dict[int, tuple[_Press, object]] = {}
+        #: When keys were sent last that the next one must not overtake.
+        self._sent_at_ns = -_CATCH_UP_NS
         self._resends = False
         self._resent: set[int] = set()
         self._recorded = 0
@@ -141,8 +148,8 @@ class TapWait:
     def resends_press(self, code: int) -> bool:
         """Say whether keyrein is to send a key itself, for want of an assignment.
 
-        A key sent for the tap goes behind those Windows has already. So the key
-        that ended the wait has to go there too, and those pressed while it is held.
+        A key sent for the tap goes behind those Windows has already. So these have
+        to go there too: the key that ended the wait, and those soon after it.
 
         Args:
             code: The virtual key code of the key, of which a press is handled.
@@ -152,7 +159,7 @@ class TapWait:
         """
         if self._resends:
             self._resent.add(code)
-        return code in self._resent
+        return self._is_resent(code)
 
     def resends_release(self, code: int) -> bool:
         """Say whether keyrein is to send the release of a key, as it did the press.
@@ -163,9 +170,23 @@ class TapWait:
         Returns:
             Whether to send it.
         """
-        was_resent = code in self._resent
+        is_resent = self._is_resent(code)
         self._resent.discard(code)
-        return was_resent
+        return is_resent
+
+    def _is_resent(self, code: int) -> bool:
+        """Look up a key that is sent now if it is to be sent.
+
+        Args:
+            code: The virtual key code of the key.
+
+        Returns:
+            Whether keyrein sends its events.
+        """
+        if code not in self._resent:
+            return False
+        self._sent_at_ns = time.monotonic_ns()
+        return True
 
     def repeat_of(self, key: KeyCondition) -> Callable[[], None] | None:
         """Give what a key held down does again, whatever it is assigned by now.
@@ -191,13 +212,13 @@ class TapWait:
             code: The virtual key code of the key, which is no repeat.
             find: Gives what the key is assigned now.
         """
-        self._resent.discard(code)
-        self._resends = bool(self._resent)
         first = self._first
         if first is not None and not self._can_be_second(first, code, find):
-            self._resends = self._resends or first.key.tap is not None
             self._decide(first.key.tap, first)
         self._decided.pop(code, None)
+        self._resent.discard(code)
+        since_ns = self._keymap.key_presses.pressed_at_ns - self._sent_at_ns
+        self._resends = since_ns < _CATCH_UP_NS
         self._recorded = len(self._keymap.replay_buffer.seq)
 
     def _can_be_second(
@@ -230,9 +251,9 @@ class TapWait:
         presses = self._keymap.key_presses
         if presses.is_repeat:
             return
-        is_recorded = len(self._keymap.replay_buffer.seq) > self._recorded
-        recorded_at = self._recorded if is_recorded else None
-        press = _Press(key, held, presses.pressed_at_ns, presses.ime, recorded_at)
+        macro = self._keymap.replay_buffer.seq
+        recorded = (macro, self._recorded) if len(macro) > self._recorded else None
+        press = _Press(key, held, presses.pressed_at_ns, presses.ime, recorded)
         if self._first is not None and self._first.key is key:
             self._decide(key.double_tap, self._first, press)
         else:
@@ -244,6 +265,7 @@ class TapWait:
         self._decided.clear()
         self._resent.clear()
         self._resends = False
+        self._sent_at_ns = -_CATCH_UP_NS
 
     def _wait(self, press: _Press) -> None:
         """Wait for the second press.
@@ -294,10 +316,11 @@ class TapWait:
         if action is None:
             return
         press = presses[-1]
-        if isinstance(action, ToggleIme):
+        self._sent_at_ns = time.monotonic_ns()
+        if isinstance(action, (ToggleIme, KeyTable)):
             # Once per press: the repeats do nothing, whatever the key is by then.
             self._keymap.blocked_keys.add(press.key.code)
-        elif not isinstance(action, KeyTable):  # there the key is a second one
+        else:
             self._decided[press.key.code] = press, action
         if isinstance(action, ToggleRecordingKeys):
             _leave_out_of_macro(self._keymap, presses)
@@ -341,5 +364,8 @@ def _leave_out_of_macro(keymap: "Keymap", presses: Sequence[_Press]) -> None:
     """
     buffer = keymap.replay_buffer
     for press in reversed(presses):
-        if buffer.recording and press.recorded_at is not None:
-            del buffer.seq[press.recorded_at]
+        if not buffer.recording or press.recorded is None:
+            continue
+        macro, index = press.recorded
+        if macro is buffer.seq:  # else another recording was started since
+            del macro[index]
