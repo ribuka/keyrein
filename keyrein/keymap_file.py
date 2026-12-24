@@ -695,21 +695,10 @@ class _KeymapReader(ActionReader):
         term, passing = "tapping_term", "pass_to_remote_desktop"
         found = self.fields(node, "settings", (term, passing))
         if term in found:
-            self._read_tapping_term(term, found[term][1])
+            limit = MAX_TAPPING_TERM
+            milliseconds = self.count(found[term][1], term, maximum=limit)
+            if milliseconds is not None:
+                self._result.tapping_term = milliseconds
         if passing in found:
             is_on = self.switch(found[passing][1], passing)
             self._result.pass_to_remote_desktop = is_on is True
-
-    def _read_tapping_term(self, name: str, node: Node) -> None:
-        """Read how long a key can be held and still count as tapped.
-
-        Args:
-            name: Its name in the file.
-            node: Its value.
-        """
-        term = self.count(node, name)
-        if term is None:
-            return
-        if term > MAX_TAPPING_TERM:
-            self.report(node, f"{name} must be {MAX_TAPPING_TERM} or less: {term}")
-        self._result.tapping_term = term
