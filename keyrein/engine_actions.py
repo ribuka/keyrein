@@ -1,7 +1,6 @@
 """Turns the actions of a key assignment file into values of the engine's key tables."""
 
-import datetime
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from keyhac import actions as keyhac_actions
@@ -11,6 +10,7 @@ from keyhac.core.candidate import Candidate
 from keyhac.core.source import CandidateSource, ChooserPage
 from keyrein.blocked_keys import blocking
 from keyrein.double_tap import TapKey
+from keyrein.key_sequence import Send
 from keyrein.keymap_actions import (
     TOGGLE_IME,
     Action,
@@ -19,19 +19,17 @@ from keyrein.keymap_actions import (
     Balloon,
     Block,
     Command,
-    Date,
     DoubleTap,
     Keystroke,
     MoveWindow,
     Show,
     ShowPages,
     SnapWindow,
-    Step,
     Steps,
     Text,
     Then,
 )
-from keyrein.keymap_file import Snippet
+from keyrein.keymap_file import KeymapFile, Snippet
 from keyrein.toggle_ime import ToggleIme
 
 if TYPE_CHECKING:
@@ -61,25 +59,21 @@ class ActionFactory:
     def __init__(
         self,
         keymap: "Keymap",
-        snippets: Sequence[Snippet],
-        tools: Sequence[str],
+        file: KeymapFile,
         key_of: Callable[[str], tuple[str, int]],
-        tapping_term: int,
     ) -> None:
         """Keep what the actions have in common.
 
         Args:
             keymap: The engine that will run the actions.
-            snippets: The texts to choose from.
-            tools: The names of the clipboard tools to choose from.
+            file: The file, for its settings and lists.
             key_of: Gives the expression and the code of a key as the engine sees it.
-            tapping_term: How long a second tap is awaited, in milliseconds.
         """
         self._key_of = key_of
-        self._tapping_term = tapping_term
+        self._tapping_term = file.tapping_term
         self._keymap = keymap
-        self._snippets = [_snippet(snippet) for snippet in snippets]
-        self._tools = [(_TOOL_ICON, *_TOOLS[name]) for name in tools]
+        self._snippets = [_snippet(snippet) for snippet in file.snippets]
+        self._tools = [(_TOOL_ICON, *_TOOLS[name]) for name in file.tools]
 
     def make(self, action: Action, code: int, name: str) -> object:
         """Make the value for one key.
@@ -261,52 +255,6 @@ def _snippet(snippet: Snippet) -> tuple[str, str, object]:
         else keyhac_actions.DateTimeSnippet(content.format)
     )
     return snippet.icon, snippet.label, value
-
-
-def _now() -> datetime.datetime:
-    """Tell the time.
-
-    Returns:
-        The local time.
-    """
-    return datetime.datetime.now()
-
-
-class Send:
-    """Sends keys and text in one go."""
-
-    def __init__(self, keymap: "Keymap", steps: tuple[Step, ...]) -> None:
-        """Keep what to send.
-
-        Args:
-            keymap: The engine that sends it.
-            steps: What to send, in order.
-        """
-        self._keymap = keymap
-        self._steps = steps
-
-    def __repr__(self) -> str:
-        """Describe it for the log and the list of key bindings.
-
-        Returns:
-            The keys, and the kinds of the rest. Not the text, which can be private.
-        """
-        names = [
-            step.key if isinstance(step, Keystroke) else type(step).__name__.lower()
-            for step in self._steps
-        ]
-        return f"Send({', '.join(names)})"
-
-    def __call__(self) -> None:
-        """Send all of it."""
-        with self._keymap.get_input_context() as context:
-            for step in self._steps:
-                if isinstance(step, Keystroke):
-                    context.send_key(step.key)
-                elif isinstance(step, Text):
-                    context.send_text(step.text)
-                elif isinstance(step, Date):
-                    context.send_text(_now().strftime(step.format))
 
 
 class MinimizeWindow:

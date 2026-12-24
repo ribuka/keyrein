@@ -35,9 +35,7 @@ class KeyTables:
         """
         self._keymap = keymap
         self._file = file
-        self._factory = ActionFactory(
-            keymap, file.snippets, file.tools, self._key, file.tapping_term
-        )
+        self._factory = ActionFactory(keymap, file, self._key)
         self._stand_ins = {
             code: _STAND_INS[code]
             for layer in file.layers
