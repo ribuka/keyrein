@@ -243,7 +243,7 @@ class Keymap(Runtime):
 
         self.config = None                  # what configure() loaded last
         self.blocked_keys = set()           # pressed last without the application seeing it
-        self.key_presses = KeyPresses()     # tells a press from a repeat
+        self.key_presses = KeyPresses()     # what is known of each press
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable
@@ -868,6 +868,8 @@ class Keymap(Runtime):
     def _on_key_down(self, vk):
 
         self.key_presses.down(vk)
+        if isinstance(self.config, YamlConfig) and self.config.on_press(self):
+            return True
         self._check_focus_change()
 
         if self.replay_buffer.recording:

@@ -383,6 +383,19 @@ def test_a_second_key_that_is_not_there_is_kept_as_a_whole(
     assert board.tap(key) == ["Apps" if key == "RAlt" else key]
 
 
+def test_a_second_key_that_is_not_there_does_not_do_what_it_does_else(
+    keyboard: Start,
+) -> None:
+    """Not even when it is held down after the wait. A new press does."""
+    board = keyboard(TWO_KEYS.replace("X: {then", "I: Up, X: {then"))
+    board.down("LWin")
+    board.tap("X")
+    assert board.down("I", "I", "I") == []
+    board.up("I")
+    assert board.tap("I") == ["Up"]
+    board.up("LWin")
+
+
 def test_a_second_key_can_be_blocked(keyboard: Start) -> None:
     """The application does not see it released either."""
     board = keyboard(TWO_KEYS)

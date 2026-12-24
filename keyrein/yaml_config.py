@@ -20,7 +20,6 @@ from keyhac.core import permissions
 from keyrein.blocked_keys import blocking, releasing
 from keyrein.key_expressions import add_modifiers
 from keyrein.keymap_file import Layer, read_keymap_file
-from keyrein.toggle_ime import ToggleIme
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -84,6 +83,21 @@ class YamlConfig:
         history.max_data_size = settings.max_data_size or defaults.max_data_size
         history.trim()
 
+    def on_press(self, keymap: "Keymap") -> bool:
+        """Look at a press before the engine looks for its assignment.
+
+        Args:
+            keymap: The engine, which has told its `KeyPresses` of the press.
+
+        Returns:
+            Whether the key is to do nothing, and not to reach the application.
+        """
+        presses = keymap.key_presses
+        if not presses.is_repeat:
+            provider = keymap.ime_provider
+            presses.ime = provider.for_current_window() if provider else None
+        return presses.is_spent
+
     def layer_action(self, keymap: "Keymap", key: KeyCondition) -> object | None:
         """Answer for a key that no assignment matches as it was pressed.
 
@@ -98,14 +112,10 @@ class YamlConfig:
             return None
         if not key.down:
             return releasing(keymap, key.vk)
-        presses = keymap.key_presses
-        tap = keymap._unified_keytable.get(KeyCondition(key.vk, key.mod, oneshot=True))
-        if isinstance(tap, ToggleIme) and not presses.is_repeat:
-            tap.note_press()
         is_modifier = key.vk in keymap._vk_mod_map
         if keymap._multi_stroke_keytable is not None and not is_modifier:
-            return blocking(keymap, key.vk)  # a second key that is not in the file
-        if presses.is_repeat and key.vk in keymap.blocked_keys:
+            # A second key that is not in the file.
+            keymap.key_presses.spend()
             return blocking(keymap, key.vk)
         layer = self._active_layer(key.mod)
         if layer is None:

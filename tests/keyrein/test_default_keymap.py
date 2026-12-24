@@ -62,7 +62,7 @@ class _Loaded:
         )
         keymap._focus_provider.focus = focus
         assert self.board.reload(config.read_text(encoding="utf-8"))
-        keymap.read_focus()
+        self.board.tap("F24")  # not assigned; this tells the engine the window
 
     def assignments(self) -> dict[str, object]:
         """Describe all that is in effect.

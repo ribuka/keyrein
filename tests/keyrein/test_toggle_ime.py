@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
+from desktop_io.platform.base import Focus
 from desktop_io.platform.win import ime as win_ime
 from desktop_io.platform.win.ime import WinImeProvider
 from keyhac.platform.fake import FakeImeProvider
@@ -199,6 +200,29 @@ def test_a_tap_is_for_the_window_at_the_press(
     board.up("RCtrl")
     _finish()
     assert {*asked} == {11}
+
+
+@pytest.mark.parametrize("everywhere", ["{tap: {ime: toggle}}", "{tap: F1}", "F1"])
+def test_a_tap_that_starts_without_the_focus_toggles_nothing(
+    keyboard: Start,
+    windows: _Windows,
+    asked: list[int],
+    caplog: pytest.LogCaptureFixture,
+    everywhere: str,
+) -> None:
+    """Also when a window with an assignment of its own comes before the release."""
+    board = keyboard(
+        f"keys: {{RCtrl: {everywhere}}}\n"
+        "apps: [{app: notepad, keys: {RCtrl: {tap: {ime: toggle}}}}]"
+    )
+    _give(board, WinImeProvider())
+    windows.foreground = board.keymap._focus_provider.focus = None
+    board.down("RCtrl")
+    windows.foreground = 1
+    board.keymap._focus_provider.focus = Focus("notepad", 1, "a", "Edit", "/a")
+    board.up("RCtrl")
+    _finish()
+    assert (asked, _warnings(caplog)) == ([], [NO_FOCUS])
 
 
 def test_a_tap_chosen_from_the_list_is_for_the_window_in_front(
