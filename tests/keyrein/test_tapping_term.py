@@ -176,17 +176,21 @@ def test_a_key_held_to_play_a_macro_does_no_tap(
     assert board.held == set()
 
 
+@pytest.mark.parametrize("between", [[], ["LShift"], ["B"], ["LShift", "B"]])
 @HOLDERS
 def test_a_repeat_after_a_macro_is_no_new_press(
-    keyboard: Start, clock: Clock, text: str, holder: str
+    keyboard: Start, clock: Clock, text: str, holder: str, between: list[str]
 ) -> None:
-    """The held key was last pressed by the macro, though Windows repeats it after."""
+    """Nor when other keys were tapped before Windows repeats the held one."""
     board = keyboard(text)
     _record(board, "A")
     board.down(holder)
     clock.now += 0.5
     received = board.down(holder, "P")
-    clock.now += 0.03
+    clock.now += 0.02
+    for key in between:
+        board.tap(key)
+    clock.now += 0.01
     received += board.down(holder)
     clock.now += 0.01
     received += board.up(holder, "P")
