@@ -8,7 +8,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 import yaml
-from yaml.nodes import MappingNode, Node, ScalarNode
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 from yaml.reader import ReaderError
 
 
@@ -168,3 +168,60 @@ class NodeReader:
             else:
                 found[name.value] = (name, value)
         return found
+
+    def sequence(self, node: Node, what: str) -> list[Node]:
+        """Read a list.
+
+        Args:
+            node: The list.
+            what: What it is, for the message.
+
+        Returns:
+            Its values, none when it is not a list.
+        """
+        if isinstance(node, SequenceNode):
+            return node.value
+        if isinstance(node, ScalarNode) and not node.value:
+            self.report(node, f"{what} is empty")
+        else:
+            self.report(node, f"{what} must be a list")
+        return []
+
+    def switch(self, node: Node, what: str) -> bool | None:
+        """Read ``true`` or ``false``.
+
+        Args:
+            node: The value.
+            what: What it is, for the message.
+
+        Returns:
+            The value, or None when it is wrong.
+        """
+        text = self.text(node, what)
+        if text is None:
+            return None
+        if text not in ("true", "false"):
+            self.report(node, f"{what} must be true or false: {text}")
+            return None
+        return text == "true"
+
+    def count(self, node: Node, what: str, alternative: str = "") -> int | None:
+        """Read a whole number above zero.
+
+        Args:
+            node: The value.
+            what: What it is, for the message.
+            alternative: What else it could have been, for the message.
+
+        Returns:
+            The number, or None when it is wrong.
+        """
+        text = self.text(node, what)
+        if text is None:
+            return None
+        if not (text.isascii() and text.isdigit() and int(text) > 0):
+            self.report(
+                node, f"{what} must be a whole number above 0{alternative}: {text}"
+            )
+            return None
+        return int(text)

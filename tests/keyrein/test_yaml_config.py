@@ -12,9 +12,9 @@ from desktop_io.vk import get_key_names
 from keyhac.core.clipboard_history import ClipboardHistory
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
-from keyrein import locations, yaml_config
+from keyrein import engine_actions, locations
 from keyrein.first_load import load_first_configuration
-from tests.keyrein.conftest import Keyboard
+from tests.keyrein.conftest import Clock, Keyboard
 
 Start = Callable[[str], Keyboard]
 
@@ -185,7 +185,7 @@ def test_a_date_is_that_of_the_key_press(
     """Also when midnight passed since keyrein started."""
     board = keyboard(ONE_LAYER)
     now = datetime.datetime(2026, 12, 31, 23, 59, 59)
-    monkeypatch.setattr(yaml_config, "_now", lambda: now)
+    monkeypatch.setattr(engine_actions, "_now", lambda: now)
     assert board.tap("Muhenkan", "T") == ["'2026-12-31'"]
     now += datetime.timedelta(seconds=1)
     assert board.tap("Muhenkan", "T") == ["'2027-01-01'"]
@@ -196,7 +196,7 @@ def test_a_list_is_sent_in_order(
 ) -> None:
     """Keys and text stay in the order they are written."""
     now = datetime.datetime(2026, 12, 31, 9)
-    monkeypatch.setattr(yaml_config, "_now", lambda: now)
+    monkeypatch.setattr(engine_actions, "_now", lambda: now)
     received = keyboard(ONE_LAYER).tap("Muhenkan", "L")
     assert received == ["Home", "Shift-End", "'↓'", "'09'"]
 
@@ -336,6 +336,56 @@ class _Switch:
         self._board.hook.install(
             keymap._on_key_event, keymap._on_hook_restored, keymap._on_mouse_event
         )
+
+
+@pytest.mark.parametrize("layer", ["keys: {W: block}", "unlisted: block, keys: {H: A}"])
+@pytest.mark.parametrize("everywhere", ["", ", W: F1"])
+def test_a_blocked_key_stays_blocked_until_it_is_released(
+    keyboard: Start, layer: str, everywhere: str
+) -> None:
+    """Its repeats do nothing after the layer key is up. A new press does."""
+    board = keyboard(
+        f"keys: {{Muhenkan: {{hold: {{layer: A}}}}{everywhere}}}\n"
+        f"layers: {{A: {{{layer}}}}}"
+    )
+    assert board.down("Muhenkan", "W", "W") == []
+    board.up("Muhenkan")
+    assert board.down("W", "W") == []
+    board.up("W")
+    assert "W" not in board.released
+    assert board.tap("W") == (["F1"] if everywhere else ["W"])
+
+
+def test_a_blocked_key_works_again_when_its_release_was_missed(
+    keyboard: Start, clock: Clock
+) -> None:
+    """The next press is a new one, and so are the repeats of that."""
+    board = keyboard(BLOCKING)
+    board.down("Muhenkan", "Space")
+    board.up("Muhenkan")
+    clock.now += 2.1
+    assert board.down("Space", "Space") == ["Space", "Space"]
+    board.up("Space")
+    assert board.released[-1] == "Space"
+
+
+def test_the_repeats_of_a_blocked_key_are_not_recorded(keyboard: Start) -> None:
+    """They do nothing, and would leave less room for the rest of the macro."""
+    board = keyboard(BLOCKING)
+    buffer = board.keymap.replay_buffer
+    buffer.start_recording()
+    board.down("Muhenkan", "Space", "Space", "Space")
+    board.up("Space", "Muhenkan")
+    board.tap("A")
+    names = get_key_names()
+    assert [(names.vk_to_str(code), down) for code, down in buffer.seq] == [
+        ("Muhenkan", True),
+        ("Space", True),
+        ("Space", False),
+        ("Muhenkan", False),
+        ("A", True),
+        ("A", False),
+    ]
 
 
 def test_a_key_seen_before_the_hook_was_off_can_be_blocked(keyboard: Start) -> None:
@@ -485,13 +535,15 @@ def test_a_first_load_that_fails_leaves_the_keys_alone(tmp_path: Path) -> None:
 # -- files --------------------------------------------------------------------
 
 
-def test_the_default_configuration_moves_with_muhenkan(tmp_path: Path) -> None:
-    """``config/keymap.yml`` loads, and Muhenkan + J/K/I/L are the arrows."""
+def test_the_default_configuration_moves_with_the_left_windows_key(
+    tmp_path: Path,
+) -> None:
+    """``config/keymap.yml`` loads, and Win + J/K/I/L are the arrows."""
     path = tmp_path / "keymap.yml"
     path.write_bytes(locations.shared_config().read_bytes())
     board = Keyboard(path)
     assert board.loaded
-    assert [board.tap("Muhenkan", key) for key in "JKIL"] == [
+    assert [board.tap("LWin", key) for key in "JKIL"] == [
         ["Left"],
         ["Down"],
         ["Up"],
@@ -506,7 +558,7 @@ def test_a_missing_file_is_a_copy_of_the_default(tmp_path: Path) -> None:
     board = Keyboard(path, template=default)
     assert board.loaded
     assert path.read_bytes() == default.read_bytes()
-    assert board.tap("Muhenkan", "J") == ["Left"]
+    assert board.tap("LWin", "J") == ["Left"]
 
 
 def test_the_default_can_be_restored_after_it_was_deleted(tmp_path: Path) -> None:

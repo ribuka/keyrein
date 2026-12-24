@@ -23,6 +23,11 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
   - desktop-io もフォークする。追従するリポジトリが 2 つになる。
   - 今の `desktop_io/` を残す。本家の修正は手作業で移すことになる。
 - `feef909` を取り込む試算では、`desktop_io/` の 14 ファイルと `tests/test_win_ime.py` が衝突した。`desktop_io/` 側で変えたのは `doc/` から `docs/` への参照だけなので、上の 2 つを選ぶなら本家に合わせて消してよい。
+- その後、設定の YAML 化（#24、#25）で、`desktop_io/` に次を足した（2026-12-24）。どれも小さく、「そのまま使う」を選ぶなら、本家に提案するか `keyrein/` に移すことになる。
+  - `InputHook.is_pressed`：Windows がキーを押下中とみなしているか。
+  - `ImeProvider.for_current_window`：今の入力先に固定した IME。
+  - `Window.request_minimize`：相手を待たない最小化。
+  - `KeyCondition` の表記：両側を押す条件を `LCtrl-RCtrl-K` と書く。
 
 ## macOS 用のコードの削除（2026-12-23 ユーザー判断、同日に実施）
 

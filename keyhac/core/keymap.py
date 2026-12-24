@@ -26,8 +26,10 @@ from desktop_io.action import ThreadedAction
 from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
 from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
+from keyrein.key_presses import KeyPresses
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
+from keyrein.overlap import put_over
 from keyrein.yaml_config import YamlConfig, create_from_template
 
 logger = log.getLogger("Keymap")
@@ -241,6 +243,7 @@ class Keymap(Runtime):
 
         self.config = None                  # what configure() loaded last
         self.blocked_keys = set()           # pressed last without the application seeing it
+        self.key_presses = KeyPresses()     # what is known of each press
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
         self._multi_stroke_keytable = None  # active multi-stroke KeyTable
@@ -864,9 +867,11 @@ class Keymap(Runtime):
 
     def _on_key_down(self, vk):
 
+        self.key_presses.down(vk)
+        blocked = isinstance(self.config, YamlConfig) and self.config.on_press(self, vk)
         self._check_focus_change()
 
-        if self.replay_buffer.recording:
+        if self.replay_buffer.recording and not blocked:
             self.replay_buffer.record(vk, True)
 
         try:
@@ -913,6 +918,8 @@ class Keymap(Runtime):
 
     def _on_key_up(self, vk):
 
+        self.key_presses.up(vk)
+
         # A key up is dispatched against the tables its key down chose, not
         # re-read here: one key's down and up are then matched by the same
         # table, where re-reading let a Tab whose down moved the focus have
@@ -937,6 +944,8 @@ class Keymap(Runtime):
         self._last_keydown = None
 
         try:  # for errors
+            if oneshot and isinstance(self.config, YamlConfig):
+                self.config.before_tap(self, vk)
             try:  # for one-shot
                 if vk in self._vk_mod_map:
                     self._modifier &= ~self._vk_mod_map[vk]
@@ -971,6 +980,9 @@ class Keymap(Runtime):
     def _do_configured_key_action(self, key):
 
         logger.debug(f"INPUT    : {key}")
+
+        if isinstance(self.config, YamlConfig) and self.config.stays_blocked(self, key.vk):
+            return True
 
         action = None
         if key in self._unified_keytable:
@@ -1253,7 +1265,7 @@ class Keymap(Runtime):
         merged = {}
         for focus_condition, keytable in self._keytable_list:
             if focus_condition.check(focus):
-                merged.update(keytable.table)
+                put_over(merged, keytable.table)
         return merged
 
     # ------------------------------------------------------------------

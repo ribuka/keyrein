@@ -10,9 +10,11 @@ from pathlib import Path
 
 import pytest
 
+from desktop_io.platform.base import Window, WindowProvider
 from desktop_io.vk import get_key_names
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
+from keyrein import key_presses
 
 _HOLD_MUTEX = """
 import os, sys
@@ -138,6 +140,93 @@ class _Application(FakeInputHook):
         return consumed
 
 
+class FakeWindow(Window):
+    """A window that notes what is done to it.
+
+    Attributes:
+        done: What was done, in order.
+    """
+
+    def __init__(self, app_name: str, title: str) -> None:
+        """Open it.
+
+        Args:
+            app_name: The application.
+            title: Its title.
+        """
+        self._app_name = app_name
+        self._title = title
+        self.done: list[str] = []
+
+    @property
+    def title(self) -> str:
+        """The title."""
+        return self._title
+
+    @property
+    def app_name(self) -> str:
+        """The application."""
+        return self._app_name
+
+    @property
+    def pid(self) -> int:
+        """The same process for all."""
+        return 1
+
+    def get_frame(self) -> tuple[float, float, float, float]:
+        """Give the place, which never changes."""
+        return 0, 0, 800, 600
+
+    def set_frame(
+        self, x: float, y: float, w: float | None = None, h: float | None = None
+    ) -> bool:
+        """Note where it would go."""
+        self.done.append(f"moved to {x}, {y}, {w}, {h}")
+        return True
+
+    def activate(self) -> bool:
+        """Note it."""
+        self.done.append("activated")
+        return True
+
+    def minimize(self) -> bool:
+        """Note it."""
+        self.done.append("minimized")
+        return True
+
+
+class Desktop(WindowProvider):
+    """Windows on one screen, the first of them in front."""
+
+    def __init__(self, *windows: Window) -> None:
+        """Put them there.
+
+        Args:
+            *windows: The windows.
+        """
+        self._windows = windows
+
+    def get_active_window(self) -> Window | None:
+        """Give the one in front."""
+        return self._windows[0] if self._windows else None
+
+    def list_windows(self) -> list[Window]:
+        """Give all of them."""
+        return list(self._windows)
+
+    def screen_frames(self) -> list[tuple[float, float, float, float]]:
+        """Give one screen."""
+        return [(0, 0, 1920, 1080)]
+
+    def screen_work_frames(self) -> list[tuple[float, float, float, float]]:
+        """Give the screen without the taskbar."""
+        return [(0, 0, 1920, 1040)]
+
+    def window_frames(self) -> list[tuple[float, float, float, float]]:
+        """Give the places of the windows."""
+        return [frame for window in self._windows if (frame := window.get_frame())]
+
+
 class Keyboard:
     """keyrein with a key assignment file, between a keyboard and an application."""
 
@@ -226,6 +315,32 @@ class Keyboard:
         for key in keys:
             self.hook.key(get_key_names().str_to_vk(key), down)
         return list(self.hook.received)
+
+
+class Clock:
+    """The clock that tells a press from a repeat. It moves when it is told to.
+
+    Attributes:
+        now: The time in seconds.
+    """
+
+    now = 100.0
+
+    def monotonic(self) -> float:
+        """Tell the time."""
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """Stop the clock.
+
+    Returns:
+        The clock.
+    """
+    stopped = Clock()
+    monkeypatch.setattr(key_presses, "time", stopped)
+    return stopped
 
 
 @pytest.fixture

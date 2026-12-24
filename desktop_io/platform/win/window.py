@@ -73,6 +73,8 @@ if sys.platform == "win32":
         _IsWindowArranged.restype = wintypes.BOOL
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.ShowWindow.restype = wintypes.BOOL
+    user32.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindowAsync.restype = wintypes.BOOL
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.GetWindowRect.restype = wintypes.BOOL
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
@@ -321,6 +323,10 @@ class WinWindow(Window):
             return False
         user32.ShowWindow(self.hwnd, SW_MINIMIZE)
         return self.is_minimized()
+
+    def request_minimize(self) -> None:
+        # Posted to the window's thread, where ShowWindow waits for it.
+        user32.ShowWindowAsync(self.hwnd, SW_MINIMIZE)
 
     def activate(self) -> bool:
         """Foreground this window, restoring it first if minimized.

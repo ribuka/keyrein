@@ -46,6 +46,9 @@ uv run --no-dev keyrein
 
 ### Once it runs
 
+- With the default configuration, the left Windows key holds a layer: shortcuts such as Win+E stop working (Win+L and
+  Win+G still work). The right Windows key does nothing, and the right Alt is the menu key.
+  [How to undo it](keymap.md#既定の設定で変わるキー) (in Japanese).
 - An icon appears in the tray. Closing the console window leaves keyrein running there.
 - Keys of a window that runs as administrator cannot be changed unless keyrein runs as administrator too. This is how
   Windows works.
@@ -60,7 +63,7 @@ except that a `--dev` run always keeps the history and the state in `%LOCALAPPDA
 |---|---|
 | `config/keymap.local.yml` | Your configuration: a copy of `config/keymap.yml` to edit ([how to write it](keymap.md), in Japanese). When it exists, only this one is read |
 | `config/keymap.yml` | The default configuration |
-| `config/extensions/` | Created by keyrein, but not used by a configuration in YAML |
+| `config/extensions/` | Actions of your own, offered by the list `actions` ([in Japanese](keymap.md#一覧の窓)) |
 | `config/diagnostics/` | Reports written from the **Advanced** menu |
 | `%LOCALAPPDATA%\keyrein\clipboard.json` | The clipboard history |
 | `%LOCALAPPDATA%\keyrein\settings.json` | App state, such as whether the console is shown |
