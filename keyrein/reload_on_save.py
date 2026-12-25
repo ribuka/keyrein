@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from desktop_io.vk import get_key_names
 from keyrein.identity import APP_NAME
 from keyrein.keymap_file import KeymapFileError, read_keymap
-from keyrein.yaml_config import expecting, last_read
+from keyrein.yaml_config import last_read, loading
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -143,13 +143,11 @@ class ReloadOnSave:
         if self._read() != content:
             self._seen = None
             return
-        # From here on, the engine forgets what it waits for, and logs a failure.
-        with expecting(config_path, content) as expected:
-            succeeded = self._keymap.configure()
-        if not expected.is_met:
-            self._seen = None
-            return
+        # What was read last is what is loaded. The engine is too late to find that the
+        # file changed: it has dropped what it was sending by then, and logs a failure.
         self._must_load = False
+        with loading(config_path, content):
+            succeeded = self._keymap.configure()
         self._show_result(content, succeeded)
 
     def _holds_modifier(self) -> bool:

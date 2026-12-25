@@ -336,46 +336,55 @@ def test_nothing_happens_when_the_file_is_saved_again_before_it_is_loaded(
 
 
 @pytest.mark.parametrize("interfere", [_vanish, _write_a_part, _lock])
-def test_a_file_saved_again_while_the_engine_loads_it_is_waited_for(
-    desk: Desk, monkeypatch: pytest.MonkeyPatch, interfere: Interfere
+def test_a_file_saved_again_while_the_engine_loads_it_is_left_alone(
+    desk: Desk,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    interfere: Interfere,
 ) -> None:
-    """Neither a part of it nor the default configuration takes its place."""
+    """What was complete a moment before is loaded, and later what comes next.
+
+    Neither a part of a file nor the default configuration takes its place.
+    """
     desk.switch_on()
     desk.save(SECOND)
     with monkeypatch.context() as patch:
         desk.just_before_loading = _once(lambda: interfere(desk, patch))
-        desk.wait(10)
+        while not desk.loads:
+            desk.wait(1)
         assert desk.board.path.exists() == (interfere is not _vanish)
-        assert desk.loads == 1
-        assert desk.shown == []
-        assert desk.in_effect == ["Home"]
+        assert desk.in_effect == ["End"]
+        assert desk.shown == [RELOADED]
+        assert not [each for each in caplog.records if each.levelno >= logging.ERROR]
     desk.save(THIRD)
     desk.wait(10)
     assert desk.in_effect == ["Insert"]
-    assert desk.shown == [RELOADED]
+    assert desk.shown == [RELOADED] * 2
 
 
 @pytest.mark.parametrize("text", [FIRST, ONE_MISTAKE])
-def test_a_change_undone_while_it_is_loaded_is_not_loaded(
-    desk: Desk, text: str
+def test_a_change_undone_before_it_is_loaded_is_not_loaded(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch, text: str
 ) -> None:
     """What the engine read last is in the file again, right or wrong."""
     desk.switch_on()
     desk.save(text)
     desk.load_by_hand()
     desk.save(SECOND)
-    desk.just_before_loading = _once(lambda: desk.save(text))
+    undo = _once(lambda: desk.save(text))
+    monkeypatch.setattr(desk.board.hook, "is_pressed", undo)
     desk.wait(30)
-    assert desk.loads == 1
+    assert desk.board.path.read_text(encoding="utf-8") == text
+    assert desk.loads == 0
     assert desk.shown == []
-    assert desk.in_effect == ["Home"]
 
 
 def test_the_load_of_switching_it_on_is_made_up_for(
     desk: Desk, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The file vanished just then, and comes back as it was."""
-    desk.just_before_loading = _once(lambda: _vanish(desk, monkeypatch))
+    vanish = _once(lambda: _vanish(desk, monkeypatch))
+    monkeypatch.setattr(desk.board.hook, "is_pressed", vanish)
     desk.reload.toggle()
     assert desk.shown == []
     desk.save(FIRST)
