@@ -168,9 +168,8 @@ stable	method	KeyBindingsSource.remove	[["self", "pk", null], ["candidate", "pk"
 stable	class	KeyCondition
 stable	staticmethod	KeyCondition.from_str	[["s", "pk", null]]
 stable	class	KeyEvent
-stable	constructor	KeyEvent.__init__	[["self", "pk", null], ["vk", "pk", null], ["down", "pk", null], ["kind", "pk", "'real'"], ["late_ms", "pk", "0"]]
+stable	constructor	KeyEvent.__init__	[["self", "pk", null], ["vk", "pk", null], ["down", "pk", null], ["kind", "pk", "'real'"]]
 stable	attribute	KeyEvent.kind
-stable	attribute	KeyEvent.late_ms
 stable	class	KeyTable
 stable	class	Keymap
 stable	method	Keymap.call_on_main_thread	[["self", "pk", null], ["callback", "pk", null]]

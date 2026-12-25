@@ -27,13 +27,10 @@ class KeyEvent:
             "replay" for input Keyhac injected in replay mode, which the
             keymap re-evaluates.  Events Keyhac injects in normal (translated)
             mode are filtered out by the platform layer and never arrive here.
-        late_ms: How long ago it happened, in milliseconds, as far as the
-            platform can tell.  It is late when the thread of the hook was busy.
     """
     vk: int
     down: bool
     kind: str = "real"
-    late_ms: int = 0
 
 
 @dataclass

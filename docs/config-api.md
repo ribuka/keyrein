@@ -823,7 +823,6 @@ A normalized key event delivered by the OS hook.
  - <b>`vk`</b>:  Virtual key code. 
  - <b>`down`</b>:  True for key down, False for key up. 
  - <b>`kind`</b>:  "real" for physical input (or input injected by other apps),  "replay" for input Keyhac injected in replay mode, which the  keymap re-evaluates.  Events Keyhac injects in normal (translated)  mode are filtered out by the platform layer and never arrive here. 
- - <b>`late_ms`</b>:  How long ago it happened, in milliseconds, as far as the  platform can tell.  It is late when the thread of the hook was busy. 
 
 ---
 

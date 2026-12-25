@@ -156,7 +156,6 @@ class _Kbd:
     def __init__(self, vk, extra=0):
         self.vkCode = vk
         self.dwExtraInfo = extra
-        self.time = 0
 
 
 def _press(monkeypatch, hook, vk, down, consumed=True):
