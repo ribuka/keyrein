@@ -644,6 +644,19 @@ def test_the_first_press_counts_after_releases_were_missed(
     _assert_at_rest(board)
 
 
+@pytest.mark.parametrize("held", ["+Space 50 +H 50 -H", "+Space 1001"])
+def test_a_key_that_was_held_waits_anew_after_releases_were_missed(
+    load: Load, hands: Hands, held: str
+) -> None:
+    """It is no longer the press that was found to be held."""
+    board = load(f"settings: {{tapping_term: 1000}}\n{ONE}")
+    hands.play(held)
+    hook_again(board)
+    assert hands.play("100 +Space 50 -Space") == ["Space"]
+    assert hands.play("+Space 50 +H -H -Space") == ["Left"]
+    _assert_at_rest(board)
+
+
 def test_the_mouse_does_not_send_what_the_dev_keyrein_is_to_handle(
     load: Load, hands: Hands
 ) -> None:

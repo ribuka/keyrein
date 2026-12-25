@@ -155,14 +155,15 @@ class HoldWait:
     def on_keys_missed(self) -> None:
         """Stop waiting, as keys can be released without the hook hearing of it.
 
-        What is pressed next is a new press, not a repeat of one that was given up.
+        What is pressed next is a new press, not a repeat: of the keys that were given
+        up, and of those that waited, also when they were held since.
         """
-        waiting = self._waiting
         self.stop()
         self._given_up.clear()
         self._arrivals = KeyPresses()
-        if waiting is not None:
-            self._keymap.key_presses.up(waiting.code)
+        for code in self._not_tapped:
+            self._keymap.key_presses.up(code)
+        self._not_tapped.clear()
 
     def stop(self) -> None:
         """Stop waiting: do no tap, hold no layer, and give up what was kept back.
