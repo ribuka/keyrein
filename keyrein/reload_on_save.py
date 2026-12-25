@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from desktop_io.vk import get_key_names
 from keyrein.identity import APP_NAME
 from keyrein.keymap_file import KeymapFileError, read_keymap
-from keyrein.yaml_config import last_read
+from keyrein.yaml_config import last_read, loading
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -70,8 +70,6 @@ class ReloadOnSave:
         self._seen: _Seen | None = None
         # Whether to load the file even when it is the one in effect.
         self._must_load = False
-        # What was in the file when this last had it loaded.
-        self._tried: bytes | None = None
 
     @property
     def is_on(self) -> bool:
@@ -119,22 +117,21 @@ class ReloadOnSave:
     def _load_if_due(self) -> None:
         """Load what was seen last, unless it is in effect or has to wait.
 
-        A file that is not there is left alone: the engine would put the default
-        configuration in its place.
+        The engine gets what was seen, and leaves the file alone: it would put the
+        default configuration in the place of one that is not there.
         """
         if self._seen is None:
             return
         content = self._seen.content
-        loaded = last_read(self._keymap._config_path)
-        # The engine could not read the file: do not try the same one forever.
-        known = self._tried if loaded is None else loaded
-        if content == known and not self._must_load:
+        config_path = self._keymap._config_path
+        if content == last_read(config_path) and not self._must_load:
             return
         if self._stands_aside() or self._holds_modifier():
             return
         self._must_load = False
-        self._tried = content
-        self._show_result(self._keymap.configure())
+        with loading(config_path, content):
+            succeeded = self._keymap.configure()
+        self._show_result(content, succeeded)
 
     def _holds_modifier(self) -> bool:
         """Say whether loading would let go of a key the user holds."""
@@ -143,16 +140,17 @@ class ReloadOnSave:
             keymap._hook.is_pressed(code) for code in get_key_names().modifier_vk_map
         )
 
-    def _show_result(self, succeeded: bool) -> None:
+    def _show_result(self, content: bytes, succeeded: bool) -> None:
         """Show for a moment how loading went.
 
         Args:
+            content: What was loaded.
             succeeded: Whether the file is in effect.
         """
         if succeeded:
             text, seconds = "Config reloaded", _SUCCESS_SECONDS
         else:
-            count = self._count_mistakes()
+            count = self._count_mistakes(content)
             mistakes = f": {count} mistake{'s' if count > 1 else ''}" if count else ""
             text = f"Config not reloaded{mistakes} (see the console)"
             seconds = _FAILURE_SECONDS
@@ -161,15 +159,15 @@ class ReloadOnSave:
         if pop is not None:
             pop(APP_NAME, text, seconds)
 
-    def _count_mistakes(self) -> int:
-        """Count the mistakes in what the engine read last.
+    def _count_mistakes(self, content: bytes) -> int:
+        """Count the mistakes the engine found.
+
+        Args:
+            content: What it could not load.
 
         Returns:
             Their number; 0 when it failed for another reason.
         """
-        content = last_read(self._keymap._config_path)
-        if content is None:
-            return 0
         try:
             read_keymap(self._path, content)
         except KeymapFileError as error:

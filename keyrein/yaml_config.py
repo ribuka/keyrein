@@ -6,6 +6,7 @@ pressed: a table of all of them would hold more than a thousand per layer.
 """
 
 import contextlib
+from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -37,6 +38,8 @@ _HARMLESS_KEYS = (WIN_VK["LCONTROL"], WIN_VK["RCONTROL"])
 _templates: dict[str, bytes] = {}
 #: What was read last of each configuration, by its path.
 _last_read: dict[str, bytes] = {}
+#: What to load in place of the files, by their paths. See `loading`.
+_given: dict[str, bytes] = {}
 
 
 class YamlConfig:
@@ -44,6 +47,8 @@ class YamlConfig:
 
     def __init__(self, config_path: str, template_path: str) -> None:
         """Read the file, or copy the template there when it does not exist.
+
+        Within `loading`, the file is left alone.
 
         Args:
             config_path: The file.
@@ -53,14 +58,11 @@ class YamlConfig:
             KeymapFileError: When the file has mistakes.
             OSError: When a file cannot be read or written.
         """
-        _last_read.pop(config_path, None)
         with contextlib.suppress(OSError):
             _template(template_path)  # to be there when both files are deleted
-        path = Path(config_path)
-        if not path.exists():
-            create_from_template(config_path, template_path)
-        _last_read[config_path] = path.read_bytes()
-        self._file = read_keymap(path, _last_read[config_path])
+        if config_path not in _given:
+            _read(config_path, template_path)
+        self._file = read_keymap(Path(config_path), _last_read[config_path])
 
     @property
     def pass_to_remote_desktop(self) -> bool:
@@ -264,6 +266,44 @@ def _without_held_modifiers(keymap: "Keymap", key: KeyCondition) -> object | Non
     return keymap._unified_keytable.get(layer_only)
 
 
+def _read(config_path: str, template_path: str) -> None:
+    """Read a configuration for `last_read` to tell, and create a missing one.
+
+    Args:
+        config_path: The file.
+        template_path: What to copy.
+
+    Raises:
+        OSError: When a file cannot be read or written.
+    """
+    _last_read.pop(config_path, None)
+    path = Path(config_path)
+    if not path.exists():
+        create_from_template(config_path, template_path)
+    _last_read[config_path] = path.read_bytes()
+
+
+@contextlib.contextmanager
+def loading(config_path: str, content: bytes) -> Generator[None]:
+    """Have the engine load what was read of a configuration before.
+
+    The file can be another one a moment later, or be gone while an editor saves:
+    the engine would load a part of it, or write the default one over it.
+
+    Args:
+        config_path: The file, as the engine was given it.
+        content: What to load in its place.
+
+    Yields:
+        Nothing; the engine is to load within.
+    """
+    _last_read[config_path] = _given[config_path] = content
+    try:
+        yield
+    finally:
+        del _given[config_path]
+
+
 def last_read(config_path: str) -> bytes | None:
     """Tell what the engine found in a configuration when it last loaded it.
 
@@ -271,7 +311,7 @@ def last_read(config_path: str) -> bytes | None:
         config_path: The file, as the engine was given it.
 
     Returns:
-        Its content, also when it had mistakes, or None when it could not be read.
+        Its content, also when loading it failed, or None when it could not be read.
     """
     return _last_read.get(config_path)
 

@@ -10,7 +10,8 @@ from puikit import MenuItem
 
 from keyhac.core.settings import Settings
 from keyhac.ui.console import ConsoleWindow
-from keyrein import reload_on_save, yaml_config
+from keyrein import reload_on_save
+from keyrein.key_tables import KeyTables
 from keyrein.reload_on_save import ReloadOnSave
 from keyrein.stand_aside import StandAside
 from tests.keyrein.conftest import Clock, Keyboard
@@ -35,6 +36,7 @@ class Desk:
         loads: How often it had the engine load the file.
         shown: What it showed: the name, the text and the seconds.
         dev_runs: Whether the dev keyrein is running.
+        just_before_loading: Called when the engine is about to load the file.
     """
 
     def __init__(self, board: Keyboard, clock: Clock, settings: Path) -> None:
@@ -49,6 +51,7 @@ class Desk:
         self.dev_runs = False
         self.shown: list[tuple[str, str, float]] = []
         self.loads = 0
+        self.just_before_loading: Callable[[], object] = lambda: None
         self._clock = clock
         self._settings = settings
         self._configure = board.keymap.configure
@@ -70,6 +73,7 @@ class Desk:
     def _count(self) -> bool:
         """Load the file for `reload`, and count it."""
         self.loads += 1
+        self.just_before_loading()
         return self._configure()
 
     def load_by_hand(self) -> bool:
@@ -259,6 +263,59 @@ def test_switching_it_on_waits_for_a_missing_file(desk: Desk) -> None:
     assert desk.shown == [RELOADED]
 
 
+# -- an editor that saves again while the file is loaded -----------------------
+
+
+def test_a_file_that_vanishes_while_it_is_loaded_is_not_created(desk: Desk) -> None:
+    """The default configuration could be written over what the editor puts there."""
+    desk.switch_on()
+    desk.save(SECOND)
+    desk.just_before_loading = desk.board.path.unlink
+    desk.wait(10)
+    assert not desk.board.path.exists()
+    assert desk.in_effect == ["End"]
+    desk.just_before_loading = lambda: None
+    desk.save(THIRD)
+    desk.wait(10)
+    assert desk.in_effect == ["Insert"]
+
+
+def test_what_is_written_while_the_file_is_loaded_waits_to_settle(desk: Desk) -> None:
+    """It can be a part of a file, so it is looked at twice like any other."""
+    desk.switch_on()
+    desk.save(SECOND)
+    desk.just_before_loading = lambda: desk.save("keys: {P:")
+    desk.wait(10)
+    assert desk.in_effect == ["End"]
+    desk.just_before_loading = lambda: None
+    desk.save(THIRD)
+    desk.wait(10)
+    assert desk.in_effect == ["Insert"]
+    assert desk.shown == [RELOADED] * 2
+
+
+def test_a_file_locked_when_it_was_saved_is_loaded_later(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another program can keep it to itself for a moment."""
+
+    def refuse(path: Path) -> bytes:
+        """Fail as Windows does."""
+        raise PermissionError(13, "Permission denied", str(path))
+
+    desk.switch_on()
+    desk.save(SECOND)
+    with monkeypatch.context() as locked:
+        locked.setattr(Path, "read_bytes", refuse)
+        desk.wait(20)
+        assert not desk.load_by_hand()
+        desk.wait(20)
+    assert desk.loads == 0
+    desk.wait(10)
+    assert desk.in_effect == ["End"]
+    assert desk.loads == 1
+
+
 # -- keys that are held -------------------------------------------------------
 
 
@@ -387,21 +444,18 @@ def test_mistakes_are_counted_and_the_file_is_not_tried_again(
     assert desk.in_effect == ["End"]
 
 
-class _Unreadable(type(Path())):
-    """The path of a file the engine is not let read."""
-
-    def read_bytes(self) -> bytes:
-        """Fail as Windows does while another program keeps the file to itself."""
-        raise PermissionError(13, "Permission denied", str(self))
-
-
 def test_a_failure_that_is_no_mistake_has_no_number(
     desk: Desk, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The file could be read a moment before, but not when it was loaded."""
+    """Windows refuses something else that loading needs."""
+
+    def refuse(_tables: KeyTables) -> None:
+        """Fail as Windows does."""
+        raise PermissionError(13, "Permission denied")
+
     desk.switch_on()
     desk.save(SECOND)
-    monkeypatch.setattr(yaml_config, "Path", _Unreadable)
+    monkeypatch.setattr(KeyTables, "define", refuse)
     desk.wait(30)
     assert desk.shown == [("keyrein", "Config not reloaded (see the console)", 4)]
     assert desk.loads == 1
