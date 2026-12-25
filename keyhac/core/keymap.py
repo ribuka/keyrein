@@ -954,7 +954,7 @@ class Keymap(Runtime):
             replaced = self.tap_wait.resends_release(vk)
 
         oneshot = (vk == self._last_keydown)
-        if isinstance(self.config, YamlConfig) and self.config.rules_out_tap(self):
+        if isinstance(self.config, YamlConfig) and self.config.rules_out_tap(self, vk):
             oneshot = False
         self._last_keydown = None
 

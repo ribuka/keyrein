@@ -13,6 +13,7 @@ from keyrein.key_expressions import parse_key
 from keyrein.keymap_actions import Assignment
 from keyrein.keymap_file import KeymapFile
 from keyrein.overlap import UNASSIGNED
+from keyrein.timed_tap import timed
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -141,8 +142,11 @@ class KeyTables:
                 table[f"O-{key}"] = UNASSIGNED
         for item in taps:
             key, code = self._key(item.key)
+            action = self._factory.make(item.action, code, item.key)
+            if item.tapping_term is not None:
+                action = timed(action, item.tapping_term)
             table[key] = UNASSIGNED
-            table[f"O-{key}"] = self._factory.make(item.action, code, item.key)
+            table[f"O-{key}"] = action
 
     def _assign_layer(
         self, table: KeyTable, name: str, assignments: list[Assignment]

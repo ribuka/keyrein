@@ -6,7 +6,9 @@ import pytest
 
 from desktop_io.platform.base import Focus
 from desktop_io.vk import get_key_names
-from tests.keyrein.conftest import Clock, Keyboard
+from keyhac.core.sources import KeyBindingsSource
+from keyhac.platform.fake import FakeImeProvider
+from tests.keyrein.conftest import Clock, Desktop, FakeWindow, Hands, Keyboard
 
 Start = Callable[[str], Keyboard]
 
@@ -223,3 +225,151 @@ def test_the_time_is_the_one_written(
     board = keyboard(f"{settings}\n{LAYER}")
     assert _hold(board, clock, "Muhenkan", term) == ["F1"]
     assert _hold(board, clock, "Muhenkan", term + 1) == []
+
+
+# -- the time of one key ------------------------------------------------------
+
+OWN = """
+settings: {tapping_term: 200}
+replace: {CapsLock: RCtrl}
+keys:
+  Muhenkan: {tap: F1, hold: {layer: A}, tapping_term: 300}
+  Henkan: {tap: F2, hold: {layer: A}, tapping_term: 100}
+  Kana: {tap: F3, hold: {layer: B}}
+  RCtrl: {tap: F4, tapping_term: 100}
+  Shift-RCtrl: {tap: F5, tapping_term: 300}
+  LAlt: {tap: F6, tapping_term: 300}
+  RAlt: {tap: F7}
+layers: {A: {keys: {H: Left}}, B: {keys: {H: Right}}}
+apps:
+  - app: notepad
+    keys:
+      LAlt: {tap: F8}
+      RAlt: {tap: F9, tapping_term: 100}
+"""
+
+
+@pytest.mark.parametrize(
+    ("app", "held", "key", "term", "sent"),
+    [
+        ("excel", [], "Muhenkan", 300, "F1"),
+        ("excel", [], "Henkan", 100, "F2"),
+        ("excel", [], "Kana", 200, "F3"),
+        ("excel", [], "RCtrl", 100, "F4"),
+        ("excel", [], "CapsLock", 100, "F4"),
+        ("excel", ["LShift"], "RCtrl", 300, "F5"),
+        ("excel", ["LShift"], "CapsLock", 300, "F5"),
+        ("excel", [], "LAlt", 300, "F6"),
+        ("excel", [], "RAlt", 200, "F7"),
+        ("notepad", [], "Muhenkan", 300, "F1"),
+        ("notepad", [], "LAlt", 200, "F8"),
+        ("notepad", [], "RAlt", 100, "F9"),
+    ],
+)
+def test_each_key_has_the_time_written_for_it(
+    keyboard: Start,
+    clock: Clock,
+    app: str,
+    held: list[str],
+    key: str,
+    term: int,
+    sent: str,
+) -> None:
+    """Or that of the settings. No key is left held down either way."""
+    board = keyboard(OWN)
+    board.keymap._focus_provider.focus = Focus(app, 1, "a", "Class", "/a")
+    board.down(*held)
+    assert _hold(board, clock, key, term) == [sent]
+    assert _hold(board, clock, key, term + 1) == []
+    board.up(*held)
+    assert board.held == set()
+
+
+ACTIONS = {
+    "a key": "F5",
+    "a key with a modifier": "Ctrl-F5",
+    "text": "{text: あ}",
+    "a list": "[F5, F6]",
+    "ime: on": "{ime: on}",
+    "ime: toggle": "{ime: toggle}",
+    "then": "{then: {C: F5}}",
+    "activate_app": "{activate_app: excel}",
+}
+
+
+@pytest.mark.parametrize("action", ACTIONS.values(), ids=ACTIONS)
+@pytest.mark.parametrize(
+    ("held", "key", "more"),
+    [
+        ([], "Muhenkan", ", hold: {layer: A}"),
+        ([], "RCtrl", ""),
+        ([], "LAlt", ""),
+        ([], "LWin", ""),
+        (["LAlt"], "RCtrl", ""),
+        (["LShift"], "RCtrl", ""),
+    ],
+)
+def test_a_tap_does_the_same_with_a_time_of_its_own(
+    keyboard: Start,
+    hands: Hands,
+    toggled: list[object],
+    action: str,
+    held: list[str],
+    key: str,
+    more: str,
+) -> None:
+    """The application gets the same, and a second key is awaited the same way."""
+    outcomes = []
+    tap = " ".join([*(f"+{name}" for name in (*held, key)), f"-{key}"])
+    tap += "".join(f" -{name}" for name in held) + " 1000"
+    modifiers = "".join(f"{name.removeprefix('L')}-" for name in held)
+    for term in ("", ", tapping_term: 200"):
+        hands.board = keyboard(
+            f"keys: {{{modifiers}{key}: {{tap: {action}{more}{term}}}}}\n"
+            "layers: {A: {keys: {H: Left}}}"
+        )
+        hands.board.keymap.ime_provider = FakeImeProvider()
+        windows = [FakeWindow(name, "a") for name in ("notepad", "excel")]
+        hands.board.keymap.window_provider = Desktop(*windows)
+        toggled.clear()
+        received = [hands.play(tap), hands.play("+C -C")]
+        done = [window.done for window in windows]
+        sent = hands.board.hook.sent
+        outcomes.append((received, sent, hands.board.released, done, len(toggled)))
+    without, with_term = outcomes
+    assert with_term == without
+    received, _sent, _released, done, toggles = without
+    # Not the same for want of doing anything.
+    assert received != [[], ["C"]] or any(done) or toggles
+
+
+@pytest.mark.parametrize("action", ACTIONS.values(), ids=ACTIONS)
+def test_the_list_of_key_bindings_shows_a_tap_the_same_with_a_time(
+    keyboard: Start, action: str
+) -> None:
+    """Each row, and what is told of it, also of the second keys."""
+    shown = []
+    for term in ("", ", tapping_term: 300"):
+        keyboard(f"keys: {{RCtrl: {{tap: {action}{term}}}}}")
+        source = KeyBindingsSource()
+        shown.append(
+            [
+                (row.display, row.match_text, row.extras["keys"], source.preview(row))
+                for row in source.candidates()
+            ]
+        )
+    without, with_term = shown
+    assert len(without) == 1
+    assert with_term == without
+
+
+def test_a_tap_with_a_time_can_be_chosen_from_the_list(keyboard: Start) -> None:
+    """The key, and the action, are done at once."""
+    board = keyboard(
+        "keys: {RCtrl: {tap: F5, tapping_term: 1}, "
+        "RAlt: {tap: {text: a}, tapping_term: 1}}"
+    )
+    source = KeyBindingsSource()
+    for row in source.candidates():
+        source.on_chosen(row, 0)
+    assert sorted(board.hook.received) == ["'a'", "F5"]

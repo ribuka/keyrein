@@ -239,10 +239,13 @@ class DoubleTap:
     Attributes:
         tap: What one tap does; None for nothing.
         double_tap: What two taps do.
+        tapping_term: How long the second press can come after the first, in
+            milliseconds; None for the time of the settings.
     """
 
     tap: "Action | None"
     double_tap: "Action"
+    tapping_term: int | None = None
 
 
 #: A key on its own is not a ``Steps``: in a layer it takes held modifiers along.
@@ -270,10 +273,13 @@ class Assignment:
     Attributes:
         key: The key expression as written.
         action: What it does.
+        tapping_term: For a tap alone: how long the key can be held, in
+            milliseconds; None for the time of the settings.
     """
 
     key: str
     action: Action
+    tapping_term: int | None = None
 
 
 def has_item(node: Node, names: Sequence[str]) -> bool:

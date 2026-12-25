@@ -15,7 +15,7 @@ from desktop_io.platform.base import Window, WindowProvider
 from desktop_io.vk import get_key_names
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
-from keyrein import engine_timer, key_presses
+from keyrein import engine_timer, key_presses, toggle_ime
 from keyrein.stand_aside import StandAside
 
 _HOLD_MUTEX = """
@@ -504,6 +504,19 @@ class Hands:
         for timer in self._timers:
             timer.function()
         return list(self.board.hook.received)
+
+
+@pytest.fixture
+def toggled(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    """List the IMEs that are toggled.
+
+    Returns:
+        The list, which grows.
+    """
+    asked: list[object] = []
+    toggler = SimpleNamespace(request=asked.append)
+    monkeypatch.setattr(toggle_ime, "_toggler", toggler)
+    return asked
 
 
 @pytest.fixture

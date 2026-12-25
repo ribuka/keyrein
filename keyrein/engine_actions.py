@@ -100,7 +100,8 @@ class ActionFactory:
         if isinstance(action, DoubleTap):
             tap = None if action.tap is None else self.make(action.tap, code, name)
             double_tap = self.make(action.double_tap, code, name)
-            return TapKey(self._keymap, code, tap, double_tap, self._tapping_term)
+            term = action.tapping_term or self._tapping_term
+            return TapKey(self._keymap, code, tap, double_tap, term)
         if action == Command(TOGGLE_IME):
             return ToggleIme(self._keymap, code)
         return self._callable(action)
