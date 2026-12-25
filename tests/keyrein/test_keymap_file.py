@@ -319,6 +319,22 @@ def complaints(
         ),
         *(
             (
+                text.format(value),
+                f"line 2: tapping_term must be a whole number above 0: {shown}",
+            )
+            for text in (
+                "keys:\n  RCtrl: {{tap: A, tapping_term: {}}}",
+                "keys:\n  H: {{double_tap: A, tapping_term: {}}}",
+            )
+            for value, shown in (
+                ("", "(empty)"),
+                ("''", "(empty)"),
+                ("[300]", "(not a single value)"),
+                ("{A: 300}", "(not a single value)"),
+            )
+        ),
+        *(
+            (
                 (f"keys:\n  Muhenkan: {{hold: {{layer: A}}, tapping_term: {term}}}\n"
                 "layers: {A: {keys: {B: C}}}"),
                 "line 2: tapping_term of Muhenkan needs a tap",

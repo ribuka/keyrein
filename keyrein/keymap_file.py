@@ -422,11 +422,34 @@ class _KeymapReader(ActionReader):
             for name in ("tap", DOUBLE_TAP)
             if name in found
         }
-        term = self._tapping_term(found)
+        term = self._own_tapping_term(found)
         double_tap = actions[DOUBLE_TAP]
         if double_tap is not None:
             action = DoubleTap(actions.get("tap"), double_tap, term)
             assignments.append(Assignment(key.value, action))
+
+    def _own_tapping_term(
+        self, found: dict[str, tuple[ScalarNode, Node]]
+    ) -> int | None:
+        """Read the time that is written for one key.
+
+        Args:
+            found: What the key is assigned, by name.
+
+        Returns:
+            The time in milliseconds, or None when it is left out or wrong.
+        """
+        if _TAPPING_TERM in found:
+            _name, value = found[_TAPPING_TERM]
+            is_single = isinstance(value, ScalarNode)
+            if not is_single or not value.value:
+                # One message for all that is no number, unlike in the settings.
+                written = "(empty)" if is_single else "(not a single value)"
+                self.report(
+                    value, f"{_TAPPING_TERM} must be a whole number above 0: {written}"
+                )
+                return None
+        return self._tapping_term(found)
 
     def _tap_action(self, name: str, node: Node) -> Action | None:
         """Read what a number of taps does.
@@ -463,7 +486,7 @@ class _KeymapReader(ActionReader):
         found = self.fields(node, what, (*_HOLD_ITEMS, _TAPPING_TERM))
         if "tap" in found:
             action = self._tap_action("tap", found["tap"][1])
-            term = self._tapping_term(found)
+            term = self._own_tapping_term(found)
             if action is not None:
                 taps.append(Assignment(key.value, action, term))
         elif _TAPPING_TERM in found:
