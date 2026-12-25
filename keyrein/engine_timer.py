@@ -28,6 +28,12 @@ class EngineTimer:
         self._keymap = keymap
         self._interrupted = interrupted
         self._timer: threading.Timer | None = None
+        self._due: threading.Timer | None = None
+
+    @property
+    def is_due(self) -> bool:
+        """Whether the time is over, and the main thread was too busy to know yet."""
+        return self._timer is not None and self._due is self._timer
 
     def start(self, milliseconds: int, function: Callable[[], None]) -> None:
         """Wait anew. What was waited for before is not done.
@@ -37,12 +43,12 @@ class EngineTimer:
             function: What to do then, with the engine locked.
         """
         self.stop()
-        timer = threading.Timer(
-            milliseconds / 1000,
-            lambda: self._keymap.call_on_main_thread(
-                lambda: self._time_up(timer, function)
-            ),
-        )
+
+        def ring() -> None:
+            self._due = timer
+            self._keymap.call_on_main_thread(lambda: self._time_up(timer, function))
+
+        timer = threading.Timer(milliseconds / 1000, ring)
         timer.daemon = True
         timer.start()
         self._timer = timer

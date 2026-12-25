@@ -18,6 +18,12 @@ if TYPE_CHECKING:
 #: screen of Ctrl + Alt + Delete.
 _REPEAT_NS = 2_000_000_000
 
+#: How much later than it was an event can seem, or earlier: the clock that Windows
+#: gives the time of an event by moves on every 15.6 ms.
+_TICK_MS = 16
+
+_NS_PER_MS = 1_000_000
+
 
 def now_ns() -> int:
     """Tell the time by which the presses of keys are measured.
@@ -47,6 +53,7 @@ class KeyPresses:
     Attributes:
         is_repeat: Whether the event told last is a press of a key held already.
         is_playback: Whether the event is of a macro played back.
+        is_late: Whether the event told last came late for certain.
         pressed_by_playback: Whether the last press, a repeat or not, was of a macro
             played back.
         pressed_at_ns: When the last press that was no repeat came.
@@ -54,18 +61,21 @@ class KeyPresses:
             since the first press of it, not since a repeat.
         ime: The IME of the window that had the focus at the last press that was no
             repeat; None when no window had it.
-        at_ns: When the event that is handled happened; None for now.
+        at_ns: When the event that is handled happened, the latest that it can be;
+            None for now.
     """
 
     def __init__(self) -> None:
         """Start with no key held."""
         self.is_repeat = False
         self.is_playback = False
+        self.is_late = False
         self.pressed_by_playback = False
         self.pressed_at_ns = 0
         self.held_ns = 0
         self.ime: ImeProvider | None = None
         self.at_ns: int | None = None
+        self._earliest_ns = 0
         self._first_pressed_at: dict[int, int] = {}
         self._last_pressed_at: dict[int, int] = {}
 
@@ -80,7 +90,11 @@ class KeyPresses:
             Nothing.
         """
         self.is_playback = event.kind == "replay"
-        before, self.at_ns = self.at_ns, now_ns() - event.late_ms * 1_000_000
+        self.is_late = event.late_ms > _TICK_MS
+        now = now_ns()
+        self._earliest_ns = now - (event.late_ms + _TICK_MS) * _NS_PER_MS
+        latest_ns = now - max(0, event.late_ms - _TICK_MS) * _NS_PER_MS
+        before, self.at_ns = self.at_ns, latest_ns
         try:
             yield
         finally:
@@ -131,9 +145,20 @@ class KeyPresses:
         self._last_pressed_at.pop(code, None)
 
     def event_time(self) -> int:
-        """Tell when the event that is handled happened.
+        """Tell when the event that is handled happened, the latest that it can be.
 
         Returns:
             The time in nanoseconds.
         """
         return now_ns() if self.at_ns is None else self.at_ns
+
+    def can_be_by(self, at_ns: int) -> bool:
+        """Say whether the event told last can have happened by some time.
+
+        Args:
+            at_ns: The time in nanoseconds.
+
+        Returns:
+            Whether it can.
+        """
+        return self._earliest_ns <= at_ns

@@ -101,17 +101,17 @@ class _Press:
 
     def is_over_at(self, at_ns: int) -> bool:
         """Say whether it was held for too long to be a tap by some time."""
-        return not self.is_playback and at_ns - self.at_ns > self._term_ns
+        return not self.is_playback and at_ns > self.ends_at_ns
 
     def remaining_ms(self) -> int:
         """Tell how long to wait until it is held for too long, above 0."""
-        remaining_ns = self.at_ns + self._term_ns - now_ns()
+        remaining_ns = self.ends_at_ns - now_ns()
         return max(0, remaining_ns // _NS_PER_MS) + 1
 
     @property
-    def _term_ns(self) -> int:
-        """How long it can be held and still be a tap."""
-        return self.tap.term_ms * _NS_PER_MS
+    def ends_at_ns(self) -> int:
+        """The last moment at which its release makes it a tap."""
+        return self.at_ns + self.tap.term_ms * _NS_PER_MS
 
 
 class HoldWait:
@@ -153,7 +153,7 @@ class HoldWait:
             Whether to keep it from the application, or None when the engine is to
             handle it as any other.
         """
-        self._known_ns = self._keymap.key_presses.event_time()
+        self._known_ns = self._time_of_event()
         if event.kind != "replay" and not self._is_handling_kept:
             # A macro has no times, and the user goes on with other keys.
             while self._press is not None and self._press.is_playback:
@@ -163,6 +163,20 @@ class HoldWait:
         if event.down:
             return self._takes_press(event, is_kept_back=is_kept_back)
         return self._takes_release(event, is_kept_back=is_kept_back)
+
+    def _time_of_event(self) -> int:
+        """Tell when the event that is handled happened.
+
+        That is not exact when the thread was busy. If it can have happened within the
+        time of the press to be decided, it did: what the user typed is not to be lost.
+        """
+        presses, press = self._keymap.key_presses, self._press
+        at_ns = presses.event_time()
+        if press is None or not (self._timer.is_due or presses.is_late):
+            return at_ns
+        if not presses.can_be_by(press.ends_at_ns):
+            return at_ns
+        return min(at_ns, press.ends_at_ns)
 
     def _takes_press(self, event: "KeyEvent", *, is_kept_back: bool) -> bool | None:
         """Look at a press. See `takes`."""
@@ -302,6 +316,8 @@ class HoldWait:
         press = self._press
         if press is None or press.is_playback or self._is_handling_kept:
             return
+        if self._timer.is_due:
+            return  # The main thread gets to it after the events that are on their way.
         self._timer.start(press.remaining_ms(), self._time_up)
 
     def _time_up(self) -> None:
