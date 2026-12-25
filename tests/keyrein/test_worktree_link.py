@@ -70,16 +70,7 @@ def _add_worktree(clone: Path) -> Path:
     return clone.parent / "new" / "config" / "keymap.local.yml"
 
 
-@pytest.fixture
-def _symlinks_allowed(tmp_path: Path) -> None:
-    """Skip where Windows does not let this user make symbolic links."""
-    try:
-        (tmp_path / "probe").symlink_to(tmp_path)
-    except OSError:
-        pytest.skip("symbolic links need developer mode or administrator rights")
-
-
-@pytest.mark.usefixtures("_symlinks_allowed")
+@pytest.mark.usefixtures("symlinks_allowed")
 def test_a_new_worktree_shares_the_main_ones_own_assignments(clone: Path) -> None:
     """It is a link, so a later edit reaches every worktree."""
     own = clone / "config" / "keymap.local.yml"
