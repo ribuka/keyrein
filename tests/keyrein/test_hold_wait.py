@@ -657,6 +657,47 @@ def test_a_key_that_was_held_waits_anew_after_releases_were_missed(
     _assert_at_rest(board)
 
 
+@pytest.mark.parametrize("missed", [hook_again, _stand_aside_for_a_while])
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("+Space 20", "-Space"),
+        ("+Space 20 +H 20", "-H -Space"),
+        ("+Space 20 +H 20", "-Space -H"),
+        ("+Space 20 +H -H", "-Space"),
+        ("+Space 201", "-Space"),
+        ("+Space 201 +H", "-H -Space"),
+    ],
+)
+def test_a_release_alone_does_nothing_after_releases_were_missed(
+    load: Load,
+    hands: Hands,
+    missed: Callable[[Keyboard], None],
+    before: str,
+    after: str,
+) -> None:
+    """The key was held all the time. A press after that is as any other."""
+    board = load(ONE)
+    hands.play(before)
+    missed(board)
+    hands.play("300")
+    board.keymap._stands_aside = None
+    assert hands.play(after) == []
+    assert hands.play("+Space 20 -Space +H -H") == ["Space", "H"]
+    _assert_at_rest(board)
+
+
+def test_another_key_is_kept_back_after_its_release_was_missed(
+    load: Load, hands: Hands
+) -> None:
+    """Its press is no repeat, which would be dropped."""
+    board = load(ONE)
+    hands.play("+A 20")
+    hook_again(board)
+    assert hands.play("300 +Space 20 +A 20 -Space -A") == ["Space", "A"]
+    _assert_at_rest(board)
+
+
 def test_the_mouse_does_not_send_what_the_dev_keyrein_is_to_handle(
     load: Load, hands: Hands
 ) -> None:

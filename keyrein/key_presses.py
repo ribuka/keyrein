@@ -93,6 +93,17 @@ class KeyPresses:
         if code in self._last_pressed_at:
             self._last_pressed_at[code] = at_ns
 
+    def expect_new_press(self, code: int) -> None:
+        """Take the next press for a new one, however soon it comes.
+
+        For a key whose release can have been missed. If it was not, the release still
+        tells how long the key was held.
+
+        Args:
+            code: The virtual key code of the key on the keyboard.
+        """
+        self._last_pressed_at.pop(code, None)
+
     def _event_time(self) -> int:
         """Tell when the event came.
 
