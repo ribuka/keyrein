@@ -153,9 +153,11 @@ class ReloadOnSave:
     def _holds_modifier(self) -> bool:
         """Say whether loading would let go of a key the user holds."""
         keymap = self._keymap
-        return keymap._modifier != 0 or any(
-            keymap._hook.is_pressed(code) for code in get_key_names().modifier_vk_map
-        )
+        hook = keymap._hook
+        # Without its hook, the engine is not told of a release, and lets go of nothing.
+        if hook.installed and keymap._modifier != 0:
+            return True
+        return any(hook.is_pressed(code) for code in get_key_names().modifier_vk_map)
 
     def _show_result(self, content: bytes, succeeded: bool) -> None:
         """Show for a moment how loading went.
@@ -189,6 +191,6 @@ class ReloadOnSave:
             read_keymap(self._path, content)
         except KeymapFileError as error:
             return len(error.problems)
-        except RecursionError:  # nested too deep, which the engine has logged
+        except Exception:  # noqa: BLE001 - the engine has met it too, and logged it
             return 0
         return 0

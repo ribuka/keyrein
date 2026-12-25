@@ -521,6 +521,21 @@ def test_loading_waits_for_a_modifier_only_windows_knows_of(desk: Desk) -> None:
     assert desk.loads == 1
 
 
+@pytest.mark.parametrize("key", ["LCtrl", "Muhenkan"])
+def test_a_modifier_released_after_the_hook_was_switched_off_is_not_waited_for(
+    desk: Desk, key: str
+) -> None:
+    """The engine takes it for held, and hears of no key that would end that."""
+    assert desk.board.reload(LAYER)
+    desk.switch_on()
+    desk.board.down(key)
+    desk.board.hook.uninstall()
+    desk.board.up(key)
+    desk.save(SECOND)
+    desk.wait(10)
+    assert desk.shown == [RELOADED]
+
+
 def test_switching_it_on_with_a_modifier_held_loads_after_the_release(
     desk: Desk,
 ) -> None:
@@ -639,14 +654,19 @@ def _refuse_the_tables(patch: pytest.MonkeyPatch) -> str:
 
 
 @pytest.mark.parametrize(
-    "prepare", [_refuse_the_tables, lambda _patch: "keys: " + "[" * 5000]
+    "prepare",
+    [
+        _refuse_the_tables,
+        lambda _patch: "keys: " + "[" * 5000,
+        lambda _patch: "settings: {tapping_term: " + "1" * 5000 + "}",
+    ],
 )
 def test_a_failure_that_is_no_mistake_has_no_number(
     desk: Desk,
     monkeypatch: pytest.MonkeyPatch,
     prepare: Callable[[pytest.MonkeyPatch], str],
 ) -> None:
-    """Such as access denied to something else, and lists nested too deep to read."""
+    """Such as access denied to something else, or lists too deep and numbers too long."""
     desk.switch_on()
     desk.save(prepare(monkeypatch))
     desk.wait(30)
