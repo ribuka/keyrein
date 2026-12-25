@@ -723,19 +723,19 @@ def test_the_time_of_a_key_has_the_limits_of_the_setting(
 @pytest.mark.parametrize(
     ("item", "waiting"),
     [
-        ("", ["Space"]),
-        (", hold_immediately: false", ["Space"]),
-        (", hold_immediately: true", []),
+        ("", ["Space", "RAlt"]),
+        (", hold_immediately: false", ["Space", "RAlt"]),
+        (", hold_immediately: true", ["RAlt"]),
     ],
 )
-def test_a_key_with_a_tap_and_a_hold_waits_unless_told_not_to(
+def test_a_key_that_holds_a_layer_waits_unless_told_not_to(
     tmp_path: Path, item: str, waiting: list[str]
 ) -> None:
-    """One with either of them alone has nothing to wait for."""
+    """One without a tap can have one in ``apps``."""
     path = tmp_path / "keymap.yml"
     path.write_text(
         f"keys: {{Space: {{tap: Space, hold: {{layer: L}}{item}}}, "
-        "Henkan: {hold: {layer: L}}, RCtrl: {tap: F1}}\n"
+        "RAlt: {hold: {layer: L}}, RCtrl: {tap: F1}}\n"
         "layers: {L: {keys: {H: Left}}}",
         encoding="utf-8",
     )

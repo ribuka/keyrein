@@ -28,6 +28,7 @@ class _Kbd:
     def __init__(self, vk):
         self.vkCode = vk
         self.dwExtraInfo = 0
+        self.time = 0
 
 
 def _drive(monkeypatch, hook, on_key):

@@ -5,11 +5,13 @@ event says that it is a repeat. The assignment can be another one by then: of
 other modifiers, another window, or a file loaded anew.
 """
 
+import contextlib
 import time
+from collections.abc import Generator
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from desktop_io.platform.base import ImeProvider
+    from desktop_io.platform.base import ImeProvider, KeyEvent
 
 #: Windows waits up to a second before the first repeat. A press that comes longer
 #: after the one before is a new one: the release was missed, as happens on the
@@ -44,8 +46,7 @@ class KeyPresses:
 
     Attributes:
         is_repeat: Whether the event told last is a press of a key held already.
-        is_playback: Whether the event is of a macro played back. The engine sets
-            it before it tells of the event.
+        is_playback: Whether the event is of a macro played back.
         pressed_by_playback: Whether the last press, a repeat or not, was of a macro
             played back.
         pressed_at_ns: When the last press that was no repeat came.
@@ -53,8 +54,7 @@ class KeyPresses:
             since the first press of it, not since a repeat.
         ime: The IME of the window that had the focus at the last press that was no
             repeat; None when no window had it.
-        at_ns: When the event that is told came; None for now. Set before an event is
-            told that was kept back.
+        at_ns: When the event that is handled happened; None for now.
     """
 
     def __init__(self) -> None:
@@ -69,6 +69,23 @@ class KeyPresses:
         self._first_pressed_at: dict[int, int] = {}
         self._last_pressed_at: dict[int, int] = {}
 
+    @contextlib.contextmanager
+    def telling(self, event: "KeyEvent") -> Generator[None]:
+        """Have what is told within be of an event, at the time it happened.
+
+        Args:
+            event: The event.
+
+        Yields:
+            Nothing.
+        """
+        self.is_playback = event.kind == "replay"
+        before, self.at_ns = self.at_ns, now_ns() - event.late_ms * 1_000_000
+        try:
+            yield
+        finally:
+            self.at_ns = before
+
     def down(self, code: int) -> None:
         """Note a press.
 
@@ -76,7 +93,7 @@ class KeyPresses:
             code: The virtual key code of the key on the keyboard.
         """
         self.pressed_by_playback = self.is_playback
-        now = self._event_time()
+        now = self.event_time()
         self.is_repeat = is_repeat_after(self._last_pressed_at.get(code), now)
         if not self.is_repeat:
             self._first_pressed_at[code] = self.pressed_at_ns = now
@@ -88,7 +105,7 @@ class KeyPresses:
         Args:
             code: The virtual key code of the key on the keyboard.
         """
-        now = self._event_time()
+        now = self.event_time()
         self.is_repeat = False
         self.held_ns = now - self._first_pressed_at.pop(code, now)
         self._last_pressed_at.pop(code, None)
@@ -113,6 +130,10 @@ class KeyPresses:
         self._first_pressed_at.pop(code, None)
         self._last_pressed_at.pop(code, None)
 
-    def _event_time(self) -> int:
-        """Tell when the event came that is told."""
+    def event_time(self) -> int:
+        """Tell when the event that is handled happened.
+
+        Returns:
+            The time in nanoseconds.
+        """
         return now_ns() if self.at_ns is None else self.at_ns

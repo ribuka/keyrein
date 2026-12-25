@@ -826,8 +826,8 @@ class Keymap(Runtime):
         # and the bound function do between them (issue #171): this all runs
         # inside the hook's deadline, and a second call into a hung
         # application would pay the limit again.
-        with self._lock, one_timeout_per_key_event():
-            self.key_presses.is_playback = event.kind == "replay"
+        with self._lock, one_timeout_per_key_event(), \
+                self.key_presses.telling(event):
             taken = self.hold_wait.takes(event)
             if taken is not None:
                 return taken

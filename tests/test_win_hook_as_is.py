@@ -13,7 +13,7 @@ from desktop_io.platform.win import hook as hook_module  # noqa: E402
 def _deliver(monkeypatch, hook, tag):
     """What the engine is told of a key-down of 'A' that carries `tag`."""
     told = []
-    key = type("_Kbd", (), {"vkCode": 0x41, "dwExtraInfo": tag})()
+    key = type("_Kbd", (), {"vkCode": 0x41, "dwExtraInfo": tag, "time": 0})()
     monkeypatch.setattr(hook_module.ctypes, "cast",
                         lambda *_args: type("_P", (), {"contents": key})())
     monkeypatch.setattr(hook_module.user32, "CallNextHookEx", lambda *_args: 0)

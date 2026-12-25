@@ -220,6 +220,8 @@ if sys.platform == "win32":
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.GetTickCount.argtypes = []
+    kernel32.GetTickCount.restype = wintypes.DWORD
     kernel32.GetCurrentProcess.argtypes = []
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD,
@@ -246,6 +248,17 @@ if sys.platform == "win32":
     user32.CloseDesktop.restype = wintypes.BOOL
 
     DESKTOP_READOBJECTS = 0x0001
+
+
+def _late_ms(time_ms: int) -> int:
+    """How long ago an event happened, by the time Windows gives it.
+
+    Windows waits a second for a hook at most (LowLevelHooksTimeout), so a
+    longer time, or one to come, is not real: a program that injects an event
+    can write any time into it. Both times wrap around after 49.7 days.
+    """
+    late = (kernel32.GetTickCount() - time_ms) & 0xFFFFFFFF
+    return late if late <= 1000 else 0
 
 
 def _hex(level) -> str:
@@ -440,7 +453,8 @@ class WinInputHook(InputHook):
 
         started = time.perf_counter()
         try:
-            consumed = self._on_key(KeyEvent(vk, down, kind)) if self._on_key else False
+            event = KeyEvent(vk, down, kind, _late_ms(int(kbd.time)))
+            consumed = self._on_key(event) if self._on_key else False
         except Exception:
             logger.error("Key handler raised; passing event through.")
             consumed = False

@@ -166,6 +166,7 @@ def test_a_missed_release_after_the_decision_ends_the_layer(
     _go_to(hands.board, app)
     hands.play("2001 +Space -Space")
     _go_to(hands.board, "notepad")
+    assert hands.play("+H -H") == ["H"]
     assert hands.play("+Space 10 -Space") == ["Space"]
 
 
@@ -286,6 +287,21 @@ def test_a_key_kept_back_takes_the_modifiers_along(play: Play, hands: Hands) -> 
     assert play(text, "+LShift +A 50 +B 50 -LShift -A -B") == ["Shift-A", "Shift-B"]
     assert hands.play("+A +LShift +B -A -B -LShift") == ["A", "Shift-B"]
     assert _is_at_rest(hands.board)
+
+
+def test_a_tap_of_an_application_waits_there(play: Play, hands: Hands) -> None:
+    """Elsewhere the key has no tap, and holds its layer at once."""
+    text = f"""
+keys: {{RCtrl: {{{HOLD}}}}}
+{LAYER}
+apps: [{{app: notepad, keys: {{RCtrl: {{tap: Right}}}}}}]
+"""
+    assert play(text, "+RCtrl +H") == ["Left"]
+    hands.play("-H -RCtrl")
+    focus = hands.board.keymap._focus_provider
+    focus.focus = Focus("notepad", 1, "a", "Class", "/a")
+    assert hands.play("+RCtrl 50 +H 50 -RCtrl -H") == ["Right", "H"]
+    assert hands.play("+RCtrl 50 +H 50 -H -RCtrl") == ["Left"]
 
 
 def test_an_assignment_with_a_modifier_is_sent_as_written(play: Play) -> None:

@@ -28,6 +28,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
   - `InputHook.send_failures`：送ったキーか文字を、Windows が全部は受け取らなかった回数。
   - `ImeProvider.for_current_window`：今の入力先に固定した IME。
   - `Window.request_minimize`：相手を待たない最小化。
+  - `KeyEvent.late_ms`：キーのイベントの知らせが、どれだけ遅れて届いたか。
   - `KeyCondition` の表記：両側を押す条件を `LCtrl-RCtrl-K` と書く。
 
 ## macOS 用のコードの削除（2026-12-23 ユーザー判断、同日に実施）

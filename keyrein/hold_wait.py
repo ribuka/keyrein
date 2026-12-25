@@ -131,6 +131,9 @@ class HoldWait:
         self._press: _Press | None = None
         self._kept: deque[_Event] = deque()
         self._timer = EngineTimer(keymap, self.events_missed)
+        #: Up to when all events are known. Those after it can be on their way, as the
+        #: thread was busy: Windows tells of them before a timer that is due.
+        self._known_ns = 0
         self._is_handling_kept = False
 
     @property
@@ -144,13 +147,13 @@ class HoldWait:
         """Look at a key event before the engine does.
 
         Args:
-            event: The event, of which the engine has told its `KeyPresses` whether a
-                macro played it back.
+            event: The event, which `KeyPresses.telling` was told of.
 
         Returns:
             Whether to keep it from the application, or None when the engine is to
             handle it as any other.
         """
+        self._known_ns = self._keymap.key_presses.event_time()
         if event.kind != "replay" and not self._is_handling_kept:
             # A macro has no times, and the user goes on with other keys.
             while self._press is not None and self._press.is_playback:
@@ -163,7 +166,7 @@ class HoldWait:
 
     def _takes_press(self, event: "KeyEvent", *, is_kept_back: bool) -> bool | None:
         """Look at a press. See `takes`."""
-        code, now = event.vk, now_ns()
+        code, now = event.vk, self._known_ns
         key = self._keys.get(code)
         if key is not None and is_repeat_after(key.pressed_at_ns, now):
             key.pressed_at_ns = now
@@ -190,7 +193,7 @@ class HoldWait:
         key = self._keys.pop(code, None)
         is_stale = key is not None and key.is_open
         if is_kept_back:
-            self._keep(event, now_ns(), is_stale=is_stale)
+            self._keep(event, self._known_ns, is_stale=is_stale)
             self._go_on()
             return True
         if key is None:
@@ -306,6 +309,7 @@ class HoldWait:
         if self._keymap.remote_desktop.is_in_front():
             self.cancel()
         else:
+            self._known_ns = now_ns()
             self._go_on()
 
     def _go_on(self) -> None:
@@ -347,7 +351,7 @@ class HoldWait:
             elif event.code in pressed_since and not event.is_assumed:
                 break
         else:
-            if not press.is_over_at(now_ns()):
+            if not press.is_over_at(self._known_ns):
                 return False
         self._decide_hold()
         return True
@@ -464,7 +468,7 @@ class HoldWait:
         Args:
             code: The virtual key code of the key on the keyboard.
             down: Whether it is a press.
-            at_ns: When it came; None for now.
+            at_ns: When it came; None for the time of the event that is handled.
             is_playback: Whether a macro played it back; None for that of the event
                 that is handled.
 
@@ -474,7 +478,9 @@ class HoldWait:
         """
         keymap = self._keymap
         presses = keymap.key_presses
-        presses.at_ns = at_ns
+        before = presses.at_ns
+        if at_ns is not None:
+            presses.at_ns = at_ns
         if is_playback is not None:
             presses.is_playback = is_playback
         try:
@@ -483,7 +489,7 @@ class HoldWait:
             logger.exception("A key failed, and goes to the application.")
             return False
         finally:
-            presses.at_ns = None
+            presses.at_ns = before
 
     def _send(self, code: int, *, down: bool) -> None:
         """Send a key to the application as it was pressed or released.
@@ -573,6 +579,8 @@ class HoldWait:
         Args:
             code: The virtual key code of the key on the keyboard.
         """
-        if self.is_pressed_anew(code):
+        key = self._keys.pop(code, None)
+        if key is not None and key.may_hold_layer:
+            self._end_layer(code)
+        if key is not None and key.is_open:
             self._keymap.key_presses.forget(code)
-        self._keys.pop(code, None)

@@ -140,8 +140,8 @@ class KeymapFile:
         replacements: The keys taken for another key, with that one.
         assignments: What keys do outside the layers.
         taps: What modifiers, and the keys that hold a layer, do when tapped alone.
-        waiting_keys: The keys that hold a layer only once they turn out not to be
-            tapped, as written.
+        waiting_keys: The keys that hold a layer, but not immediately where they have a
+            tap, which can also be one of ``apps``.
         layers: The layers in the order of the file.
         apps: The assignments for some windows, the strongest last.
         snippets: The texts to choose from.
@@ -527,18 +527,18 @@ class _KeymapReader(ActionReader):
     def _waits(
         self, key: ScalarNode, found: dict[str, tuple[ScalarNode, Node]]
     ) -> bool:
-        """Read whether a key waits for whether it is tapped or held.
+        """Read whether a key waits where it can be tapped or held.
 
         Args:
             key: The key.
             found: What it is assigned, by name.
 
         Returns:
-            Whether it has both, and is not to hold its layer at once.
+            Whether it holds a layer, and not immediately.
         """
-        missing = [name for name in _HOLD_ITEMS if name not in found]
         if _HOLD_IMMEDIATELY not in found:
-            return not missing
+            return "hold" in found
+        missing = [name for name in _HOLD_ITEMS if name not in found]
         name, value = found[_HOLD_IMMEDIATELY]
         is_immediate = self.switch(value, _HOLD_IMMEDIATELY)
         for item in missing:
