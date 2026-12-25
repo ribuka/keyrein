@@ -28,6 +28,7 @@ from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
 from keyrein.double_tap import TapKey, TapWait
 from keyrein.key_presses import KeyPresses
+from keyrein.key_sequence import KeySequences
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
 from keyrein.overlap import put_over
@@ -247,6 +248,7 @@ class Keymap(Runtime):
         self.blocked_keys = set()           # pressed last without the application seeing it
         self.key_presses = KeyPresses()     # what is known of each press
         self.tap_wait = TapWait(self)       # the wait for the second of two taps
+        self.key_sequences = KeySequences(self)  # the lists being sent
         self.remote_desktop = RemoteDesktop(self)  # the keys for another PC
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
         self._all_keytables = []            # every table define_keytable created
@@ -302,6 +304,7 @@ class Keymap(Runtime):
             if self._vk_mod_map and self._hook.installed:
                 self._release_modifier_all()
             self.tap_wait.cancel()
+            self.key_sequences.cancel()
 
             # What the configuration script builds, kept so a script that
             # fails half way can be undone. Emptied before it runs because the
@@ -842,6 +845,7 @@ class Keymap(Runtime):
             # desktop the hook cannot see. Either way some ups went missing.
             self._modifier = 0
             self.tap_wait.cancel()
+            self.key_sequences.cancel()
 
     def _on_mouse_event(self, kind: str = "button") -> None:
         """InputHook on_mouse callback: physical mouse button/wheel input

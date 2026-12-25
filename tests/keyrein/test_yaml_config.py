@@ -10,7 +10,7 @@ import pytest
 from desktop_io.platform.win import hook
 from desktop_io.vk import get_key_names
 from keyhac.core.clipboard_history import ClipboardHistory
-from keyrein import engine_actions, locations
+from keyrein import key_sequence, locations
 from keyrein.first_load import load_first_configuration
 from tests.keyrein.conftest import Clock, Keyboard
 
@@ -31,6 +31,8 @@ layers:
       L: [Home, Shift-End, {text: "↓"}, {date: "%H"}]
       W: block
 """
+#: No time between the items of a list.
+AT_ONCE = "settings: {key_sequence: {delay_between_keys: 0}}\n"
 BLOCKING = ONE_LAYER.replace("    keys:\n      H", "    unlisted: block\n    keys:\n      H")
 TWO_HOLDERS = """
 keys:
@@ -81,7 +83,7 @@ def test_a_key_does_what_is_written(
     keyboard: Start, action: str, received: list[str]
 ) -> None:
     """Each kind of action, as the only one of the file."""
-    assert keyboard(f"keys: {{F1: {action}}}").tap("F1") == received
+    assert keyboard(f"{AT_ONCE}keys: {{F1: {action}}}").tap("F1") == received
 
 
 def test_a_key_written_as_a_number_or_a_switch_is_a_key(keyboard: Start) -> None:
@@ -183,7 +185,7 @@ def test_a_date_is_that_of_the_key_press(
     """Also when midnight passed since keyrein started."""
     board = keyboard(ONE_LAYER)
     now = datetime.datetime(2026, 12, 31, 23, 59, 59)
-    monkeypatch.setattr(engine_actions, "_now", lambda: now)
+    monkeypatch.setattr(key_sequence, "_now", lambda: now)
     assert board.tap("Muhenkan", "T") == ["'2026-12-31'"]
     now += datetime.timedelta(seconds=1)
     assert board.tap("Muhenkan", "T") == ["'2027-01-01'"]
@@ -194,8 +196,8 @@ def test_a_list_is_sent_in_order(
 ) -> None:
     """Keys and text stay in the order they are written."""
     now = datetime.datetime(2026, 12, 31, 9)
-    monkeypatch.setattr(engine_actions, "_now", lambda: now)
-    received = keyboard(ONE_LAYER).tap("Muhenkan", "L")
+    monkeypatch.setattr(key_sequence, "_now", lambda: now)
+    received = keyboard(AT_ONCE + ONE_LAYER).tap("Muhenkan", "L")
     assert received == ["Home", "Shift-End", "'↓'", "'09'"]
 
 

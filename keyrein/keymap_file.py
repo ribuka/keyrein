@@ -37,6 +37,12 @@ DEFAULT_TAPPING_TERM = 200
 #: The longest that can be written.
 MAX_TAPPING_TERM = 10000
 
+#: The time between the items of a list when the file does not say, in milliseconds.
+#: The Notepad of Windows 11 loses keys that come faster.
+DEFAULT_DELAY_BETWEEN_KEYS = 30
+#: The longest that can be written.
+MAX_DELAY_BETWEEN_KEYS = 1000
+
 #: The clipboard tools there are.
 TOOLS = ("quote", "unindent", "upper_case", "half_width", "full_width")
 
@@ -139,6 +145,8 @@ class KeymapFile:
         clipboard: The clipboard history settings.
         tapping_term: How long a key can be held and still count as tapped, in
             milliseconds.
+        delay_between_keys: The time between the items of a list, in milliseconds.
+        repeat_while_held: Whether a list is sent again while its key is held.
         pass_to_remote_desktop: Whether keys go unchanged to a PC shown by Remote
             Desktop.
     """
@@ -152,6 +160,8 @@ class KeymapFile:
     tools: list[str] = field(default_factory=list)
     clipboard: ClipboardSettings = ClipboardSettings()
     tapping_term: int = DEFAULT_TAPPING_TERM
+    delay_between_keys: int = DEFAULT_DELAY_BETWEEN_KEYS
+    repeat_while_held: bool = True
     pass_to_remote_desktop: bool = True
 
 
@@ -693,23 +703,34 @@ class _KeymapReader(ActionReader):
             node: Its value.
         """
         term, passing = "tapping_term", "pass_to_remote_desktop"
-        found = self.fields(node, "settings", (term, passing))
+        sequence = "key_sequence"
+        found = self.fields(node, "settings", (term, passing, sequence))
         if term in found:
-            self._read_tapping_term(term, found[term][1])
+            limit = MAX_TAPPING_TERM
+            milliseconds = self.count(found[term][1], term, maximum=limit)
+            if milliseconds is not None:
+                self._result.tapping_term = milliseconds
         if passing in found:
             is_on = self.switch(found[passing][1], passing)
             self._result.pass_to_remote_desktop = is_on is True
+        if sequence in found:
+            self._read_key_sequence(sequence, found[sequence][1])
 
-    def _read_tapping_term(self, name: str, node: Node) -> None:
-        """Read how long a key can be held and still count as tapped.
+    def _read_key_sequence(self, name: str, node: Node) -> None:
+        """Read how lists are sent.
 
         Args:
             name: Its name in the file.
             node: Its value.
         """
-        term = self.count(node, name)
-        if term is None:
-            return
-        if term > MAX_TAPPING_TERM:
-            self.report(node, f"{name} must be {MAX_TAPPING_TERM} or less: {term}")
-        self._result.tapping_term = term
+        delay, repeat = "delay_between_keys", "repeat_while_held"
+        found = self.fields(node, name, (delay, repeat))
+        if delay in found:
+            limit = MAX_DELAY_BETWEEN_KEYS
+            value = found[delay][1]
+            milliseconds = self.count(value, delay, minimum=0, maximum=limit)
+            if milliseconds is not None:
+                self._result.delay_between_keys = milliseconds
+        if repeat in found:
+            is_on = self.switch(found[repeat][1], repeat)
+            self._result.repeat_while_held = is_on is True

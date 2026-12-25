@@ -93,6 +93,8 @@ class YamlConfig:
             keymap.tap_wait.before_press(code, lambda: self._assigned(keymap, code))
             # Still there when the release was missed.
             keymap.blocked_keys.discard(code)
+            # After the tap that waited, which can be a list as well.
+            keymap.key_sequences.before_press(code)
         return self.stays_blocked(keymap, code)
 
     def stays_blocked(self, keymap: "Keymap", code: int) -> bool:

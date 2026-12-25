@@ -122,7 +122,10 @@ def test_a_key_replaced_with_a_layer_key_holds_the_layer(keyboard: Start) -> Non
 
 def test_a_modifier_with_a_tap_stays_a_modifier(keyboard: Start) -> None:
     """The tap comes only when no other key was pressed."""
-    board = keyboard("keys: {RCtrl: {tap: F1}, Shift-RCtrl: {tap: [F2, F3]}}")
+    board = keyboard("""
+settings: {key_sequence: {delay_between_keys: 0}}
+keys: {RCtrl: {tap: F1}, Shift-RCtrl: {tap: [F2, F3]}}
+""")
     assert board.tap("RCtrl") == ["F1"]
     assert board.tap("RCtrl", "C") == ["Ctrl-C"]
     assert board.tap("LCtrl") == []

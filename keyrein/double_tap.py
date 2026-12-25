@@ -4,17 +4,18 @@ It works as Tap Dance does in QMK and ZMK: the second press decides at once, and
 the first one waits for it, until the time is over or another key is pressed.
 """
 
-import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
 from desktop_io.key import KeyCondition, KeyTable
-from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
+from desktop_io.uitree import Unresponsive
 from keyhac.core import log
 from keyhac.core.action import ToggleRecordingKeys
+from keyrein.engine_timer import EngineTimer
 from keyrein.key_expressions import add_modifiers
+from keyrein.key_sequence import Send
 from keyrein.toggle_ime import ToggleIme
 
 if TYPE_CHECKING:
@@ -120,7 +121,7 @@ class TapWait:
         """
         self._keymap = keymap
         self._first: _Press | None = None
-        self._timer: threading.Timer | None = None
+        self._timer = EngineTimer(keymap, self.cancel)
         #: By key code: the action the last press of the key led to, for its repeats.
         self._decided: dict[int, tuple[_Press, object]] = {}
         #: The keys that ended a wait with a tap, and were not released since.
@@ -175,10 +176,12 @@ class TapWait:
             The action, or None when the event is no repeat of a key with one.
         """
         is_repeat = self._keymap.key_presses.is_repeat and not key.oneshot
-        if not is_repeat or key.vk not in self._decided:
+        if not is_repeat:
             return None
+        if key.vk not in self._decided:
+            return self._keymap.key_sequences.repeat_of(key)
         press, action = self._decided[key.vk]
-        return partial(_run, self._keymap, action, press)
+        return partial(_run, self._keymap, action, press, is_repeat=True)
 
     def before_press(self, code: int, find: Callable[[], object | None]) -> None:
         """Do the tap that waits, unless this press can be the second one.
@@ -238,9 +241,8 @@ class TapWait:
 
     def stop(self) -> None:
         """Stop waiting, and do no tap. The keys held down go on as they are."""
-        if self._timer is not None:
-            self._timer.cancel()
-        self._first = self._timer = None
+        self._timer.stop()
+        self._first = None
 
     def cancel(self) -> None:
         """Stop waiting, do no tap, and forget the keys held down."""
@@ -254,35 +256,22 @@ class TapWait:
         Args:
             press: The first one.
         """
-        self.stop()
         if press.key.tap is None:
             # Else the application would get the release alone.
             self._keymap.blocked_keys.add(press.key.code)
-        timer = threading.Timer(
-            press.key.term_ms / 1000,
-            lambda: self._keymap.call_on_main_thread(lambda: self._time_up(press)),
-        )
-        timer.daemon = True
-        timer.start()
-        self._first, self._timer = press, timer
+        self._first = press
+        self._timer.start(press.key.term_ms, lambda: self._time_up(press))
 
     def _time_up(self, first: _Press) -> None:
         """Do the tap when no second press came.
 
         Args:
-            first: The press the time was for. Another one can be waiting by now.
+            first: The press the time was for.
         """
-        keymap = self._keymap
-        with keymap._lock, one_timeout_per_key_event():
-            stands_aside = keymap._stands_aside
-            if not keymap._hook.installed or (stands_aside and stands_aside()):
-                self.cancel()
-            if self._first is not first:
-                return
-            if keymap.remote_desktop.is_in_front():
-                self.stop()
-            else:
-                self._decide(first.key.tap, first)
+        if self._keymap.remote_desktop.is_in_front():
+            self.stop()
+        else:
+            self._decide(first.key.tap, first)
 
     def _decide(self, action: object | None, *presses: _Press) -> None:
         """End the wait with an action.
@@ -305,13 +294,16 @@ class TapWait:
         _run(self._keymap, action, press)
 
 
-def _run(keymap: "Keymap", action: object, press: _Press) -> None:
+def _run(
+    keymap: "Keymap", action: object, press: _Press, *, is_repeat: bool = False
+) -> None:
     """Do an action as the engine does it, for a press that can be over by now.
 
     Args:
         keymap: The engine.
         action: The value of a key table.
         press: The press it is for.
+        is_repeat: Whether it is for a repeat of that press.
     """
     try:
         if isinstance(action, str):
@@ -321,6 +313,8 @@ def _run(keymap: "Keymap", action: object, press: _Press) -> None:
             keymap._enter_multi_stroke(action)
         elif isinstance(action, ToggleIme):
             action.toggle(press.ime)
+        elif isinstance(action, Send):
+            action.start(is_repeat=is_repeat)
         elif callable(action):
             action()
     except Unresponsive as error:

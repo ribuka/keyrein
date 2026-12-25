@@ -12,8 +12,7 @@ from desktop_io.vk import get_key_names
 from keyhac.core.sources import KeyBindingsSource
 from keyhac.platform.fake import FakeImeProvider
 from keyrein import toggle_ime
-from keyrein.stand_aside import StandAside
-from tests.keyrein.conftest import Desktop, FakeWindow, Hands, Keyboard
+from tests.keyrein.conftest import INTERRUPTIONS, Desktop, FakeWindow, Hands, Keyboard
 
 Start = Callable[[str], Keyboard]
 
@@ -404,68 +403,16 @@ def test_the_ime_is_that_of_the_window_at_the_press(
 # -- no tap after all ---------------------------------------------------------
 
 
-def _reload(board: Keyboard) -> None:
-    """Load the same file again."""
-    assert board.keymap.configure()
-
-
-def _fail_to_reload(board: Keyboard) -> None:
-    """Load a file with a mistake."""
-    assert not board.reload("keys: {P: Hoome}")
-
-
-def _unhook(board: Keyboard) -> None:
-    """Take the keyboard hook out."""
-    board.hook.uninstall()
-
-
-def _hook_again(board: Keyboard) -> None:
-    """Put the hook back that Windows took out, as the check of its health does."""
-    keymap = board.keymap
-    board.hook.uninstall()
-    board.hook.install(
-        keymap._on_key_event, keymap._on_hook_restored, keymap._on_mouse_event
-    )
-    board.hook.restore()
-
-
-def _stand_aside(board: Keyboard, *, notice: bool) -> None:
-    """Start the dev keyrein.
-
-    Args:
-        board: The keyboard of the everyday one.
-        notice: Whether that looks for it before the time is over.
-    """
-    aside = StandAside(board.keymap, board.hook, lambda: True)  # ty: ignore[invalid-argument-type]
-    board.keymap._stands_aside = aside.check
-    if notice:
-        aside.check()
-
-
 @pytest.mark.parametrize("held", ["", "-P"])
-@pytest.mark.parametrize(
-    "interrupt",
-    [
-        _reload,
-        _fail_to_reload,
-        _unhook,
-        _hook_again,
-        lambda board: _stand_aside(board, notice=True),
-        lambda board: _stand_aside(board, notice=False),
-    ],
-)
+@pytest.mark.parametrize("interrupt", INTERRUPTIONS)
 def test_an_interrupted_wait_does_no_tap(
     play: Callable,
     hands: Hands,
-    monkeypatch: pytest.MonkeyPatch,
     interrupt: Callable[[Keyboard], None],
     held: str,
 ) -> None:
     """Not even when the timer was already on its way."""
     play(f"keys: {{P: {BOTH}}}", f"+P {held}")
-    monkeypatch.setattr(
-        hands.board.hook, "release_stuck_modifiers", lambda: None, raising=False
-    )
     interrupt(hands.board)
     hands.board.hook.clear()
     assert hands.play("1000") == []
@@ -478,7 +425,7 @@ def test_after_a_reload_the_next_press_is_the_first(
 ) -> None:
     """The one before it is forgotten."""
     play(f"keys: {{P: {BOTH}}}", "+P -P")
-    _reload(hands.board)
+    assert hands.board.keymap.configure()
     assert hands.play("+P -P 1000") == ["End"]
 
 

@@ -119,7 +119,7 @@ def complaints(
         *(
             (
                 f"snippets: [{{text: a}}]\nkeys:\n  H: [A,\n    {{{action}}}]",
-                "line 4: only keys, text, date, ime: on and ime: off can be listed",
+                "line 4: only keys, text, date, wait, ime: on and ime: off can be listed",
             )
             for action in (
                 "ime: toggle",
@@ -134,7 +134,7 @@ def complaints(
         ),
         (
             "keys:\n  H: &x\n    then:\n      A: [*x]",
-            "line 2: only keys, text, date, ime: on and ime: off can be listed",
+            "line 2: only keys, text, date, wait, ime: on and ime: off can be listed",
         ),
         # windows
         (
@@ -425,6 +425,85 @@ def complaints(
             "line 2: pass_to_remote_desktop is empty",
         ),
         ("settings:\n  tap: 1", "line 2: unknown item in settings: tap"),
+        *(
+            (f"settings:\n  key_sequence: {{\n    {written}}}", f"line 3: {problem}")
+            for written, problem in (
+                (
+                    "delay_between_keys: -1",
+                    "delay_between_keys must be a whole number, 0 or above: -1",
+                ),
+                (
+                    "delay_between_keys: fast",
+                    "delay_between_keys must be a whole number, 0 or above: fast",
+                ),
+                (
+                    "delay_between_keys: 1001",
+                    "delay_between_keys must be 1000 or less: 1001",
+                ),
+                (
+                    "repeat_while_held: once",
+                    "repeat_while_held must be true or false: once",
+                ),
+                ("delay: 1", "unknown item in key_sequence: delay"),
+            )
+        ),
+        ("settings:\n  key_sequence:", "line 2: key_sequence is empty"),
+        # wait
+        *(
+            (text.format("{wait: 30}"), "line 2: wait can only be in a list")
+            for text in (
+                "keys:\n  H: {}",
+                "keys: {{\n  RCtrl: {{tap: {}}}}}",
+                "keys: {{\n  H: {{double_tap: {}}}}}",
+                "keys: {{\n  H: {{tap: {}, double_tap: A}}}}",
+                "keys: {{H: {{then: {{\n  A: {}}}}}}}",
+            )
+        ),
+        ("keys:\n  H: [{wait: 30}]", "line 2: the list only waits"),
+        ("keys:\n  H: [{wait: 0}, {wait: 30}]", "line 2: the list only waits"),
+        *(
+            (
+                f"keys:\n  H: [A,\n    {{wait: {wait}}}]",
+                f"line 3: wait must be a whole number, 0 or above: {wait}",
+            )
+            for wait in ("-1", "fast", "1.5")
+        ),
+        ("keys:\n  H: [A, {wait: 10001}]", "line 2: wait must be 10000 or less: 10001"),
+        ("keys:\n  H: [A, {wait: }]", "line 2: wait is empty"),
+        # the length of text
+        *(
+            (
+                f"keys:\n  H: {action}",
+                (
+                    "line 2: text must be 300 characters or less, "
+                    f"put a longer one in snippets: {length}"
+                ),
+            )
+            for action, length in (
+                (f"{{text: {'a' * 301}}}", 301),
+                (f"{{text: {'😀' * 151}}}", 302),
+                (f"[A, {{text: {'a' * 301}}}]", 301),
+                # not the total as well
+                (f"[{{text: {'a' * 301}}}, {{text: {'b' * 300}}}]", 301),
+            )
+        ),
+        *(
+            (
+                (
+                    f"{settings}keys: {{H: [{{text: {'a' * 200}}}, {{wait: 500}}, "
+                    f"{{text: {'b' * more}}}]}}"
+                ),
+                (
+                    f"line {line}: the texts of a list must be 300 characters or less "
+                    f"in total: {200 + more}"
+                ),
+            )
+            for settings, line in (
+                ("", 1),
+                ("settings: {key_sequence: {delay_between_keys: 0}}\n", 2),
+            )
+            for more in (101, 200)
+        ),
     ],
 )
 def test_a_mistake_is_told_with_its_line(
@@ -540,3 +619,58 @@ def test_one_mistake_keeps_all_of_the_file_from_taking_effect(tmp_path: Path) ->
     assert not board.reload("clipboard_history: {persist: false}\nkeys: {A: B, C: Dd}")
     assert history.persist
     assert board.tap("A") == ["A"]
+
+
+@pytest.mark.parametrize(
+    ("text", "delay", "repeats"),
+    [
+        ("", 30, True),
+        ("settings: {}", 30, True),
+        ("settings: {key_sequence: {}}", 30, True),
+        ("settings: {key_sequence: {delay_between_keys: 0}}", 0, True),
+        ("settings: {key_sequence: {delay_between_keys: 1000}}", 1000, True),
+        ("settings: {key_sequence: {repeat_while_held: true}}", 30, True),
+        ("settings: {key_sequence: {repeat_while_held: false}}", 30, False),
+        (
+            "settings: {key_sequence: {delay_between_keys: 5, repeat_while_held: false}}",
+            5,
+            False,
+        ),
+    ],
+)
+def test_each_setting_of_the_lists_is_read_without_the_other(
+    tmp_path: Path, text: str, delay: int, repeats: bool
+) -> None:
+    """One that is left out has its default."""
+    path = tmp_path / "keymap.yml"
+    path.write_text(text, encoding="utf-8")
+    read = read_keymap_file(path)
+    assert (read.delay_between_keys, read.repeat_while_held) == (delay, repeats)
+
+
+_TWO = f"[{{text: {'a' * 150}}}, {{text: {'b' * 150}}}]"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "keys: {H: [A, {wait: 0}]}",
+        "keys: {H: [{wait: 10000}, A]}",
+        f"keys: {{H: {{text: {'a' * 300}}}}}",
+        f"keys: {{H: {{text: {'😀' * 150}}}}}",
+        f"keys: {{H: {_TWO}}}",
+        f"settings: {{key_sequence: {{delay_between_keys: 0}}}}\nkeys: {{H: {_TWO}}}",
+        # each is an action of its own
+        f"keys: {{H: {{tap: {_TWO}, double_tap: {_TWO}}}, J: {_TWO}}}",
+        f"keys: {{H: {{then: {{A: {_TWO}, B: {_TWO}}}}}}}",
+        # not counted
+        f"keys: {{H: [{{text: {'a' * 300}}}, {{date: '{'-' * 300}'}}, A]}}",
+        f"keys: {{H: {{balloon: {'a' * 301}}}}}",
+        f"snippets: [{{text: {'a' * 301}}}]",
+    ],
+)
+def test_waits_and_texts_up_to_the_limit_are_right(tmp_path: Path, text: str) -> None:
+    """At the limit, and where there is none."""
+    path = tmp_path / "keymap.yml"
+    path.write_text(text, encoding="utf-8")
+    read_keymap_file(path)

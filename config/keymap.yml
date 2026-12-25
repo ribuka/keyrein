@@ -17,6 +17,9 @@ settings:
   # With a window of Remote Desktop in front, leave the keys to the keyrein of the
   # other PC. false: assign them here, for a PC where keyrein cannot be installed.
   pass_to_remote_desktop: true
+  key_sequence: # actions written as a list, such as [Home, Shift-End]
+    delay_between_keys: 30 # milliseconds from one item to the next; 0: all at once
+    repeat_while_held: true # false: once per press, however long the key is held
 
 # keyrein can keep a history of what you copy. It is off: max_items is 0. To use it,
 # set how many to keep, and take the keys for it out of the comments below.

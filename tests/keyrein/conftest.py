@@ -15,7 +15,8 @@ from desktop_io.platform.base import Window, WindowProvider
 from desktop_io.vk import get_key_names
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
-from keyrein import double_tap, key_presses
+from keyrein import engine_timer, key_presses
+from keyrein.stand_aside import StandAside
 
 _HOLD_MUTEX = """
 import os, sys
@@ -128,6 +129,9 @@ class _Application(FakeInputHook):
         for code, down in events:
             self._receive(code, down)
         super().send(events, replay)
+
+    def release_stuck_modifiers(self) -> None:
+        """Do nothing: no key is held that keyrein does not know of."""
 
     def is_pressed(self, vk: int) -> bool:
         """Tell what Windows would: a press keyrein took is not known to it."""
@@ -323,6 +327,55 @@ class Keyboard:
         return list(self.hook.received)
 
 
+def _reload(board: Keyboard) -> None:
+    """Load the same file again."""
+    assert board.keymap.configure()
+
+
+def _fail_to_reload(board: Keyboard) -> None:
+    """Load a file with a mistake."""
+    assert not board.reload("keys: {P: Hoome}")
+
+
+def _unhook(board: Keyboard) -> None:
+    """Take the keyboard hook out."""
+    board.hook.uninstall()
+
+
+def _hook_again(board: Keyboard) -> None:
+    """Put the hook back that Windows took out, as the check of its health does."""
+    keymap = board.keymap
+    board.hook.uninstall()
+    board.hook.install(
+        keymap._on_key_event, keymap._on_hook_restored, keymap._on_mouse_event
+    )
+    board.hook.restore()
+
+
+def _stand_aside(board: Keyboard, *, notice: bool) -> None:
+    """Start the dev keyrein.
+
+    Args:
+        board: The keyboard of the everyday one.
+        notice: Whether that looks for it before the time is over.
+    """
+    aside = StandAside(board.keymap, board.hook, lambda: True)  # ty: ignore[invalid-argument-type]
+    board.keymap._stands_aside = aside.check
+    if notice:
+        aside.check()
+
+
+#: What ends every wait of the engine without doing what was waited for.
+INTERRUPTIONS = [
+    _reload,
+    _fail_to_reload,
+    _unhook,
+    _hook_again,
+    lambda board: _stand_aside(board, notice=True),
+    lambda board: _stand_aside(board, notice=False),
+]
+
+
 class Clock:
     """The clock that times the presses of keys. It moves when it is told to.
 
@@ -455,11 +508,11 @@ class Hands:
 
 @pytest.fixture
 def hands(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Hands:
-    """Provide hands that also move the timer that waits for a second tap.
+    """Provide hands that also move the timers of the engine.
 
     Returns:
         The hands, to be given a keyboard.
     """
     made = Hands(clock)
-    monkeypatch.setattr(double_tap, "threading", SimpleNamespace(Timer=made.timer))
+    monkeypatch.setattr(engine_timer, "threading", SimpleNamespace(Timer=made.timer))
     return made
