@@ -7,6 +7,7 @@ pressed: a table of all of them would hold more than a thousand per layer.
 
 import contextlib
 from collections.abc import Generator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -38,8 +39,23 @@ _HARMLESS_KEYS = (WIN_VK["LCONTROL"], WIN_VK["RCONTROL"])
 _templates: dict[str, bytes] = {}
 #: What was read last of each configuration, by its path.
 _last_read: dict[str, bytes] = {}
-#: What the files have to hold to be loaded, by their paths. See `expecting`.
-_expected: dict[str, bytes] = {}
+
+
+@dataclass
+class Expected:
+    """What a file has to hold to be loaded.
+
+    Attributes:
+        content: That.
+        is_met: Whether the engine found it there; False until it has looked.
+    """
+
+    content: bytes
+    is_met: bool = False
+
+
+#: What the files have to hold, by their paths. See `expecting`.
+_expected: dict[str, Expected] = {}
 
 
 class ChangedWhileLoadingError(KeymapFileError):
@@ -76,7 +92,6 @@ class YamlConfig:
         """
         with contextlib.suppress(OSError):
             _template(template_path)  # to be there when both files are deleted
-        _last_read.pop(config_path, None)
         path = Path(config_path)
         if config_path in _expected:
             content = _read_expected(path, _expected[config_path])
@@ -289,12 +304,12 @@ def _without_held_modifiers(keymap: "Keymap", key: KeyCondition) -> object | Non
     return keymap._unified_keytable.get(layer_only)
 
 
-def _read_expected(path: Path, expected: bytes) -> bytes:
+def _read_expected(path: Path, expected: Expected) -> bytes:
     """Read a file that has to be there, and to be as it was found before.
 
     Args:
         path: The file.
-        expected: What was in it.
+        expected: What was in it. Notes when it still is.
 
     Returns:
         The same content.
@@ -303,16 +318,16 @@ def _read_expected(path: Path, expected: bytes) -> bytes:
         ChangedWhileLoadingError: When it is another one, or cannot be read.
     """
     try:
-        content = path.read_bytes()
+        expected.is_met = path.read_bytes() == expected.content
     except OSError as error:
         raise ChangedWhileLoadingError(path) from error
-    if content != expected:
+    if not expected.is_met:
         raise ChangedWhileLoadingError(path)
-    return content
+    return expected.content
 
 
 @contextlib.contextmanager
-def expecting(config_path: str, content: bytes) -> Generator[None]:
+def expecting(config_path: str, content: bytes) -> Generator[Expected]:
     """Have the engine load a configuration only if it is still the same.
 
     An editor can save it again just then. The engine would load a part of it, or
@@ -320,15 +335,14 @@ def expecting(config_path: str, content: bytes) -> Generator[None]:
 
     Args:
         config_path: The file, as the engine was given it.
-        content: What was in it. When that is not so any more, the engine fails to
-            load it, and `last_read` tells None.
+        content: What was in it.
 
     Yields:
-        Nothing; the engine is to load within.
+        Tells, once the engine has loaded within, whether that was still in it.
     """
-    _expected[config_path] = content
+    _expected[config_path] = Expected(content)
     try:
-        yield
+        yield _expected[config_path]
     finally:
         del _expected[config_path]
 
@@ -340,8 +354,8 @@ def last_read(config_path: str) -> bytes | None:
         config_path: The file, as the engine was given it.
 
     Returns:
-        Its content, also when loading it failed, or None when it was not read, or
-        not what was expected.
+        Its content, also when it had mistakes, or None when it was never read. A
+        file that could not be read, or was not what was expected, does not count.
     """
     return _last_read.get(config_path)
 

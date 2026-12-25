@@ -266,63 +266,120 @@ def test_switching_it_on_waits_for_a_missing_file(desk: Desk) -> None:
 # -- an editor that saves again while the file is loaded -----------------------
 
 
-def _vanish(desk: Desk) -> None:
+def _vanish(desk: Desk, _patch: pytest.MonkeyPatch) -> None:
     """Delete the file, to put another one there a moment later."""
     desk.board.path.unlink()
 
 
-def _write_a_part(desk: Desk) -> None:
+def _write_a_part(desk: Desk, _patch: pytest.MonkeyPatch) -> None:
     """Begin to write over the file."""
     desk.save("keys: {P:")
 
 
-@pytest.mark.parametrize("begin_to_save", [_vanish, _write_a_part])
-@pytest.mark.parametrize("switches_on", [False, True])
-def test_a_file_saved_again_while_it_is_loaded_is_waited_for(
-    desk: Desk, begin_to_save: Callable[[Desk], None], switches_on: bool
+def _refuse(path: Path) -> bytes:
+    """Fail as Windows does while another program keeps a file to itself."""
+    raise PermissionError(13, "Permission denied", str(path))
+
+
+def _lock(_desk: Desk, patch: pytest.MonkeyPatch) -> None:
+    """Keep the file from being read."""
+    patch.setattr(Path, "read_bytes", _refuse)
+
+
+Interfere = Callable[[Desk, pytest.MonkeyPatch], None]
+
+
+def _once(use: Callable[[], object]) -> Callable[..., bool]:
+    """Make a function that does something only when it is called first.
+
+    Args:
+        use: What to do.
+
+    Returns:
+        The function. As an answer, it tells that no key is pressed.
+    """
+    left = [use]
+
+    def call(*_arguments: object) -> bool:
+        """Do it, unless it is done."""
+        if left:
+            left.pop()()
+        return False
+
+    return call
+
+
+@pytest.mark.parametrize("interfere", [_vanish, _write_a_part, _lock])
+def test_nothing_happens_when_the_file_is_saved_again_before_it_is_loaded(
+    desk: Desk,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    interfere: Interfere,
 ) -> None:
-    """Neither a part of it nor the default configuration takes its place."""
-
-    def interfere() -> None:
-        """Save again, once."""
-        desk.just_before_loading = lambda: None
-        begin_to_save(desk)
-
-    if not switches_on:
-        desk.switch_on()
+    """The engine is not even asked: it would drop a list that is being sent."""
+    desk.switch_on()
     desk.save(SECOND)
-    desk.just_before_loading = interfere
-    if switches_on:
-        desk.reload.toggle()
-    desk.wait(5 if switches_on else 10)
-    assert desk.board.path.exists() == (begin_to_save is _write_a_part)
-    assert desk.in_effect == ["Home"]
-    assert desk.shown == []
+    caplog.clear()
+    with monkeypatch.context() as patch:
+        # keyrein looks at the keys after the file.
+        change = _once(lambda: interfere(desk, patch))
+        patch.setattr(desk.board.hook, "is_pressed", change)
+        desk.wait(10)
+        assert desk.loads == 0
+        assert desk.shown == []
+        assert caplog.records == []
+        assert desk.in_effect == ["Home"]
     desk.save(THIRD)
     desk.wait(10)
     assert desk.in_effect == ["Insert"]
     assert desk.shown == [RELOADED]
 
 
-def test_a_file_locked_just_before_it_is_loaded_is_loaded_later(
-    desk: Desk, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("interfere", [_vanish, _write_a_part, _lock])
+def test_a_file_saved_again_while_the_engine_loads_it_is_waited_for(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch, interfere: Interfere
 ) -> None:
-    """It is tried once, and then only when it can be read again."""
-
-    def refuse(path: Path) -> bytes:
-        """Fail as Windows does."""
-        raise PermissionError(13, "Permission denied", str(path))
-
+    """Neither a part of it nor the default configuration takes its place."""
     desk.switch_on()
     desk.save(SECOND)
-    with monkeypatch.context() as locked:
-        desk.just_before_loading = lambda: locked.setattr(Path, "read_bytes", refuse)
-        desk.wait(30)
+    with monkeypatch.context() as patch:
+        desk.just_before_loading = _once(lambda: interfere(desk, patch))
+        desk.wait(10)
+        assert desk.board.path.exists() == (interfere is not _vanish)
         assert desk.loads == 1
         assert desk.shown == []
-    desk.just_before_loading = lambda: None
+        assert desk.in_effect == ["Home"]
+    desk.save(THIRD)
     desk.wait(10)
-    assert desk.in_effect == ["End"]
+    assert desk.in_effect == ["Insert"]
+    assert desk.shown == [RELOADED]
+
+
+@pytest.mark.parametrize("text", [FIRST, ONE_MISTAKE])
+def test_a_change_undone_while_it_is_loaded_is_not_loaded(
+    desk: Desk, text: str
+) -> None:
+    """What the engine read last is in the file again, right or wrong."""
+    desk.switch_on()
+    desk.save(text)
+    desk.load_by_hand()
+    desk.save(SECOND)
+    desk.just_before_loading = _once(lambda: desk.save(text))
+    desk.wait(30)
+    assert desk.loads == 1
+    assert desk.shown == []
+    assert desk.in_effect == ["Home"]
+
+
+def test_the_load_of_switching_it_on_is_made_up_for(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file vanished just then, and comes back as it was."""
+    desk.just_before_loading = _once(lambda: _vanish(desk, monkeypatch))
+    desk.reload.toggle()
+    assert desk.shown == []
+    desk.save(FIRST)
+    desk.wait(30)
     assert desk.shown == [RELOADED]
 
 
@@ -330,15 +387,10 @@ def test_a_file_locked_when_it_was_saved_is_loaded_later(
     desk: Desk, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Another program can keep it to itself for a moment."""
-
-    def refuse(path: Path) -> bytes:
-        """Fail as Windows does."""
-        raise PermissionError(13, "Permission denied", str(path))
-
     desk.switch_on()
     desk.save(SECOND)
-    with monkeypatch.context() as locked:
-        locked.setattr(Path, "read_bytes", refuse)
+    with monkeypatch.context() as patch:
+        _lock(desk, patch)
         desk.wait(20)
         assert not desk.load_by_hand()
         desk.wait(20)

@@ -107,12 +107,25 @@ class ReloadOnSave:
         """Note what is in the file now, or that it cannot be read."""
         try:
             stat = self._path.stat()
-            stamp = (stat.st_mtime_ns, stat.st_size)
-            if self._seen is None or self._seen.stamp != stamp:
-                self._seen = _Seen(stamp, self._path.read_bytes())
         except OSError:
-            # An editor can delete the file for a moment while it saves.
             self._seen = None
+            return
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        if self._seen is None or self._seen.stamp != stamp:
+            content = self._read()
+            self._seen = None if content is None else _Seen(stamp, content)
+
+    def _read(self) -> bytes | None:
+        """Read the file.
+
+        Returns:
+            Its content, or None when it cannot be read. An editor can delete it for
+            a moment while it saves.
+        """
+        try:
+            return self._path.read_bytes()
+        except OSError:
+            return None
 
     def _load_if_due(self) -> None:
         """Load what was seen last, unless it is in effect or has to wait.
@@ -127,9 +140,13 @@ class ReloadOnSave:
             return
         if self._stands_aside() or self._holds_modifier():
             return
-        with expecting(config_path, content):
+        if self._read() != content:
+            self._seen = None
+            return
+        # From here on, the engine forgets what it waits for, and logs a failure.
+        with expecting(config_path, content) as expected:
             succeeded = self._keymap.configure()
-        if last_read(config_path) != content:
+        if not expected.is_met:
             self._seen = None
             return
         self._must_load = False
