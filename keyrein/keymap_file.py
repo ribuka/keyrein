@@ -57,6 +57,7 @@ _MODIFIER_KEYS = tuple(
 _WINDOWS_KEYS = (WIN_VK["LWIN"], WIN_VK["RWIN"])
 _BLOCK = "block"
 _HOLD_ITEMS = ("tap", "hold")
+_TAPPING_TERM = "tapping_term"
 #: The conditions of ``apps``, with what `Keymap.define_keytable` calls them.
 _CONDITIONS = {
     "app": "app",
@@ -144,7 +145,7 @@ class KeymapFile:
         tools: The clipboard tools to choose from, some of ``TOOLS``.
         clipboard: The clipboard history settings.
         tapping_term: How long a key can be held and still count as tapped, in
-            milliseconds.
+            milliseconds, unless its assignment has a time of its own.
         delay_between_keys: The time between the items of a list, in milliseconds.
         repeat_while_held: Whether a list is sent again while its key is held.
         pass_to_remote_desktop: Whether keys go unchanged to a PC shown by Remote
@@ -408,10 +409,10 @@ class _KeymapReader(ActionReader):
             assignments: Where to add it.
             key: The key.
             condition: The key it names; None when it is wrong.
-            node: Its ``double_tap`` and ``tap``.
+            node: Its ``double_tap`` and ``tap``, and their time.
         """
         what = f"tap and {DOUBLE_TAP} of {key.value}"
-        found = self.fields(node, what, (*_HOLD_ITEMS, DOUBLE_TAP))
+        found = self.fields(node, what, (*_HOLD_ITEMS, DOUBLE_TAP, _TAPPING_TERM))
         if "hold" in found:
             self.report(found[DOUBLE_TAP][0], f"{DOUBLE_TAP} cannot be beside hold")
         elif condition is not None:
@@ -421,9 +422,10 @@ class _KeymapReader(ActionReader):
             for name in ("tap", DOUBLE_TAP)
             if name in found
         }
+        term = self._tapping_term(found)
         double_tap = actions[DOUBLE_TAP]
         if double_tap is not None:
-            action = DoubleTap(actions.get("tap"), double_tap)
+            action = DoubleTap(actions.get("tap"), double_tap, term)
             assignments.append(Assignment(key.value, action))
 
     def _tap_action(self, name: str, node: Node) -> Action | None:
@@ -455,13 +457,18 @@ class _KeymapReader(ActionReader):
             taps: Where to add it.
             key: The key.
             condition: The key it names; None when it is wrong.
-            node: Its ``tap`` and ``hold``.
+            node: Its ``tap`` and ``hold``, and the time of the tap.
         """
-        found = self.fields(node, f"tap and hold of {key.value}", _HOLD_ITEMS)
+        what = f"tap and hold of {key.value}"
+        found = self.fields(node, what, (*_HOLD_ITEMS, _TAPPING_TERM))
         if "tap" in found:
             action = self._tap_action("tap", found["tap"][1])
+            term = self._tapping_term(found)
             if action is not None:
-                taps.append(Assignment(key.value, action))
+                taps.append(Assignment(key.value, action, term))
+        elif _TAPPING_TERM in found:
+            name, _value = found[_TAPPING_TERM]
+            self.report(name, f"{_TAPPING_TERM} of {key.value} needs a tap")
         is_modifier = condition is None or condition.vk in _MODIFIER_KEYS
         if "hold" not in found and not is_modifier:
             self.report(node, "only Ctrl, Shift, Alt and Win can have a tap alone")
@@ -702,19 +709,30 @@ class _KeymapReader(ActionReader):
         Args:
             node: Its value.
         """
-        term, passing = "tapping_term", "pass_to_remote_desktop"
-        sequence = "key_sequence"
-        found = self.fields(node, "settings", (term, passing, sequence))
-        if term in found:
-            limit = MAX_TAPPING_TERM
-            milliseconds = self.count(found[term][1], term, maximum=limit)
-            if milliseconds is not None:
-                self._result.tapping_term = milliseconds
+        passing, sequence = "pass_to_remote_desktop", "key_sequence"
+        found = self.fields(node, "settings", (_TAPPING_TERM, passing, sequence))
+        term = self._tapping_term(found)
+        if term is not None:
+            self._result.tapping_term = term
         if passing in found:
             is_on = self.switch(found[passing][1], passing)
             self._result.pass_to_remote_desktop = is_on is True
         if sequence in found:
             self._read_key_sequence(sequence, found[sequence][1])
+
+    def _tapping_term(self, found: dict[str, tuple[ScalarNode, Node]]) -> int | None:
+        """Read the time of a tap, of one key or of the settings.
+
+        Args:
+            found: The items it can be one of, by name.
+
+        Returns:
+            The time in milliseconds, or None when it is left out or wrong.
+        """
+        if _TAPPING_TERM not in found:
+            return None
+        _name, value = found[_TAPPING_TERM]
+        return self.count(value, _TAPPING_TERM, maximum=MAX_TAPPING_TERM)
 
     def _read_key_sequence(self, name: str, node: Node) -> None:
         """Read how lists are sent.

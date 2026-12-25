@@ -22,6 +22,7 @@ from keyrein.clipboard_settings import apply_clipboard_settings
 from keyrein.double_tap import TapKey
 from keyrein.key_expressions import add_modifiers
 from keyrein.keymap_file import Layer, read_keymap_file
+from keyrein.timed_tap import TimedTap
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -165,7 +166,7 @@ class YamlConfig:
             return _without_held_modifiers(keymap, key)
         return action
 
-    def rules_out_tap(self, keymap: "Keymap") -> bool:
+    def rules_out_tap(self, keymap: "Keymap", code: int) -> bool:
         """Say whether the key released now does not count as tapped.
 
         A key held too long does not. A macro does not keep how long a key was held,
@@ -174,7 +175,9 @@ class YamlConfig:
         still held, which is no new press of the user.
 
         Args:
-            keymap: The engine, which has told its `KeyPresses` of the release.
+            keymap: The engine, which has told its `KeyPresses` of the release. A
+                modifier is still held.
+            code: The virtual key code of the key, after a replacement.
 
         Returns:
             Whether it is to do no tap.
@@ -182,8 +185,10 @@ class YamlConfig:
         presses = keymap.key_presses
         if presses.is_playback:
             return False
-        limit_ns = self._file.tapping_term * 1_000_000
-        return presses.pressed_by_playback or presses.held_ns > limit_ns
+        tap = keymap._unified_keytable.get(_tap_of(keymap, code))
+        is_timed = isinstance(tap, TimedTap)
+        limit_ms = tap.term_ms if is_timed else self._file.tapping_term
+        return presses.pressed_by_playback or presses.held_ns > limit_ms * 1_000_000
 
     def before_tap(self, keymap: "Keymap", code: int) -> None:
         """Release a modifier that was tapped alone, before its tap is done.
@@ -196,10 +201,10 @@ class YamlConfig:
             keymap: The engine, with the modifier still held.
             code: The virtual key code of the key being released.
         """
-        own = keymap._vk_mod_map.get(code, 0)
-        tap = KeyCondition(code, keymap._modifier & ~own, oneshot=True)
+        is_modifier = code in keymap._vk_mod_map
+        is_tapped = _tap_of(keymap, code) in keymap._unified_keytable
         is_pressed = keymap._hook.is_pressed
-        if not own or tap not in keymap._unified_keytable or not is_pressed(code):
+        if not (is_modifier and is_tapped and is_pressed(code)):
             return
         with keymap.get_input_context() as context:
             if code in _MENU_KEYS:
@@ -224,6 +229,20 @@ class YamlConfig:
             if mod & _on_both_sides(MODKEY_USER0 << index)
         ]
         return active[0] if len(active) == 1 else None
+
+
+def _tap_of(keymap: "Keymap", code: int) -> KeyCondition:
+    """Name the tap of a key as the engine looks it up after the release.
+
+    Args:
+        keymap: The engine, with the key still held if it is a modifier.
+        code: The virtual key code of the key.
+
+    Returns:
+        The tap, with the other modifiers held.
+    """
+    own = keymap._vk_mod_map.get(code, 0)
+    return KeyCondition(code, keymap._modifier & ~own, oneshot=True)
 
 
 def _without_held_modifiers(keymap: "Keymap", key: KeyCondition) -> object | None:

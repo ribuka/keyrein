@@ -3,7 +3,6 @@
 import queue
 import threading
 from collections.abc import Callable
-from types import SimpleNamespace
 
 import pytest
 
@@ -11,7 +10,6 @@ from desktop_io.platform.base import Focus
 from desktop_io.vk import get_key_names
 from keyhac.core.sources import KeyBindingsSource
 from keyhac.platform.fake import FakeImeProvider
-from keyrein import toggle_ime
 from tests.keyrein.conftest import INTERRUPTIONS, Desktop, FakeWindow, Hands, Keyboard
 
 Start = Callable[[str], Keyboard]
@@ -132,6 +130,55 @@ def test_the_time_is_that_of_the_settings(play: Callable) -> None:
     """The same as for a tap alone."""
     text = f"settings: {{tapping_term: 500}}\nkeys: {{P: {BOTH}}}"
     assert play(text, "+P -P 499 +P -P 499") == ["Home"]
+
+
+OWN = "{tap: End, double_tap: Home, tapping_term: 300}"
+OTHER = "O: {tap: Up, double_tap: Down}"
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize(
+    ("script", "received"),
+    [
+        # as far apart as only the time of P allows
+        ("+P -P 250 +P -P 1000", ["Home"]),
+        ("+O -O 250 +O -O 1000", ["Up", "Up"]),
+        # up to the last moment, whether the timer was in time or not
+        ("+P -P ~300 +P -P 1000", ["Home"]),
+        ("+P -P ~301 +P -P 1000", ["End", "End"]),
+        # once
+        ("+P -P 299", []),
+        ("+P -P 300", ["End"]),
+        ("+O -O 199", []),
+        ("+O -O 200", ["Up"]),
+    ],
+)
+def test_a_key_can_have_a_time_of_its_own(
+    play: Callable, hands: Hands, place: str, script: str, received: list[str]
+) -> None:
+    """Wherever it is written. The key beside it has that of the settings."""
+    text, holder = PLACES[place]
+    others = OTHER.replace("O:", "Shift-O:") if holder == "LShift" else OTHER
+    play(text.replace(BOTH, f"{OWN}, {others}"), "")
+    _go_to(hands.board, "notepad")
+    hands.play(f"+{holder}" if holder else "")
+    assert hands.play(script) == received
+    hands.play(f"-{holder}" if holder else "")
+    assert hands.board.held == set()
+
+
+@pytest.mark.parametrize(
+    ("script", "received"),
+    [("+P -P 200", ["F9"]), ("+P -P 100 +P -P 1000", ["F8"])],
+)
+def test_a_key_replaced_for_an_application_has_not_the_time_it_had(
+    play: Callable, hands: Hands, script: str, received: list[str]
+) -> None:
+    """The assignment of ``apps`` takes the place of all of the other one."""
+    app = "[{app: notepad, keys: {P: {tap: F9, double_tap: F8}}}]"
+    play(f"keys: {{P: {OWN}}}\napps: {app}", "")
+    _go_to(hands.board, "notepad")
+    assert hands.play(script) == received
 
 
 def test_a_timer_that_comes_too_late_does_nothing(play: Callable, hands: Hands) -> None:
@@ -352,19 +399,6 @@ def test_the_modifiers_are_those_of_the_press(
     """That of the first tap for ``tap``, and of the second for ``double_tap``."""
     assert play(LAYER, f"+Muhenkan {script} -Muhenkan") == received
     assert hands.board.held == set()
-
-
-@pytest.fixture
-def toggled(monkeypatch: pytest.MonkeyPatch) -> list[object]:
-    """List the IMEs that are toggled.
-
-    Returns:
-        The list, which grows.
-    """
-    asked: list[object] = []
-    toggler = SimpleNamespace(request=asked.append)
-    monkeypatch.setattr(toggle_ime, "_toggler", toggler)
-    return asked
 
 
 @pytest.mark.parametrize(

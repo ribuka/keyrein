@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from keyhac.core.clipboard_history import ClipboardHistory
+from keyrein.keymap_actions import DoubleTap
 from keyrein.keymap_file import read_keymap_file
 from tests.keyrein.conftest import Keyboard
 
@@ -296,6 +297,44 @@ def complaints(
         (
             "keys:\n  H: {then: {A: {double_tap: B}}}",
             "line 2: double_tap cannot be in then",
+        ),
+        # the tapping_term of a key
+        *(
+            (text.format(value), f"line 2: tapping_term {problem}: {value}")
+            for text in (
+                "keys:\n  RCtrl: {{tap: A, tapping_term: {}}}",
+                ("keys:\n  H: {{tap: A, hold: {{layer: B}}, tapping_term: {}}}\n"
+                "layers: {{B: {{keys: {{C: D}}}}}}"),
+                "apps: [{{app: a, keys: {{\n  RCtrl: {{tap: A, tapping_term: {}}}}}}}]",
+                "keys:\n  H: {{double_tap: A, tapping_term: {}}}",
+                "keys:\n  H: {{tap: B, double_tap: A, tapping_term: {}}}",
+                "layers: {{A: {{keys: {{\n  H: {{double_tap: B, tapping_term: {}}}}}}}}}",
+                "apps: [{{app: a, keys: {{\n  H: {{double_tap: B, tapping_term: {}}}}}}}]",
+            )
+            for value, problem in (
+                *((value, "must be a whole number above 0")
+                for value in ("0", "-1", "1.5", "fast")),
+                ("10001", "must be 10000 or less"),
+            )
+        ),
+        *(
+            (
+                (f"keys:\n  Muhenkan: {{hold: {{layer: A}}, tapping_term: {term}}}\n"
+                "layers: {A: {keys: {B: C}}}"),
+                "line 2: tapping_term of Muhenkan needs a tap",
+            )
+            for term in (150, 0)
+        ),
+        *(
+            (f"keys:\n  {key}: {{{items}}}", f"line 2: {problem}")
+            for key in ("H", "RCtrl")
+            for items, problem in (
+                ("tapping_term: 300", "unknown item in an action: tapping_term"),
+                (
+                    "text: a, tapping_term: 300",
+                    "unknown item in an action: tapping_term",
+                ),
+            )
         ),
         # layers
         ("layers:\n  A:", "line 2: layer A is empty"),
@@ -607,6 +646,25 @@ def test_each_setting_is_read_without_the_other(
     path.write_text(text, encoding="utf-8")
     read = read_keymap_file(path)
     assert (read.tapping_term, read.pass_to_remote_desktop) == (term, passes)
+
+
+@pytest.mark.parametrize("term", [1, 10000])
+def test_the_time_of_a_key_has_the_limits_of_the_setting(
+    tmp_path: Path, term: int
+) -> None:
+    """The shortest and the longest are read, for one tap and for two."""
+    path = tmp_path / "keymap.yml"
+    path.write_text(
+        f"keys: {{RCtrl: {{tap: A, tapping_term: {term}}}, "
+        f"H: {{double_tap: A, tapping_term: {term}}}}}",
+        encoding="utf-8",
+    )
+    read = read_keymap_file(path)
+    (tap,), (double_tap,) = read.taps, read.assignments
+    assert tap.tapping_term == term
+    assert isinstance(double_tap.action, DoubleTap)
+    assert double_tap.action.tapping_term == term
+    assert read.tapping_term == 200
 
 
 def test_one_mistake_keeps_all_of_the_file_from_taking_effect(tmp_path: Path) -> None:
