@@ -90,6 +90,7 @@ git config core.hooksPath .githooks
 - 基準（2026-12-23、Windows 11 日本語、Python 3.15.3t、`-m "not slow"`）：成功 1923、失敗 0、スキップ 154。
 - RDP の切断中と画面のロック中は、`tests/test_win_hook_recovery.py` の `test_the_input_desktop_is_ours_while_the_tests_run` をスキップする。キーの入力がロック画面の側に移り、手元のデスクトップに入力があることを確かめられないため。
 - スキップの多くは、実際にキーを送ったり窓を動かしたりする `desktop` のテスト。
+- 本物のタイマーを使うテストで、経過時間の下限を確かめない。`threading.Timer` は、`time.perf_counter()` で測ると指定より 1 ms 未満早く終わることがあるため（2026-12-25 に確認、最大 0.34 ms）。長さは偽の時計で確かめる。
 - 本家には CI がなく、リリースの前に仮想マシンで全件を実行している（[testing.md](../dev/testing.md)）。
 
 ## CI（2026-12-23 決定）

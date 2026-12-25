@@ -3,6 +3,7 @@
 import datetime
 import logging
 import queue
+import threading
 import time
 from collections.abc import Callable
 
@@ -188,15 +189,25 @@ def test_the_date_is_that_of_the_moment_it_is_sent(
 
 
 def test_the_hook_does_not_wait(keyboard: Start) -> None:
-    """On a real timer. Its thread hands the next item to the main thread."""
-    board = keyboard("keys: {H: [A, {wait: 300}, B]}")
-    handed: queue.Queue[Callable[[], None]] = queue.Queue()
-    board.keymap._set_main_thread_dispatcher(handed.put)
+    """The limit is far from both: a slow machine, and a hook that waits."""
+    board = keyboard("keys: {H: [A, {wait: 5000}, B]}")
     pressed = time.perf_counter()
     assert board.down("H") == ["A"]
-    assert time.perf_counter() - pressed < 0.1
-    callback = handed.get(timeout=10)
-    assert time.perf_counter() - pressed >= 0.3
+    assert time.perf_counter() - pressed < 2.5
+    board.up("H")
+    board.keymap.key_sequences.cancel()
+
+
+def test_the_next_item_comes_on_a_real_timer(keyboard: Start) -> None:
+    """It is sent on the main thread, not on that of the timer."""
+    board = keyboard("keys: {H: [A, {wait: 1}, B]}")
+    handed: queue.Queue[tuple[Callable[[], None], int]] = queue.Queue()
+    board.keymap._set_main_thread_dispatcher(
+        lambda callback: handed.put((callback, threading.get_ident()))
+    )
+    assert board.down("H") == ["A"]
+    callback, thread = handed.get(timeout=10)
+    assert thread != threading.get_ident()
     assert board.hook.received == ["A"]
     callback()
     assert board.hook.received == ["A", "B"]
