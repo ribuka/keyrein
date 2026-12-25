@@ -22,7 +22,7 @@ from keyrein.blocked_keys import blocking, releasing
 from keyrein.clipboard_settings import apply_clipboard_settings
 from keyrein.double_tap import TapKey
 from keyrein.key_expressions import add_modifiers
-from keyrein.keymap_file import Layer, read_keymap
+from keyrein.keymap_file import KeymapFileError, Layer, read_keymap
 from keyrein.timed_tap import TimedTap
 
 if TYPE_CHECKING:
@@ -38,8 +38,24 @@ _HARMLESS_KEYS = (WIN_VK["LCONTROL"], WIN_VK["RCONTROL"])
 _templates: dict[str, bytes] = {}
 #: What was read last of each configuration, by its path.
 _last_read: dict[str, bytes] = {}
-#: What to load in place of the files, by their paths. See `loading`.
-_given: dict[str, bytes] = {}
+#: What the files have to hold to be loaded, by their paths. See `expecting`.
+_expected: dict[str, bytes] = {}
+
+
+class ChangedWhileLoadingError(KeymapFileError):
+    """A file is not what it was found to be a moment before, so it is not used."""
+
+    def __init__(self, path: Path) -> None:
+        """Keep the file; what is in it now was not checked for mistakes.
+
+        Args:
+            path: The file.
+        """
+        super().__init__(path, [])
+
+    def __str__(self) -> str:
+        """Say so, for the user."""
+        return "The configuration was saved again, or cannot be read, while loading it."
 
 
 class YamlConfig:
@@ -48,21 +64,28 @@ class YamlConfig:
     def __init__(self, config_path: str, template_path: str) -> None:
         """Read the file, or copy the template there when it does not exist.
 
-        Within `loading`, the file is left alone.
+        Within `expecting`, a missing file is not created.
 
         Args:
             config_path: The file.
             template_path: What to copy.
 
         Raises:
-            KeymapFileError: When the file has mistakes.
+            KeymapFileError: When the file has mistakes, or not what is expected.
             OSError: When a file cannot be read or written.
         """
         with contextlib.suppress(OSError):
             _template(template_path)  # to be there when both files are deleted
-        if config_path not in _given:
-            _read(config_path, template_path)
-        self._file = read_keymap(Path(config_path), _last_read[config_path])
+        _last_read.pop(config_path, None)
+        path = Path(config_path)
+        if config_path in _expected:
+            content = _read_expected(path, _expected[config_path])
+        else:
+            if not path.exists():
+                create_from_template(config_path, template_path)
+            content = path.read_bytes()
+        _last_read[config_path] = content
+        self._file = read_keymap(path, content)
 
     @property
     def pass_to_remote_desktop(self) -> bool:
@@ -266,42 +289,48 @@ def _without_held_modifiers(keymap: "Keymap", key: KeyCondition) -> object | Non
     return keymap._unified_keytable.get(layer_only)
 
 
-def _read(config_path: str, template_path: str) -> None:
-    """Read a configuration for `last_read` to tell, and create a missing one.
+def _read_expected(path: Path, expected: bytes) -> bytes:
+    """Read a file that has to be there, and to be as it was found before.
 
     Args:
-        config_path: The file.
-        template_path: What to copy.
+        path: The file.
+        expected: What was in it.
+
+    Returns:
+        The same content.
 
     Raises:
-        OSError: When a file cannot be read or written.
+        ChangedWhileLoadingError: When it is another one, or cannot be read.
     """
-    _last_read.pop(config_path, None)
-    path = Path(config_path)
-    if not path.exists():
-        create_from_template(config_path, template_path)
-    _last_read[config_path] = path.read_bytes()
+    try:
+        content = path.read_bytes()
+    except OSError as error:
+        raise ChangedWhileLoadingError(path) from error
+    if content != expected:
+        raise ChangedWhileLoadingError(path)
+    return content
 
 
 @contextlib.contextmanager
-def loading(config_path: str, content: bytes) -> Generator[None]:
-    """Have the engine load what was read of a configuration before.
+def expecting(config_path: str, content: bytes) -> Generator[None]:
+    """Have the engine load a configuration only if it is still the same.
 
-    The file can be another one a moment later, or be gone while an editor saves:
-    the engine would load a part of it, or write the default one over it.
+    An editor can save it again just then. The engine would load a part of it, or
+    write the default one over it when it is not there for a moment.
 
     Args:
         config_path: The file, as the engine was given it.
-        content: What to load in its place.
+        content: What was in it. When that is not so any more, the engine fails to
+            load it, and `last_read` tells None.
 
     Yields:
         Nothing; the engine is to load within.
     """
-    _last_read[config_path] = _given[config_path] = content
+    _expected[config_path] = content
     try:
         yield
     finally:
-        del _given[config_path]
+        del _expected[config_path]
 
 
 def last_read(config_path: str) -> bytes | None:
@@ -311,7 +340,8 @@ def last_read(config_path: str) -> bytes | None:
         config_path: The file, as the engine was given it.
 
     Returns:
-        Its content, also when loading it failed, or None when it could not be read.
+        Its content, also when loading it failed, or None when it was not read, or
+        not what was expected.
     """
     return _last_read.get(config_path)
 

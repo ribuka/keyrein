@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from desktop_io.vk import get_key_names
 from keyrein.identity import APP_NAME
 from keyrein.keymap_file import KeymapFileError, read_keymap
-from keyrein.yaml_config import last_read, loading
+from keyrein.yaml_config import expecting, last_read
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -117,8 +117,7 @@ class ReloadOnSave:
     def _load_if_due(self) -> None:
         """Load what was seen last, unless it is in effect or has to wait.
 
-        The engine gets what was seen, and leaves the file alone: it would put the
-        default configuration in the place of one that is not there.
+        When the file is no longer what was seen, it is looked at anew.
         """
         if self._seen is None:
             return
@@ -128,11 +127,12 @@ class ReloadOnSave:
             return
         if self._stands_aside() or self._holds_modifier():
             return
-        if not self._path.exists():
-            return  # gone since the look: an editor is saving again
-        self._must_load = False
-        with loading(config_path, content):
+        with expecting(config_path, content):
             succeeded = self._keymap.configure()
+        if last_read(config_path) != content:
+            self._seen = None
+            return
+        self._must_load = False
         self._show_result(content, succeeded)
 
     def _holds_modifier(self) -> bool:

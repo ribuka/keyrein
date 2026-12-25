@@ -266,55 +266,64 @@ def test_switching_it_on_waits_for_a_missing_file(desk: Desk) -> None:
 # -- an editor that saves again while the file is loaded -----------------------
 
 
-def test_a_file_that_vanishes_while_it_is_loaded_is_not_created(desk: Desk) -> None:
-    """The default configuration could be written over what the editor puts there."""
-    desk.switch_on()
-    desk.save(SECOND)
-    desk.just_before_loading = desk.board.path.unlink
-    desk.wait(10)
-    assert not desk.board.path.exists()
-    desk.just_before_loading = lambda: None
-    desk.save(THIRD)
-    desk.wait(10)
-    assert desk.in_effect == ["Insert"]
+def _vanish(desk: Desk) -> None:
+    """Delete the file, to put another one there a moment later."""
+    desk.board.path.unlink()
 
 
-def test_a_file_that_vanishes_before_it_is_loaded_is_waited_for(
-    desk: Desk, monkeypatch: pytest.MonkeyPatch
+def _write_a_part(desk: Desk) -> None:
+    """Begin to write over the file."""
+    desk.save("keys: {P:")
+
+
+@pytest.mark.parametrize("begin_to_save", [_vanish, _write_a_part])
+@pytest.mark.parametrize("switches_on", [False, True])
+def test_a_file_saved_again_while_it_is_loaded_is_waited_for(
+    desk: Desk, begin_to_save: Callable[[Desk], None], switches_on: bool
 ) -> None:
-    """The editor is saving again, so what was there is not wanted any more."""
+    """Neither a part of it nor the default configuration takes its place."""
 
-    def vanish(_code: int) -> bool:
-        """Delete the file after it was looked at, while the keys are."""
-        desk.board.path.unlink(missing_ok=True)
-        return False
+    def interfere() -> None:
+        """Save again, once."""
+        desk.just_before_loading = lambda: None
+        begin_to_save(desk)
 
-    desk.switch_on()
+    if not switches_on:
+        desk.switch_on()
     desk.save(SECOND)
-    with monkeypatch.context() as saving:
-        saving.setattr(desk.board.hook, "is_pressed", vanish)
-        desk.wait(20)
-    assert desk.loads == 0
-    assert desk.shown == []
+    desk.just_before_loading = interfere
+    if switches_on:
+        desk.reload.toggle()
+    desk.wait(5 if switches_on else 10)
+    assert desk.board.path.exists() == (begin_to_save is _write_a_part)
     assert desk.in_effect == ["Home"]
+    assert desk.shown == []
     desk.save(THIRD)
     desk.wait(10)
     assert desk.in_effect == ["Insert"]
     assert desk.shown == [RELOADED]
 
 
-def test_what_is_written_while_the_file_is_loaded_waits_to_settle(desk: Desk) -> None:
-    """It can be a part of a file, so it is looked at twice like any other."""
+def test_a_file_locked_just_before_it_is_loaded_is_loaded_later(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It is tried once, and then only when it can be read again."""
+
+    def refuse(path: Path) -> bytes:
+        """Fail as Windows does."""
+        raise PermissionError(13, "Permission denied", str(path))
+
     desk.switch_on()
     desk.save(SECOND)
-    desk.just_before_loading = lambda: desk.save("keys: {P:")
+    with monkeypatch.context() as locked:
+        desk.just_before_loading = lambda: locked.setattr(Path, "read_bytes", refuse)
+        desk.wait(30)
+        assert desk.loads == 1
+        assert desk.shown == []
+    desk.just_before_loading = lambda: None
     desk.wait(10)
     assert desk.in_effect == ["End"]
-    desk.just_before_loading = lambda: None
-    desk.save(THIRD)
-    desk.wait(10)
-    assert desk.in_effect == ["Insert"]
-    assert desk.shown == [RELOADED] * 2
+    assert desk.shown == [RELOADED]
 
 
 def test_a_file_locked_when_it_was_saved_is_loaded_later(
