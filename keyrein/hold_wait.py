@@ -93,13 +93,15 @@ class HoldWait:
         #: What came after the key that waits, or is still to be handled.
         self._events: deque[_Event] = deque()
         self._is_catching_up = False
-        self._timer = EngineTimer(keymap, self.stop)
+        self._timer = EngineTimer(keymap, self.on_keys_missed)
         # Not the engine's: that one hears of the keys later.
         self._arrivals = KeyPresses()
         #: The keys whose press was sent by keyrein, and that were not released since.
         self._resent: set[int] = set()
         #: The keys whose press was given up, and that were not released since.
         self._given_up: set[int] = set()
+        #: The keys that waited and are not to be tapped by their next release.
+        self._not_tapped: set[int] = set()
 
     @property
     def is_waiting(self) -> bool:
@@ -138,9 +140,29 @@ class HoldWait:
 
     def on_mouse(self) -> None:
         """Take a click or a turn of the wheel: the keys held for it are not tapped."""
-        if self._is_behind():
+        if not self._is_behind():
+            return
+        keymap = self._keymap
+        # As for a key, which gets here only after these questions.
+        if keymap._stands_aside is not None and keymap._stands_aside():
+            self.on_keys_missed()
+        elif keymap.remote_desktop.is_in_front():
+            self.stop()
+        else:
             self._events.append(_Event(None, False, False, now_ns()))
             self._catch_up()
+
+    def on_keys_missed(self) -> None:
+        """Stop waiting, as keys can be released without the hook hearing of it.
+
+        What is pressed next is a new press, not a repeat of one that was given up.
+        """
+        waiting = self._waiting
+        self.stop()
+        self._given_up.clear()
+        self._arrivals = KeyPresses()
+        if waiting is not None:
+            self._keymap.key_presses.up(waiting.code)
 
     def stop(self) -> None:
         """Stop waiting: do no tap, hold no layer, and give up what was kept back.
@@ -152,7 +174,7 @@ class HoldWait:
         events = list(self._events)
         self._events.clear()
         if self._waiting is not None:
-            self._keymap._last_keydown = None
+            self._not_tapped.add(self._waiting.code)
         self._waiting = None
         for event in events:
             if event.code is None:
@@ -231,7 +253,9 @@ class HoldWait:
         for event in self._events:
             if event.code is None or waiting.is_over(event.at_ns):
                 break
-            if event.code == waiting.code and not event.is_down:
+            if event.code == waiting.code:
+                if event.is_down:
+                    break  # a new press: the release of this one was missed
                 self._events.remove(event)
                 self._tap(event)
                 return True
@@ -275,7 +299,7 @@ class HoldWait:
         self._timer.stop()
         self._waiting = None
         self._keymap._modifier |= waiting.layer
-        self._keymap._last_keydown = None  # else its release could be a tap
+        self._not_tapped.add(waiting.code)
 
     def _tap(self, release: _Event) -> None:
         """Do the tap of the key that waits.
@@ -301,6 +325,9 @@ class HoldWait:
         keymap = self._keymap
         keymap.key_presses.is_playback = is_playback
         if not is_down:
+            if code in self._not_tapped:
+                self._not_tapped.discard(code)
+                keymap._last_keydown = None  # a repeat can have set it again
             is_taken = bool(keymap._on_key_up(code))
             is_resent = code in self._resent
             self._resent.discard(code)
@@ -308,6 +335,7 @@ class HoldWait:
             is_taken = bool(keymap._on_key_down(code))
             if not keymap.key_presses.is_repeat:
                 self._resent.discard(code)
+                self._not_tapped.discard(code)
                 self._start(code, is_playback=is_playback)
             is_resent = code in self._resent
         if is_resent and not is_taken:

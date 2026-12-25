@@ -843,7 +843,7 @@ class Keymap(Runtime):
             # The platform has logged why: a re-installed hook, or input on a
             # desktop the hook cannot see. Either way some ups went missing.
             self._modifier = 0
-            self.hold_wait.stop()
+            self.hold_wait.on_keys_missed()
             self.tap_wait.cancel()
             self.key_sequences.cancel()
 

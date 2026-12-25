@@ -363,7 +363,7 @@ def _unhook(board: Keyboard) -> None:
     board.hook.uninstall()
 
 
-def _hook_again(board: Keyboard) -> None:
+def hook_again(board: Keyboard) -> None:
     """Put the hook back that Windows took out, as the check of its health does."""
     keymap = board.keymap
     board.hook.uninstall()
@@ -391,7 +391,7 @@ INTERRUPTIONS = [
     _reload,
     _fail_to_reload,
     _unhook,
-    _hook_again,
+    hook_again,
     lambda board: _stand_aside(board, notice=True),
     lambda board: _stand_aside(board, notice=False),
 ]

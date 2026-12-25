@@ -9,7 +9,7 @@ import pytest
 from desktop_io.action import ThreadedAction
 from desktop_io.platform.base import Focus
 from desktop_io.vk import get_key_names
-from tests.keyrein.conftest import INTERRUPTIONS, Clock, Hands, Keyboard
+from tests.keyrein.conftest import INTERRUPTIONS, Clock, Hands, Keyboard, hook_again
 
 Load = Callable[[str], Keyboard]
 
@@ -41,6 +41,11 @@ def load(keyboard: Load, hands: Hands) -> Load:
         return hands.board
 
     return start
+
+
+def _stand_aside_for_a_while(board: Keyboard) -> None:
+    """Start the dev keyrein, which this one has not noticed yet."""
+    board.keymap._stands_aside = lambda: True
 
 
 def _assert_at_rest(board: Keyboard) -> None:
@@ -88,6 +93,7 @@ def _assert_at_rest(board: Keyboard) -> None:
         # repeats
         ("+Space 50 +Space 50 +Space 50 -Space", ["Space"]),
         ("+Space 50 +Space 100 +Space 100 +Space -Space", []),
+        ("+Space 50 +H -H 20 +Space 20 -Space", ["Left"]),
     ],
 )
 def test_the_first_release_or_the_time_decides(
@@ -204,6 +210,16 @@ def test_a_press_after_a_missed_release_starts_anew(
     hands.play("+Space 300 2001")
     assert hands.play(script) == received
     _assert_at_rest(board)
+
+
+def test_a_press_after_a_missed_release_starts_anew_while_the_first_waits(
+    load: Load, hands: Hands
+) -> None:
+    """The release is of the second press. Nothing stays held."""
+    board = load(f"settings: {{tapping_term: 3000}}\n{ONE}")
+    assert hands.play("+Space 2100 +Space 50 -Space") == ["Space"]
+    _assert_at_rest(board)
+    assert hands.play("5000 +H -H") == ["H"]
 
 
 # -- more than one that waits -------------------------------------------------
@@ -598,3 +614,44 @@ def test_a_key_that_was_given_up_stays_so_until_it_is_released(
     assert board.keymap.configure()
     assert hands.play("+H 30 +H 30 -H -Space") == []
     assert hands.play("+H -H +Space 20 -Space") == ["H", "Space"]
+
+
+@pytest.mark.parametrize("script", ["+Space 20", "+Space 20 +H 20 -H"])
+def test_a_key_is_not_tapped_after_the_wait_was_given_up(
+    load: Load, hands: Hands, script: str
+) -> None:
+    """Nor when it goes on repeating."""
+    board = load(ONE)
+    hands.play(script)
+    board.keymap.configure()
+    assert hands.play("+Space 20 +Space 20 -Space") == []
+    _assert_at_rest(board)
+
+
+@pytest.mark.parametrize("missed", [hook_again, _stand_aside_for_a_while])
+def test_the_first_press_counts_after_releases_were_missed(
+    load: Load, hands: Hands, missed: Callable[[Keyboard], None]
+) -> None:
+    """Without a release, a press looks like a repeat of one that was given up."""
+    board = load(ONE)
+    hands.play("+Space 20 +H 20")
+    missed(board)
+    hands.play("300")
+    board.keymap._stands_aside = None
+    assert hands.play("+H -H") == ["H"]
+    assert hands.play("+Space 20 -Space") == ["Space"]
+    assert hands.play("+Space 20 +H -H -Space") == ["Left"]
+    _assert_at_rest(board)
+
+
+def test_the_mouse_does_not_send_what_the_dev_keyrein_is_to_handle(
+    load: Load, hands: Hands
+) -> None:
+    """It handles the keys from its start on."""
+    board = load(ONE)
+    hands.play("+Space 20 +H 20")
+    _stand_aside_for_a_while(board)
+    board.hook.received.clear()
+    board.hook.mouse("wheel")
+    assert board.hook.received == []
+    assert not board.keymap.hold_wait.is_waiting

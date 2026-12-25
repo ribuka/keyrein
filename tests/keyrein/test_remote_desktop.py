@@ -331,6 +331,20 @@ def test_a_release_that_was_kept_back_is_not_lost_in_remote_desktop(
     assert board.keymap._modifier == 0
 
 
+@pytest.mark.parametrize("kind", ["button", "wheel"])
+def test_the_mouse_does_not_send_what_waited_to_remote_desktop(
+    start: Start, hands: Hands, kind: str
+) -> None:
+    """It can be the first that is heard of there."""
+    board = start(LAYER, "notepad")
+    hands.play("+Muhenkan 20 +J 20")
+    board.hook.sent.clear()
+    _go_to(board, "mstsc")
+    board.hook.mouse(kind)
+    _assert_nothing_sent(board)
+    assert not board.keymap.hold_wait.is_waiting
+
+
 @pytest.mark.parametrize("event", ["-X", "+A -A"])
 def test_the_balloon_of_a_second_key_closes_at_the_next_event(
     start: Start, hands: Hands, event: str
