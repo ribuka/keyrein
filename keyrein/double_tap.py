@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from desktop_io.key import KeyCondition, KeyTable
 from keyhac.core.action import ToggleRecordingKeys
 from keyrein.engine_timer import EngineTimer
+from keyrein.key_presses import now_ns
 from keyrein.late_action import do_late
 from keyrein.toggle_ime import ToggleIme
 
@@ -257,7 +258,10 @@ class TapWait:
             # Else the application would get the release alone.
             self._keymap.blocked_keys.add(press.key.code)
         self._first = press
-        self._timer.start(press.key.term_ms, lambda: self._time_up(press))
+        # The press can have been kept back for a while.
+        waited_ms = (now_ns() - press.at_ns) // 1_000_000
+        remaining_ms = max(0, press.key.term_ms - waited_ms)
+        self._timer.start(remaining_ms, lambda: self._time_up(press))
 
     def _time_up(self, first: _Press) -> None:
         """Do the tap when no second press came.

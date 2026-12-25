@@ -11,7 +11,7 @@ from tests.keyrein.conftest import Clock, Desktop, FakeWindow, Hands, Keyboard
 Start = Callable[..., Keyboard]
 
 LAYER = """
-keys: {Muhenkan: {tap: F1, hold: {layer: Move}}}
+keys: {Muhenkan: {tap: F1, hold: {layer: Move}, hold_immediately: true}}
 layers: {Move: {keys: {J: Left, T: {text: hi}}}}
 """
 DOUBLE_TAP = "keys: {P: {tap: End, double_tap: Home}}"
@@ -312,6 +312,30 @@ def test_nothing_waits_on_in_remote_desktop(
     _assert_nothing_sent(board)
     _go_to(board, "notepad")
     assert hands.play("1000 +C -C") == ["C"]
+
+
+@pytest.mark.parametrize("event", ["+A -A", "-Space", "button", "wheel", "3001"])
+def test_a_wait_ends_when_remote_desktop_comes_to_the_front(
+    start: Start, hands: Hands, event: str
+) -> None:
+    """Whatever comes first there. The keys kept back do not go to the other PC."""
+    text = "tap: Space, hold: {layer: L}, tapping_term: 3000"
+    board = start(
+        f"keys: {{Space: {{{text}}}}}\nlayers: {{L: {{keys: {{H: Left}}}}}}", "notepad"
+    )
+    hands.play("+LShift +Space +H -LShift")
+    _go_to(board, "mstsc")
+    if event in ("button", "wheel"):
+        board.hook.received.clear()
+        board.hook.mouse(event)
+        assert board.hook.received == []
+    else:
+        assert hands.play(event) == (["A"] if event == "+A -A" else [])
+    assert board.held == set()
+    assert not board.keymap.hold_wait.is_waiting
+    hands.play("-Space -H")
+    _go_to(board, "notepad")
+    assert hands.play("+H -H +Space 50 -Space") == ["H", "Space"]
 
 
 @pytest.mark.parametrize("event", ["-X", "+A -A"])

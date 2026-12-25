@@ -27,6 +27,7 @@ from desktop_io.uitree import Unresponsive, one_timeout_per_key_event
 from keyhac.core.config import Config
 from desktop_io.platform.base import InputHook, FocusProvider, Focus, KeyEvent
 from keyrein.double_tap import TapKey, TapWait
+from keyrein.hold_wait import HoldWait
 from keyrein.key_presses import KeyPresses
 from keyrein.key_sequence import KeySequences
 from keyrein.keymap_file import KeymapFileError
@@ -248,6 +249,7 @@ class Keymap(Runtime):
         self.blocked_keys = set()           # pressed last without the application seeing it
         self.key_presses = KeyPresses()     # what is known of each press
         self.tap_wait = TapWait(self)       # the wait for the second of two taps
+        self.hold_wait = HoldWait(self)     # the wait for a tap or a hold
         self.key_sequences = KeySequences(self)  # the lists being sent
         self.remote_desktop = RemoteDesktop(self)  # the keys for another PC
         self._keytable_list = []            # list of (FocusCondition, KeyTable)
@@ -303,6 +305,7 @@ class Keymap(Runtime):
             # on Windows, where SendInput works with no hook at all.
             if self._vk_mod_map and self._hook.installed:
                 self._release_modifier_all()
+            self.hold_wait.cancel()
             self.tap_wait.cancel()
             self.key_sequences.cancel()
 
@@ -825,6 +828,9 @@ class Keymap(Runtime):
         # application would pay the limit again.
         with self._lock, one_timeout_per_key_event():
             self.key_presses.is_playback = event.kind == "replay"
+            taken = self.hold_wait.takes(event)
+            if taken is not None:
+                return taken
             if event.down:
                 return bool(self._on_key_down(event.vk))
             else:
@@ -843,6 +849,7 @@ class Keymap(Runtime):
         with self._lock:
             # The platform has logged why: a re-installed hook, or input on a
             # desktop the hook cannot see. Either way some ups went missing.
+            self.hold_wait.events_missed()
             self._modifier = 0
             self.tap_wait.cancel()
             self.key_sequences.cancel()
@@ -864,6 +871,7 @@ class Keymap(Runtime):
         engine has nothing left to protect by then.
         """
         with self._lock:
+            self.hold_wait.mouse_used()
             self._last_keydown = None
         if kind != "button":
             return
@@ -883,6 +891,8 @@ class Keymap(Runtime):
         self.key_presses.down(vk)
         blocked = isinstance(self.config, YamlConfig) and self.config.on_press(self, vk)
         self._check_focus_change()
+        if self.hold_wait.starts(vk):
+            return True
 
         if self.replay_buffer.recording and not blocked:
             self.replay_buffer.record(vk, True)

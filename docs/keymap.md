@@ -17,9 +17,9 @@
 ```yaml
 keys:                         # いつも有効な割り当て
   # 単押しで IME を OFF、押している間は Move レイヤー
-  Muhenkan: {tap: {ime: off}, hold: {layer: Move}}
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, hold_immediately: true}
   # 単押しで IME を ON
-  Henkan: {tap: {ime: on}, hold: {layer: Move}}
+  Henkan: {tap: {ime: on}, hold: {layer: Move}, hold_immediately: true}
   Ctrl-Shift-F1: Win-E
 
 layers:
@@ -77,7 +77,7 @@ layers:
 | `record_macro`、`play_macro` | キー入力の記録の開始と終了、再生 |
 | `{balloon: 文字}` | 文字を 2 秒間、入力位置の近くに出す |
 | `report_caret` | 入力位置をどう読み取ったかをコンソールに出す。窓の開く位置がおかしいときに使う |
-| `{tap: …, hold: {layer: 名前}}` | 押している間はレイヤーを有効にし、単押しでは `tap` の動作をする。`tap` は省略できる |
+| `{tap: …, hold: {layer: 名前}}` | 押している間はレイヤーを有効にし、単押しでは `tap` の動作をする。どちらかが決まるまで待つ（[単押しと hold の決め方](#単押しと-hold-の決め方)）。`tap` は省略できる |
 | `{tap: …, double_tap: …}` | 続けて 2 回押すと `double_tap`、1 回だけなら `tap` の動作をする（[ダブルタップ](#ダブルタップ)） |
 | `{tap: …}` | 修飾キーだけに書ける。単押しでは `tap` の動作をし、押している間は元の修飾キーのまま働く |
 
@@ -140,6 +140,37 @@ layers:
 - 2 つのキーで同じレイヤーを出すときは、そのキー自身もレイヤーの中に書ける。もう一方を押している間に押すと働く。
 - 2 つのレイヤーを同時に押している間は、どちらも働かない。
 - レイヤーの外の `keys` には、修飾キーは引き継がれない。`H: Left` と書いても、Shift + H は変わらない。
+
+### 単押しと hold の決め方
+
+```yaml
+keys:
+  Space: {tap: Space, hold: {layer: Move}}                                  # 決まるまで待つ
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, hold_immediately: true}  # 待たない
+  Henkan: {hold: {layer: Number}}                                           # tap がないので、待たない
+
+layers:
+  Move: {keys: {H: Left}}
+  Number: {keys: {J: 1}}
+```
+
+`tap` と `hold` を書いたキーは、次のどれかが起きるまで、どちらの動作もせずに待つ。スペースや文字キーを兼用しても、速く打ったときに文字が化けない。
+
+| 先に起きたこと | 決定 |
+| --- | --- |
+| そのキーを、200 ミリ秒以内に離した | 単押し |
+| 後から押したほかのキーを、先に離した | hold |
+| 200 ミリ秒を超えた | hold |
+| クリックかホイールの操作をした | hold |
+
+- 上の例でスペースと H を続けて打つと、スペースを先に離せばスペースと h、H を先に離せば左になる。
+- 時間は [`settings`](#動作の調整) の `tapping_term` で変えられ、[キーごとにも書ける](#キーごとの時間)。
+- 待っている間に打ったキーは、決まった後で、打った順に届く。遅れは、最長でこの時間。
+- 無変換のように文字を出さないキーには、`hold_immediately: true` が向く。押した瞬間からレイヤーが有効になり、待つ間の遅れがない。書けるのは、`tap` と `hold` の両方を書いたキーだけ。省略すると `false`。
+- 待つキーの `tap` がキーを送る動作なら、押している Shift、Ctrl、Alt、Win も付く。`tap: Space` なら、Shift を押しながら打つと Shift + スペースになる。文字、日付、IME、続けて行う動作の `tap` は、修飾キーを押していると働かない。
+- 待つキーを押し続けると hold になるので、`tap` の動作はくり返さない。
+- ほかのレイヤーを出している間は、`tap` は働かない。レイヤーの中で使うには、そのレイヤーに割り当てを書く。
+- 決まる前に設定を読み直したり、RDP の画面に移ったりすると、待つのをやめ、待っている間に打ったキーも捨てる。
 
 ## キーの入れ替え
 
@@ -255,7 +286,8 @@ settings:
 
 - `tapping_term` は 1〜10000 の整数。これより長く押して離したキーは、`tap` の動作をしない。普段の単押しが効かないことがあれば、増やす。
 - [ダブルタップ](#ダブルタップ)では、2 回目の押し下げを待つ時間になる。増やすと、1 回だけ押したときの動作がその分遅れる。
-- レイヤーと修飾キーは、この時間を待たず、押した瞬間から働く。
+- `tap` と `hold` を書いたキーでは、[hold に決まるまでの時間](#単押しと-hold-の決め方)にもなる。
+- 修飾キーと、`hold_immediately: true` を書いたキーのレイヤーは、この時間を待たず、押した瞬間から働く。
 - 1 つのキーだけ変えるには、[そのキーの割り当てに書く](#キーごとの時間)。
 - `pass_to_remote_desktop` が `true` なら、Windows 標準のリモートデスクトップ接続（`mstsc.exe`）のウィンドウが前面にある間、割り当ては働かない。接続先の PC でも keyrein を動かして、そこで割り当てを使う。
   - keyrein を入れられない PC に接続するときは、`false` にする。接続元の割り当てが、RDP の画面でも働く。ただし、`text`、`date`、IME の切り替えは、接続先に届かないことがある。
@@ -266,14 +298,14 @@ settings:
 
 ### キーごとの時間
 
-`tap` か `double_tap` と並べて `tapping_term` を書くと、そのキーだけ、単押しとダブルタップの時間が変わる。
+`tap` か `double_tap` と並べて `tapping_term` を書くと、そのキーだけ、単押し、hold、ダブルタップの時間が変わる。
 
 ```yaml
 settings:
   tapping_term: 200   # 書いていないキーは、この時間
 
 keys:
-  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, tapping_term: 150}
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, hold_immediately: true, tapping_term: 150}
   RCtrl: {tap: F1, tapping_term: 300}
 
 layers:
