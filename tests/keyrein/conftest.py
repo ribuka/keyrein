@@ -24,6 +24,7 @@ from keyhac.core.keymap import Keymap
 from keyhac.core.settings import Settings
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyhac.ui import console as console_module
+from keyhac.ui import runtime
 from keyhac.ui.console import ConsoleWindow
 from keyrein import engine_timer, key_presses, toggle_ime
 from keyrein.identity import EVERYDAY, Edition
@@ -612,6 +613,9 @@ def run_console(
     monkeypatch.setattr(
         console_module, "create_backend", lambda _kind, **options: _Backend(**options)
     )
+    # The run leaves its window behind here; the tests that follow have none.
+    for name in ("backend", "settings", "appearance"):
+        monkeypatch.setattr(runtime, name, getattr(runtime, name))
 
     def run(
         engine: Engine,
