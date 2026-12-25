@@ -92,9 +92,13 @@ layers:
 
 ```yaml
 keys:
-  Space: {tap: Space, hold: {layer: Move}}                                   # 決まるまで待つ
-  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, hold_immediately: true}   # 待たない
-  Henkan: {hold: {layer: Move}}                                              # tap がなければ、待たない
+  Space: {tap: Space, hold: {layer: Move}}                                  # 決まるまで待つ
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, hold_immediately: true}  # 待たない
+  Henkan: {hold: {layer: Number}}                                           # tap がなければ、待たない
+
+layers:
+  Move: {keys: {H: Left}}
+  Number: {keys: {J: 1}}
 ```
 
 `tap` と `hold` を書いたキーは、次のどちらになるかが決まるまで待つ。スペースや文字のキーをレイヤーに使っても、速く打った文字がレイヤーのキーに変わりにくい。
