@@ -688,18 +688,19 @@ def test_a_release_alone_does_nothing_after_releases_were_missed(
 
 
 @pytest.mark.parametrize("missed", [hook_again, _stand_aside_for_a_while])
+@pytest.mark.parametrize("key", ["Right", "H", "Muhenkan"])
 def test_a_release_reaches_the_application_after_presses_were_missed(
-    load: Load, hands: Hands, missed: Callable[[Keyboard], None]
+    load: Load, hands: Hands, missed: Callable[[Keyboard], None], key: str
 ) -> None:
     """It got the press itself while the hook was out, and would keep the key held."""
-    board = load(ONE)
-    hands.play("+Space 20 +Right 20")
+    board = load(TWO)
+    hands.play(f"+Space 20 +{key} 20")
     missed(board)
     hands.play("300")
     board.keymap._stands_aside = None
-    hands.play("-Right")
-    assert board.released == ["Right"]
-    hands.play("-Space")
+    board.hook.released.clear()
+    hands.play(f"-{key} -Space")
+    assert board.released == [key, "Space"]
     _assert_at_rest(board)
 
 

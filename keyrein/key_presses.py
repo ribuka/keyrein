@@ -93,6 +93,17 @@ class KeyPresses:
         if code in self._last_pressed_at:
             self._last_pressed_at[code] = at_ns
 
+    def is_down(self, code: int) -> bool:
+        """Say whether a key is known to be held.
+
+        Args:
+            code: The virtual key code of the key on the keyboard.
+
+        Returns:
+            False also when its release can have been missed.
+        """
+        return code in self._last_pressed_at
+
     def expect_new_press(self, code: int) -> None:
         """Take the next press for a new one, however soon it comes.
 

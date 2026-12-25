@@ -329,7 +329,9 @@ class HoldWait:
             if code in self._not_tapped:
                 self._not_tapped.discard(code)
                 keymap._last_keydown = None  # a repeat can have set it again
-            is_taken = bool(keymap._on_key_up(code))
+            # The application can have got a press that the engine did not hear of.
+            is_known = keymap.key_presses.is_down(code)
+            is_taken = bool(keymap._on_key_up(code)) and is_known
             is_resent = code in self._resent
             self._resent.discard(code)
         else:
