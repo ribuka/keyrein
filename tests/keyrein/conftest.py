@@ -1,4 +1,7 @@
-"""Shared setup for keyrein's tests: a mutex another process holds, a fake keyboard."""
+"""Shared setup for keyrein's tests.
+
+A mutex another process holds, a fake keyboard, and a run with its window in memory.
+"""
 
 import os
 import signal
@@ -8,14 +11,22 @@ import uuid
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Protocol
 
 import pytest
+from puikit.backends.memory_backend import MemoryBackend
 
 from desktop_io.platform.base import Window, WindowProvider
 from desktop_io.vk import get_key_names
+from keyhac import main as main_module
+from keyhac.core.clipboard_history import ClipboardHistory
 from keyhac.core.keymap import Keymap
+from keyhac.core.settings import Settings
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
+from keyhac.ui import console as console_module
+from keyhac.ui.console import ConsoleWindow
 from keyrein import engine_timer, key_presses, toggle_ime
+from keyrein.identity import EVERYDAY, Edition
 from keyrein.stand_aside import StandAside
 
 _HOLD_MUTEX = """
@@ -130,6 +141,9 @@ class _Application(FakeInputHook):
             self._receive(code, down)
         super().send(events, replay)
 
+    def check_health(self) -> None:
+        """Do nothing: a fake hook is never taken away."""
+
     def release_stuck_modifiers(self) -> None:
         """Do nothing: no key is held that keyrein does not know of."""
 
@@ -238,7 +252,13 @@ class Desktop(WindowProvider):
 
 
 class Keyboard:
-    """keyrein with a key assignment file, between a keyboard and an application."""
+    """keyrein with a key assignment file, between a keyboard and an application.
+
+    Attributes:
+        aside: Stands aside for the dev keyrein; None when nothing does.
+    """
+
+    aside: StandAside | None = None
 
     def __init__(self, path: Path, template: Path | None = None) -> None:
         """Load the file, and handle keys from then on even when that failed.
@@ -529,3 +549,88 @@ def hands(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Hands:
     made = Hands(clock)
     monkeypatch.setattr(engine_timer, "threading", SimpleNamespace(Timer=made.timer))
     return made
+
+
+@pytest.fixture
+def symlinks_allowed(tmp_path: Path) -> None:
+    """Skip where Windows does not let this user make symbolic links."""
+    try:
+        (tmp_path / "probe").symlink_to(tmp_path)
+    except OSError:
+        pytest.skip("symbolic links need developer mode or administrator rights")
+
+
+@pytest.fixture
+def sigint() -> Iterator[None]:
+    """Put back the Ctrl+C handler that main() replaces."""
+    before = signal.getsignal(signal.SIGINT)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
+class UnchangedClipboard:
+    """A clipboard that never changes."""
+
+    def poll(self) -> bool:
+        """Report no change."""
+        return False
+
+
+class _Backend(MemoryBackend):
+    """A window system in memory, as large as the console expects."""
+
+    def __init__(self, **options: object) -> None:
+        """Keep the options the console asked for."""
+        super().__init__(width=100, height=30)
+        self.options = options
+
+
+class Engine(Protocol):
+    """What runs behind the window.
+
+    Attributes:
+        keymap: The engine.
+        hook: Its keyboard hook.
+        aside: Stands aside for the dev keyrein; None for that one itself.
+    """
+
+    keymap: Keymap
+    hook: FakeInputHook
+    aside: StandAside | None
+
+
+@pytest.fixture
+def run_console(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sigint: None
+) -> Callable[..., None]:
+    """Provide a function that runs keyrein with its window, in memory.
+
+    Returns:
+        Runs the given function in place of the event loop, as the everyday
+        edition unless told another. Every run in a test has the same settings.
+    """
+    monkeypatch.setattr(
+        console_module, "create_backend", lambda _kind, **options: _Backend(**options)
+    )
+
+    def run(
+        engine: Engine,
+        use: Callable[[ConsoleWindow], None],
+        edition: Edition = EVERYDAY,
+    ) -> None:
+        """Run keyrein with ``use`` in place of the event loop."""
+        monkeypatch.setattr(ConsoleWindow, "run", use)
+        engine.keymap._clipboard_history = ClipboardHistory(
+            None, str(tmp_path / "data" / "clipboard.json")
+        )
+        main_module._run_with_console(
+            engine.keymap,
+            engine.hook,
+            "windows",
+            UnchangedClipboard(),
+            Settings(str(tmp_path / "data" / "settings.json")),
+            edition,
+            engine.aside,
+        )
+
+    return run
