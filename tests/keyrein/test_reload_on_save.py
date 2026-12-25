@@ -1,0 +1,498 @@
+"""Reload Config on Save: when the saved file is loaded, and what is shown."""
+
+import logging
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from puikit import MenuItem
+
+from keyhac.core.settings import Settings
+from keyhac.ui.console import ConsoleWindow
+from keyrein import reload_on_save, yaml_config
+from keyrein.reload_on_save import ReloadOnSave
+from keyrein.stand_aside import StandAside
+from tests.keyrein.conftest import Clock, Keyboard
+
+#: What P does shows which content is in effect.
+FIRST = "keys: {P: Home}"
+SECOND = "keys: {P: End}"
+THIRD = "keys: {P: Insert}"
+LAYER = "keys: {Muhenkan: {tap: F1, hold: {layer: Move}}, P: Home}\nlayers: {Move: {keys: {H: Left}}}"
+ONE_MISTAKE = "keys: {P: Hoome}"
+THREE_MISTAKES = "keys:\n  P: Hoome\n  Q: Ennd\n  R: Insrt\n"
+
+RELOADED = ("keyrein", "Config reloaded", 2)
+
+
+class Desk:
+    """A keyboard, and an editor that saves the file while keyrein watches it.
+
+    Attributes:
+        board: The keyboard.
+        reload: What is tested. It starts switched off.
+        loads: How often it had the engine load the file.
+        shown: What it showed: the name, the text and the seconds.
+        dev_runs: Whether the dev keyrein is running.
+    """
+
+    def __init__(self, board: Keyboard, clock: Clock, settings: Path) -> None:
+        """Start keyrein.
+
+        Args:
+            board: The keyboard, with the file loaded.
+            clock: The clock to move.
+            settings: Where the settings of the app are.
+        """
+        self.board = board
+        self.dev_runs = False
+        self.shown: list[tuple[str, str, float]] = []
+        self.loads = 0
+        self._clock = clock
+        self._settings = settings
+        self._configure = board.keymap.configure
+        self._aside = StandAside(board.keymap, board.hook, lambda: self.dev_runs)  # ty: ignore[invalid-argument-type]
+        board.keymap._stands_aside = self._aside.check
+        board.keymap.pop_balloon = lambda *balloon: self.shown.append(balloon)
+        self.start_again()
+
+    def start_again(self) -> None:
+        """Make it anew, as the next start of the app does."""
+        self.reload = ReloadOnSave(
+            self.board.keymap,
+            Settings(str(self._settings)),
+            lambda: self._aside.active,
+            lambda: self._clock.now,
+        )
+        self.board.keymap.configure = self._count
+
+    def _count(self) -> bool:
+        """Load the file for `reload`, and count it."""
+        self.loads += 1
+        return self._configure()
+
+    def load_by_hand(self) -> bool:
+        """Do what Reload Config does.
+
+        Returns:
+            Whether the file loaded.
+        """
+        return self._configure()
+
+    def switch_on(self) -> None:
+        """Switch it on, and forget the load that comes with it."""
+        self.reload.toggle()
+        assert self.reload.is_on
+        self.loads = 0
+        self.shown.clear()
+
+    def save(self, text: str) -> None:
+        """Write over the file.
+
+        Args:
+            text: Its new content.
+        """
+        self.board.path.write_text(text, encoding="utf-8")
+
+    def wait(self, tenths: int) -> None:
+        """Let time pass, with the timer of the console going off.
+
+        Args:
+            tenths: How long, in tenths of a second.
+        """
+        start = self._clock.now
+        for number in range(1, tenths + 1):
+            self._clock.now = round(start + number / 10, 1)
+            self._aside.check()
+            self.reload.check()
+
+    @property
+    def in_effect(self) -> list[str]:
+        """What P sends now."""
+        return self.board.tap("P")
+
+
+@pytest.fixture
+def desk(keyboard: Callable[[str], Keyboard], clock: Clock, tmp_path: Path) -> Desk:
+    """Provide a desk where it is off and `FIRST` is in effect.
+
+    Returns:
+        The desk.
+    """
+    return Desk(keyboard(FIRST), clock, tmp_path / "data" / "settings.json")
+
+
+# -- saving -------------------------------------------------------------------
+
+
+def _write_over(desk: Desk) -> None:
+    """Save as an editor does that opens the file and writes."""
+    desk.save(SECOND)
+
+
+def _replace(desk: Desk) -> None:
+    """Save as an editor does that writes another file and puts it there."""
+    other = desk.board.path.with_suffix(".tmp")
+    other.write_text(SECOND, encoding="utf-8")
+    other.replace(desk.board.path)
+
+
+def _write_in_two_parts(desk: Desk) -> None:
+    """Save a file so slowly that keyrein looks at it in between."""
+    desk.save("keys: {P:")
+    desk.wait(3)
+    desk.save(SECOND)
+
+
+@pytest.mark.parametrize("save", [_write_over, _replace, _write_in_two_parts])
+@pytest.mark.parametrize("tenths_since_a_look", range(5))
+def test_a_saved_file_is_in_effect_within_a_second(
+    desk: Desk, save: Callable[[Desk], None], tenths_since_a_look: int
+) -> None:
+    """It is loaded once, however it is saved and whenever keyrein looks."""
+    desk.switch_on()
+    desk.wait(5 + tenths_since_a_look)
+    save(desk)
+    desk.wait(10)
+    assert desk.in_effect == ["End"]
+    desk.wait(30)
+    assert desk.loads == 1
+    assert desk.shown == [RELOADED]
+
+
+@pytest.mark.usefixtures("symlinks_allowed")
+def test_a_change_behind_a_link_is_loaded(
+    desk: Desk, clock: Clock, tmp_path: Path
+) -> None:
+    """In a worktree, the file is a link to that of the main worktree."""
+    own = tmp_path / "main worktree.yml"
+    own.write_text(FIRST, encoding="utf-8")
+    link = tmp_path / "link.yml"
+    link.symlink_to(own)
+    linked = Desk(Keyboard(link), clock, tmp_path / "linked" / "settings.json")
+    linked.switch_on()
+    own.write_text(SECOND, encoding="utf-8")
+    linked.wait(10)
+    assert linked.in_effect == ["End"]
+    assert linked.loads == 1
+
+
+def test_a_file_saved_without_a_change_is_not_loaded(desk: Desk) -> None:
+    """Loading forgets the keys that are held, so it is not done for nothing."""
+    desk.switch_on()
+    desk.wait(10)
+    desk.save(FIRST)
+    os.utime(desk.board.path, (1, 1))
+    desk.wait(30)
+    assert desk.loads == 0
+    assert desk.shown == []
+
+
+def test_nothing_is_loaded_while_it_is_off(desk: Desk) -> None:
+    """It is off until the user switches it on."""
+    desk.save(SECOND)
+    desk.wait(30)
+    assert desk.in_effect == ["Home"]
+    assert desk.loads == 0
+
+
+def test_nothing_is_loaded_after_it_is_switched_off(desk: Desk) -> None:
+    """Also not what was saved a moment before."""
+    desk.switch_on()
+    desk.save(SECOND)
+    desk.wait(5)
+    desk.reload.toggle()
+    desk.wait(30)
+    assert desk.in_effect == ["Home"]
+    assert desk.loads == 0
+
+
+def test_a_file_loaded_by_hand_is_not_loaded_again(desk: Desk) -> None:
+    """Reload Config came first, with a file that is right and with one that is not."""
+    desk.switch_on()
+    for text in (SECOND, ONE_MISTAKE):
+        desk.save(text)
+        desk.load_by_hand()
+        desk.wait(30)
+    assert desk.loads == 0
+    assert desk.shown == []
+
+
+def test_the_other_files_of_the_folder_are_not_watched(desk: Desk) -> None:
+    """They are not in use while there is a ``keymap.local.yml``."""
+    desk.switch_on()
+    for name in ("keymap.yml", "keymap.dev.yml"):
+        desk.board.path.with_name(name).write_text(SECOND, encoding="utf-8")
+    desk.wait(30)
+    assert desk.loads == 0
+    assert desk.shown == []
+
+
+# -- a file that is not there -------------------------------------------------
+
+
+def test_a_missing_file_is_waited_for(desk: Desk) -> None:
+    """The engine would put the default configuration in its place."""
+    desk.switch_on()
+    desk.board.path.unlink()
+    desk.wait(30)
+    assert not desk.board.path.exists()
+    assert desk.in_effect == ["Home"]
+    assert desk.loads == 0
+    desk.save(SECOND)
+    desk.wait(10)
+    assert desk.in_effect == ["End"]
+    assert desk.loads == 1
+
+
+def test_switching_it_on_waits_for_a_missing_file(desk: Desk) -> None:
+    """The load that comes with it is made up for, even of the same content."""
+    desk.board.path.unlink()
+    desk.reload.toggle()
+    desk.wait(30)
+    assert not desk.board.path.exists()
+    assert desk.loads == 0
+    desk.save(FIRST)
+    desk.wait(30)
+    assert desk.loads == 1
+    assert desk.shown == [RELOADED]
+
+
+# -- keys that are held -------------------------------------------------------
+
+
+@pytest.mark.parametrize("key", ["LCtrl", "Muhenkan"])
+def test_loading_waits_until_a_modifier_is_released(desk: Desk, key: str) -> None:
+    """Loading lets go of it, so the next Ctrl shortcut would not work."""
+    assert desk.board.reload(LAYER)
+    desk.switch_on()
+    desk.board.down(key)
+    desk.board.released.clear()
+    desk.save(SECOND)
+    desk.wait(10)
+    desk.save(THIRD)
+    desk.wait(10)
+    assert desk.loads == 0
+    assert desk.board.released == []
+    desk.board.up(key)
+    desk.wait(10)
+    assert desk.in_effect == ["Insert"]
+    desk.wait(30)
+    assert desk.loads == 1
+
+
+def test_loading_waits_for_a_modifier_only_windows_knows_of(desk: Desk) -> None:
+    """The hook was not there when the key was pressed."""
+    desk.switch_on()
+    desk.board.hook.uninstall()
+    desk.board.down("RShift")
+    desk.save(SECOND)
+    desk.wait(20)
+    assert desk.loads == 0
+    desk.board.up("RShift")
+    desk.wait(10)
+    assert desk.loads == 1
+
+
+def test_switching_it_on_with_a_modifier_held_loads_after_the_release(
+    desk: Desk,
+) -> None:
+    """The load that comes with it waits like the others."""
+    desk.board.down("LCtrl")
+    desk.reload.toggle()
+    desk.wait(20)
+    assert desk.loads == 0
+    desk.board.up("LCtrl")
+    desk.wait(30)
+    assert desk.loads == 1
+
+
+# -- standing aside -----------------------------------------------------------
+
+
+def _save_twice(desk: Desk) -> None:
+    """Save two contents, each for long enough to be loaded."""
+    desk.save(SECOND)
+    desk.wait(20)
+    desk.save(THIRD)
+
+
+def _switch_on_and_save(desk: Desk) -> None:
+    """Switch it on while the dev keyrein runs."""
+    desk.reload.toggle()
+    desk.save(THIRD)
+    desk.reload.toggle()
+
+
+def _switch_on_only(desk: Desk) -> None:
+    """Switch it on while the dev keyrein runs, with the file as it was."""
+    desk.reload.toggle()
+    desk.reload.toggle()
+
+
+@pytest.mark.parametrize(
+    ("use", "loads", "in_effect"),
+    [
+        (_save_twice, 1, ["Insert"]),
+        (_switch_on_and_save, 1, ["Insert"]),
+        (_switch_on_only, 1, ["Home"]),
+        (lambda _desk: None, 0, ["Home"]),
+    ],
+)
+def test_the_everyday_keyrein_loads_when_the_dev_one_ends(
+    desk: Desk, use: Callable[[Desk], None], loads: int, in_effect: list[str]
+) -> None:
+    """A balloon meanwhile would be taken for one of the dev keyrein."""
+    desk.switch_on()
+    desk.dev_runs = True
+    desk.wait(10)
+    use(desk)
+    desk.wait(20)
+    assert desk.loads == 0
+    assert desk.shown == []
+    desk.dev_runs = False
+    desk.wait(10)
+    assert desk.in_effect == in_effect
+    desk.wait(30)
+    assert desk.loads == loads
+    assert desk.shown == [RELOADED] * loads
+
+
+# -- the result ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("content", "text"),
+    [
+        (ONE_MISTAKE.encode(), "Config not reloaded: 1 mistake (see the console)"),
+        (b"keys: {P: [", "Config not reloaded: 1 mistake (see the console)"),
+        (b"keys: {P: \xff}", "Config not reloaded: 1 mistake (see the console)"),
+        (THREE_MISTAKES.encode(), "Config not reloaded: 3 mistakes (see the console)"),
+    ],
+)
+def test_mistakes_are_counted_and_the_file_is_not_tried_again(
+    desk: Desk, content: bytes, text: str
+) -> None:
+    """The assignments before stay in effect until the file is saved again."""
+    desk.switch_on()
+    desk.board.path.write_bytes(content)
+    desk.wait(30)
+    assert desk.shown == [("keyrein", text, 4)]
+    assert desk.loads == 1
+    assert desk.in_effect == ["Home"]
+    desk.save(SECOND)
+    desk.wait(10)
+    assert desk.shown[1:] == [RELOADED]
+    assert desk.in_effect == ["End"]
+
+
+class _Unreadable(type(Path())):
+    """The path of a file the engine is not let read."""
+
+    def read_bytes(self) -> bytes:
+        """Fail as Windows does while another program keeps the file to itself."""
+        raise PermissionError(13, "Permission denied", str(self))
+
+
+def test_a_failure_that_is_no_mistake_has_no_number(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file could be read a moment before, but not when it was loaded."""
+    desk.switch_on()
+    desk.save(SECOND)
+    monkeypatch.setattr(yaml_config, "Path", _Unreadable)
+    desk.wait(30)
+    assert desk.shown == [("keyrein", "Config not reloaded (see the console)", 4)]
+    assert desk.loads == 1
+    assert desk.in_effect == ["Home"]
+
+
+def test_loading_by_hand_shows_nothing(desk: Desk) -> None:
+    """Reload Config works as before, also while this is on."""
+    desk.switch_on()
+    desk.save(SECOND)
+    assert desk.load_by_hand()
+    desk.save(ONE_MISTAKE)
+    assert not desk.load_by_hand()
+    assert desk.shown == []
+
+
+# -- the menu -----------------------------------------------------------------
+
+
+def _items(console: ConsoleWindow) -> list[MenuItem]:
+    """List what the tray menu offers now, without the separators."""
+    menu = console.backend.tray_calls[-1][1]
+    return [item for item in menu.items if isinstance(item, MenuItem)]
+
+
+def _item(console: ConsoleWindow) -> MenuItem:
+    """Find the item that switches it on, which is right below Reload Config."""
+    items = _items(console)
+    labels = [item.label for item in items]
+    item = items[labels.index("Reload Config") + 1]
+    assert item.label == "Reload Config on Save"
+    return item
+
+
+def test_the_choice_in_the_menu_is_kept_for_the_next_start(
+    keyboard: Callable[[str], Keyboard], run_console: Callable[..., None]
+) -> None:
+    """It is off at first, and shows a tick while it is on."""
+    ticks = []
+
+    def choose(console: ConsoleWindow) -> None:
+        """Note the tick before and after the item is chosen."""
+        ticks.append(_item(console).is_checked())
+        _item(console).on_select()
+        ticks.append(_item(console).is_checked())
+
+    for _start in range(3):
+        run_console(keyboard(FIRST), choose)
+    assert ticks == [False, True, True, False, False, True]
+
+
+def test_switching_it_on_loads_what_was_saved_before(desk: Desk) -> None:
+    """The user does not have to choose Reload Config first."""
+    desk.save(SECOND)
+    desk.reload.toggle()
+    assert desk.in_effect == ["End"]
+    desk.wait(30)
+    assert desk.loads == 1
+    assert desk.shown == [RELOADED]
+
+
+def test_it_goes_on_after_a_start_without_loading_again(desk: Desk) -> None:
+    """The start has loaded the file, so only what is saved later is loaded."""
+    desk.switch_on()
+    desk.start_again()
+    assert desk.reload.is_on
+    desk.wait(30)
+    assert desk.loads == 0
+    desk.save(SECOND)
+    desk.wait(10)
+    assert desk.loads == 1
+
+
+def test_the_running_app_loads_a_saved_file(
+    keyboard: Callable[[str], Keyboard],
+    run_console: Callable[..., None],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The timer of the console looks at the file, once the menu item is chosen."""
+    monkeypatch.setattr(reload_on_save, "_INTERVAL", 0)
+    board = keyboard(FIRST)
+
+    def use(console: ConsoleWindow) -> None:
+        """Switch it on, save, and let the timer go off."""
+        _item(console).on_select()
+        board.path.write_text(SECOND, encoding="utf-8")
+        for _tick in range(3):
+            console._on_pump_tick()
+        assert board.tap("P") == ["End"]
+
+    with caplog.at_level(logging.DEBUG, logger="keyhac.Console"):
+        run_console(board, use)
+    assert "state listener failed" not in caplog.text

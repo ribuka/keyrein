@@ -218,8 +218,12 @@ def _run_with_console(keymap, hook, platform_name: str, clipboard_provider,
     if aside is not None:
         # Before the tray's own listener, which shows what this one finds.
         console.state_listeners.append(lambda running, unread: aside.check())
-    install_tray(console, keymap, hook, edition,
-                 lambda: aside is not None and aside.active)
+    from keyrein.reload_on_save import ReloadOnSave
+    stands_aside = lambda: aside is not None and aside.active
+    reload_on_save = ReloadOnSave(keymap, settings, stands_aside)
+    # After aside.check, whose answer it uses.
+    console.state_listeners.append(lambda running, unread: reload_on_save.check())
+    install_tray(console, keymap, hook, edition, stands_aside, reload_on_save)
     if platform_name == "windows":
         # The console has no taskbar button to minimize to (WindowStyle.tool).
         # Must stay referenced while the window lives.

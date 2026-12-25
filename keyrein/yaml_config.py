@@ -21,7 +21,7 @@ from keyrein.blocked_keys import blocking, releasing
 from keyrein.clipboard_settings import apply_clipboard_settings
 from keyrein.double_tap import TapKey
 from keyrein.key_expressions import add_modifiers
-from keyrein.keymap_file import Layer, read_keymap_file
+from keyrein.keymap_file import Layer, read_keymap
 from keyrein.timed_tap import TimedTap
 
 if TYPE_CHECKING:
@@ -35,6 +35,8 @@ _HARMLESS_KEYS = (WIN_VK["LCONTROL"], WIN_VK["RCONTROL"])
 
 #: What was read last of each default configuration, by its path.
 _templates: dict[str, bytes] = {}
+#: What was read last of each configuration, by its path.
+_last_read: dict[str, bytes] = {}
 
 
 class YamlConfig:
@@ -49,13 +51,16 @@ class YamlConfig:
 
         Raises:
             KeymapFileError: When the file has mistakes.
+            OSError: When a file cannot be read or written.
         """
+        _last_read.pop(config_path, None)
         with contextlib.suppress(OSError):
             _template(template_path)  # to be there when both files are deleted
         path = Path(config_path)
         if not path.exists():
             create_from_template(config_path, template_path)
-        self._file = read_keymap_file(path)
+        _last_read[config_path] = path.read_bytes()
+        self._file = read_keymap(path, _last_read[config_path])
 
     @property
     def pass_to_remote_desktop(self) -> bool:
@@ -257,6 +262,18 @@ def _without_held_modifiers(keymap: "Keymap", key: KeyCondition) -> object | Non
     """
     layer_only = KeyCondition(key.vk, key.mod & MODKEY_USER_ALL)
     return keymap._unified_keytable.get(layer_only)
+
+
+def last_read(config_path: str) -> bytes | None:
+    """Tell what the engine found in a configuration when it last loaded it.
+
+    Args:
+        config_path: The file, as the engine was given it.
+
+    Returns:
+        Its content, also when it had mistakes, or None when it could not be read.
+    """
+    return _last_read.get(config_path)
 
 
 def _template(path: str) -> bytes:

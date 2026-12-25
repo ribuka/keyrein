@@ -170,6 +170,9 @@ class KeymapFileError(Exception):
     """A key assignment file has mistakes, and nothing of it is used.
 
     The text lists all of them, for the user.
+
+    Attributes:
+        problems: The mistakes, in the order of the file.
     """
 
     def __init__(self, path: Path, problems: Sequence[Problem]) -> None:
@@ -179,8 +182,9 @@ class KeymapFileError(Exception):
             path: The file.
             problems: Its mistakes.
         """
+        self.problems = sorted(problems)
         lines = [
-            f"  line {problem.line}: {problem.message}" for problem in sorted(problems)
+            f"  line {problem.line}: {problem.message}" for problem in self.problems
         ]
         super().__init__("\n".join([f"Loading {path.name} failed:", *lines]))
 
@@ -198,8 +202,24 @@ def read_keymap_file(path: Path) -> KeymapFile:
         KeymapFileError: When it has mistakes.
         OSError: When it cannot be read.
     """
+    return read_keymap(path, path.read_bytes())
+
+
+def read_keymap(path: Path, content: bytes) -> KeymapFile:
+    """Check what was read from a key assignment file.
+
+    Args:
+        path: The file, for the message.
+        content: What is in it.
+
+    Returns:
+        What it says.
+
+    Raises:
+        KeymapFileError: When it has mistakes.
+    """
     try:
-        root = parse(path.read_bytes())
+        root = parse(content)
     except YamlSyntaxError as error:
         raise KeymapFileError(path, [error.problem]) from error
     reader = _KeymapReader()
