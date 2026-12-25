@@ -10,19 +10,14 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from desktop_io.key import KeyCondition, KeyTable
-from desktop_io.uitree import Unresponsive
-from keyhac.core import log
 from keyhac.core.action import ToggleRecordingKeys
 from keyrein.engine_timer import EngineTimer
-from keyrein.key_expressions import add_modifiers
-from keyrein.key_sequence import Send
+from keyrein.late_action import do_late
 from keyrein.toggle_ime import ToggleIme
 
 if TYPE_CHECKING:
     from desktop_io.platform.base import ImeProvider
     from keyhac.core.keymap import Keymap
-
-logger = log.getLogger("DoubleTap")
 
 
 class TapKey:
@@ -73,7 +68,7 @@ class TapKey:
     def __call__(self) -> None:
         """Do the action of two taps, for the window that has the focus."""
         ime = self._keymap.key_presses.ime
-        _run(self._keymap, self.double_tap, _Press(self, 0, 0, ime))
+        do_late(self._keymap, self.double_tap, 0, ime)
 
     def pressed(self, held: int = 0) -> Callable[[], None]:
         """Make the action for a press of the key.
@@ -181,7 +176,9 @@ class TapWait:
         if key.vk not in self._decided:
             return self._keymap.key_sequences.repeat_of(key)
         press, action = self._decided[key.vk]
-        return partial(_run, self._keymap, action, press, is_repeat=True)
+        return partial(
+            do_late, self._keymap, action, press.held, press.ime, is_repeat=True
+        )
 
     def before_press(self, code: int, find: Callable[[], object | None]) -> None:
         """Do the tap that waits, unless this press can be the second one.
@@ -291,37 +288,7 @@ class TapWait:
             self._decided[press.key.code] = press, action
         if isinstance(action, ToggleRecordingKeys):
             _leave_out_of_macro(self._keymap, presses)
-        _run(self._keymap, action, press)
-
-
-def _run(
-    keymap: "Keymap", action: object, press: _Press, *, is_repeat: bool = False
-) -> None:
-    """Do an action as the engine does it, for a press that can be over by now.
-
-    Args:
-        keymap: The engine.
-        action: The value of a key table.
-        press: The press it is for.
-        is_repeat: Whether it is for a repeat of that press.
-    """
-    try:
-        if isinstance(action, str):
-            with keymap.get_input_context() as context:
-                context.send_key(add_modifiers(action, press.held))
-        elif isinstance(action, KeyTable):
-            keymap._enter_multi_stroke(action)
-        elif isinstance(action, ToggleIme):
-            action.toggle(press.ime)
-        elif isinstance(action, Send):
-            action.start(is_repeat=is_repeat)
-        elif callable(action):
-            action()
-    except Unresponsive as error:
-        logger.warning(f"{action!r} stopped: {error}")
-    except Exception:
-        # The key that ended the wait still has to do its own.
-        logger.exception(f"{action!r} failed.")
+        do_late(self._keymap, action, press.held, press.ime)
 
 
 def _leave_out_of_macro(keymap: "Keymap", presses: Sequence[_Press]) -> None:
