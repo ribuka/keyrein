@@ -128,6 +128,8 @@ class ReloadOnSave:
             return
         if self._stands_aside() or self._holds_modifier():
             return
+        if not self._path.exists():
+            return  # gone since the look: an editor is saving again
         self._must_load = False
         with loading(config_path, content):
             succeeded = self._keymap.configure()

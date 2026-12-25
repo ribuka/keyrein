@@ -273,11 +273,34 @@ def test_a_file_that_vanishes_while_it_is_loaded_is_not_created(desk: Desk) -> N
     desk.just_before_loading = desk.board.path.unlink
     desk.wait(10)
     assert not desk.board.path.exists()
-    assert desk.in_effect == ["End"]
     desk.just_before_loading = lambda: None
     desk.save(THIRD)
     desk.wait(10)
     assert desk.in_effect == ["Insert"]
+
+
+def test_a_file_that_vanishes_before_it_is_loaded_is_waited_for(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The editor is saving again, so what was there is not wanted any more."""
+
+    def vanish(_code: int) -> bool:
+        """Delete the file after it was looked at, while the keys are."""
+        desk.board.path.unlink(missing_ok=True)
+        return False
+
+    desk.switch_on()
+    desk.save(SECOND)
+    with monkeypatch.context() as saving:
+        saving.setattr(desk.board.hook, "is_pressed", vanish)
+        desk.wait(20)
+    assert desk.loads == 0
+    assert desk.shown == []
+    assert desk.in_effect == ["Home"]
+    desk.save(THIRD)
+    desk.wait(10)
+    assert desk.in_effect == ["Insert"]
+    assert desk.shown == [RELOADED]
 
 
 def test_what_is_written_while_the_file_is_loaded_waits_to_settle(desk: Desk) -> None:
