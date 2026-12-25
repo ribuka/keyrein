@@ -58,6 +58,7 @@ _WINDOWS_KEYS = (WIN_VK["LWIN"], WIN_VK["RWIN"])
 _BLOCK = "block"
 _HOLD_ITEMS = ("tap", "hold")
 _TAPPING_TERM = "tapping_term"
+_HOLD_IMMEDIATELY = "hold_immediately"
 #: The conditions of ``apps``, with what `Keymap.define_keytable` calls them.
 _CONDITIONS = {
     "app": "app",
@@ -139,6 +140,8 @@ class KeymapFile:
         replacements: The keys taken for another key, with that one.
         assignments: What keys do outside the layers.
         taps: What modifiers, and the keys that hold a layer, do when tapped alone.
+        waiting: The keys that hold a layer only once it is clear that they are not
+            tapped.
         layers: The layers in the order of the file.
         apps: The assignments for some windows, the strongest last.
         snippets: The texts to choose from.
@@ -155,6 +158,7 @@ class KeymapFile:
     replacements: dict[str, str] = field(default_factory=dict)
     assignments: list[Assignment] = field(default_factory=list)
     taps: list[Assignment] = field(default_factory=list)
+    waiting: list[str] = field(default_factory=list)
     layers: list[Layer] = field(default_factory=list)
     apps: list[AppKeys] = field(default_factory=list)
     snippets: list[Snippet] = field(default_factory=list)
@@ -500,10 +504,11 @@ class _KeymapReader(ActionReader):
             taps: Where to add it.
             key: The key.
             condition: The key it names; None when it is wrong.
-            node: Its ``tap`` and ``hold``, and the time of the tap.
+            node: Its ``tap`` and ``hold``, and how to tell them apart.
         """
         what = f"tap and hold of {key.value}"
-        found = self.fields(node, what, (*_HOLD_ITEMS, _TAPPING_TERM))
+        known = (*_HOLD_ITEMS, _TAPPING_TERM, _HOLD_IMMEDIATELY)
+        found = self.fields(node, what, known)
         if "tap" in found:
             action = self._tap_action("tap", found["tap"][1])
             term = self._own_tapping_term(found)
@@ -515,6 +520,26 @@ class _KeymapReader(ActionReader):
         is_modifier = condition is None or condition.vk in _MODIFIER_KEYS
         if "hold" not in found and not is_modifier:
             self.report(node, "only Ctrl, Shift, Alt and Win can have a tap alone")
+        self._read_hold_immediately(key, found)
+
+    def _read_hold_immediately(
+        self, key: ScalarNode, found: dict[str, tuple[ScalarNode, Node]]
+    ) -> None:
+        """Read whether a key holds its layer without waiting.
+
+        Args:
+            key: The key.
+            found: What the key is assigned, by name.
+        """
+        missing = [name for name in _HOLD_ITEMS if name not in found]
+        is_immediate = False
+        if _HOLD_IMMEDIATELY in found:
+            name, value = found[_HOLD_IMMEDIATELY]
+            is_immediate = self.switch(value, _HOLD_IMMEDIATELY) is True
+            for item in missing:
+                self.report(name, f"{_HOLD_IMMEDIATELY} of {key.value} needs a {item}")
+        if not missing and not is_immediate:
+            self._result.waiting.append(key.value)
 
     def _read_hold(
         self, key: ScalarNode, condition: KeyCondition | None, node: Node

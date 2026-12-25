@@ -18,7 +18,7 @@ layers: {Move: {keys: {H: Left}}}
 """
 
 MACRO_LAYER = """
-keys: {Muhenkan: {tap: F1, hold: {layer: M}}, P: play_macro}
+keys: {Muhenkan: {tap: F1, hold: {layer: M}, hold_immediately: true}, P: play_macro}
 layers: {M: {keys: {P: play_macro}}}
 """
 MACRO_CTRL = "{RCtrl: {tap: F1}, Ctrl-P: play_macro}"
@@ -191,7 +191,10 @@ def test_a_layer_works_from_the_press_to_the_release(
     keyboard: Start, clock: Clock, milliseconds: int
 ) -> None:
     """It neither waits for the time to pass nor ends then."""
-    board = keyboard(LAYER)
+    board = keyboard(
+        "keys: {Muhenkan: {tap: F1, hold: {layer: A}, hold_immediately: true}}\n"
+        "layers: {A: {keys: {H: Left}}}"
+    )
     board.down("Muhenkan")
     clock.now += milliseconds / 1000
     assert board.tap("H") == ["Left"]

@@ -90,8 +90,8 @@ def test_both_windows_keys_can_hold_a_layer(keyboard: Start) -> None:
     """Each with its tap, and assigned for while the other one is held."""
     board = keyboard("""
 keys:
-  LWin: {tap: F1, hold: {layer: A}}
-  RWin: {tap: F2, hold: {layer: A}}
+  LWin: {tap: F1, hold: {layer: A}, hold_immediately: true}
+  RWin: {tap: F2, hold: {layer: A}, hold_immediately: true}
 layers: {A: {keys: {H: Left, RWin: F3}}}
 """)
     assert [board.tap("LWin"), board.tap("RWin")] == [["F1"], ["F2"]]

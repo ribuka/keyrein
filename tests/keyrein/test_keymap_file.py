@@ -345,12 +345,45 @@ def complaints(
             (f"keys:\n  {key}: {{{items}}}", f"line 2: {problem}")
             for key in ("H", "RCtrl")
             for items, problem in (
+                (
+                    "hold_immediately: true",
+                    "unknown item in an action: hold_immediately",
+                ),
                 ("tapping_term: 300", "unknown item in an action: tapping_term"),
                 (
                     "text: a, tapping_term: 300",
                     "unknown item in an action: tapping_term",
                 ),
             )
+        ),
+        # hold_immediately
+        *(
+            (
+                (f"keys:\n  H: {{tap: A, hold: {{layer: B}}, hold_immediately: {value}}}"
+                "\nlayers: {B: {keys: {C: D}}}"),
+                f"line 2: hold_immediately must be true or false: {value}",
+            )
+            for value in ("yes", "1", "True")
+        ),
+        *(
+            (
+                (f"keys:\n  H: {{hold: {{layer: B}}, hold_immediately: {value}}}"
+                "\nlayers: {B: {keys: {C: D}}}"),
+                "line 2: hold_immediately of H needs a tap",
+            )
+            for value in ("true", "false")
+        ),
+        *(
+            (text, "line 2: hold_immediately of RCtrl needs a hold")
+            for text in (
+                "keys:\n  RCtrl: {tap: F1, hold_immediately: true}",
+                ("apps: [{app: a, keys: {\n"
+                "  RCtrl: {tap: F1, hold_immediately: true}}}]"),
+            )
+        ),
+        (
+            "keys:\n  H: {double_tap: A, hold_immediately: true}",
+            "line 2: unknown item in tap and double_tap of H: hold_immediately",
         ),
         # layers
         ("layers:\n  A:", "line 2: layer A is empty"),
@@ -681,6 +714,23 @@ def test_the_time_of_a_key_has_the_limits_of_the_setting(
     assert isinstance(double_tap.action, DoubleTap)
     assert double_tap.action.tapping_term == term
     assert read.tapping_term == 200
+
+
+@pytest.mark.parametrize(
+    ("more", "waiting"),
+    [("", ["H"]), (", hold_immediately: false", ["H"]), (", hold_immediately: true", [])],
+)
+def test_a_key_waits_unless_it_is_to_hold_immediately(
+    tmp_path: Path, more: str, waiting: list[str]
+) -> None:
+    """One without a tap never does."""
+    path = tmp_path / "keymap.yml"
+    path.write_text(
+        f"keys: {{H: {{tap: A, hold: {{layer: B}}{more}}}, I: {{hold: {{layer: B}}}}}}\n"
+        "layers: {B: {keys: {C: D}}}",
+        encoding="utf-8",
+    )
+    assert read_keymap_file(path).waiting == waiting
 
 
 def test_one_mistake_keeps_all_of_the_file_from_taking_effect(tmp_path: Path) -> None:

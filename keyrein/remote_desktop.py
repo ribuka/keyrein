@@ -93,5 +93,6 @@ class RemoteDesktop:
         """
         keymap = self._keymap
         keymap._last_keydown = None
+        keymap.hold_wait.stop()
         keymap.tap_wait.stop()
         keymap._leave_multi_stroke()

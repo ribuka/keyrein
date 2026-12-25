@@ -15,7 +15,7 @@ from tests.keyrein.conftest import INTERRUPTIONS, Desktop, FakeWindow, Hands, Ke
 Start = Callable[[str], Keyboard]
 
 BOTH = "{tap: End, double_tap: Home}"
-HOLDER = "Muhenkan: {tap: F1, hold: {layer: A}}"
+HOLDER = "Muhenkan: {tap: F1, hold: {layer: A}, hold_immediately: true}"
 LAYER = f"keys: {{{HOLDER}}}\nlayers: {{A: {{keys: {{P: {BOTH}}}}}}}"
 
 #: By where the assignment is written: the file, and the key to hold for it.

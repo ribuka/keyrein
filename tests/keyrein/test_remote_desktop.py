@@ -288,6 +288,9 @@ def test_alt_stays_held_while_the_windows_are_switched(
     [
         (LAYER, "+Muhenkan", "-Muhenkan", []),
         (LAYER, "+Muhenkan", "+A -Muhenkan -A", ["A"]),
+        (LAYER, "+Muhenkan +J", "-J -Muhenkan", []),
+        (LAYER, "+Muhenkan +J", "1000 -J -Muhenkan", []),
+        (LAYER, "+Muhenkan +J", "+J +J -Muhenkan -J", []),
         (DOUBLE_TAP, "+P -P", "+A -A 1000", ["A"]),
         (DOUBLE_TAP, "+P -P", "+P -P 1000", ["P"]),
         (DOUBLE_TAP, "+P", "-P 1000", []),
@@ -312,6 +315,20 @@ def test_nothing_waits_on_in_remote_desktop(
     _assert_nothing_sent(board)
     _go_to(board, "notepad")
     assert hands.play("1000 +C -C") == ["C"]
+
+
+@pytest.mark.parametrize("after", ["-J", "1000", "+A -A"])
+def test_a_release_that_was_kept_back_is_not_lost_in_remote_desktop(
+    start: Start, hands: Hands, after: str
+) -> None:
+    """Shift would stay held on this PC."""
+    board = start(LAYER, "notepad")
+    assert hands.play("+LShift +Muhenkan +J -LShift") == []
+    _go_to(board, "mstsc")
+    hands.play(after)
+    assert board.released[0] == "LShift"
+    assert board.held == set()
+    assert board.keymap._modifier == 0
 
 
 @pytest.mark.parametrize("event", ["-X", "+A -A"])

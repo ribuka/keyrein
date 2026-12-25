@@ -522,7 +522,7 @@ class Hands:
             What the application got.
         """
         self.board.hook.received.clear()
-        for timer in self._timers:
+        for timer in list(self._timers):  # one can start another
             timer.function()
         return list(self.board.hook.received)
 

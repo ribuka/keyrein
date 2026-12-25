@@ -488,10 +488,20 @@ def test_no_error_comes_out_when_access_is_denied(
 # -- keys that are held -------------------------------------------------------
 
 
-@pytest.mark.parametrize("key", ["LCtrl", "Muhenkan"])
-def test_loading_waits_until_a_modifier_is_released(desk: Desk, key: str) -> None:
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        (LAYER, "LCtrl"),
+        (LAYER, "Muhenkan"),
+        # not clear yet whether it is tapped or held
+        (f"settings: {{tapping_term: 10000}}\n{LAYER}", "Muhenkan"),
+    ],
+)
+def test_loading_waits_until_a_modifier_is_released(
+    desk: Desk, text: str, key: str
+) -> None:
     """Loading lets go of it, so the next Ctrl shortcut would not work."""
-    assert desk.board.reload(LAYER)
+    assert desk.board.reload(text)
     desk.switch_on()
     desk.board.down(key)
     desk.board.released.clear()

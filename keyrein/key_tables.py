@@ -60,6 +60,14 @@ class KeyTables:
             for layer in file.layers
         }
 
+    @property
+    def waiting(self) -> frozenset[int]:
+        """The keys that hold a layer only once it is clear that they are not tapped.
+
+        By their codes, after a replacement.
+        """
+        return frozenset(self._key(key)[1] for key in self._file.waiting)
+
     def define(self) -> None:
         """Define all of them, the strongest last."""
         file = self._file

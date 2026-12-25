@@ -69,6 +69,7 @@ class YamlConfig:
             content = path.read_bytes()
         _last_read[config_path] = content
         self._file = read_keymap(path, content)
+        self._waiting: frozenset[int] = frozenset()
 
     @property
     def pass_to_remote_desktop(self) -> bool:
@@ -85,7 +86,9 @@ class YamlConfig:
         # Not at the top: Keyhac's actions import the engine, which imports this.
         from keyrein.key_tables import KeyTables
 
-        KeyTables(keymap, self._file).define()
+        tables = KeyTables(keymap, self._file)
+        tables.define()
+        self._waiting = tables.waiting
         if keymap.clipboard_history is not None:
             apply_clipboard_settings(keymap.clipboard_history, self._file.clipboard)
 
@@ -141,7 +144,8 @@ class YamlConfig:
             What to do as a value of a key table, or None to leave the key alone.
         """
         if key.oneshot:
-            return None
+            tap = self._tap_with_modifiers(keymap, key)
+            return None if tap is None else add_modifiers(tap, key.mod)
         if not key.down:
             return releasing(keymap, key.vk)
         is_modifier = key.vk in keymap._vk_mod_map
@@ -198,10 +202,72 @@ class YamlConfig:
         presses = keymap.key_presses
         if presses.is_playback:
             return False
-        tap = keymap._unified_keytable.get(_tap_of(keymap, code))
-        is_timed = isinstance(tap, TimedTap)
-        limit_ms = tap.term_ms if is_timed else self._file.tapping_term
+        limit_ms = self._term_ms(self._tap(keymap, code))
         return presses.pressed_by_playback or presses.held_ns > limit_ms * 1_000_000
+
+    def time_to_wait(self, keymap: "Keymap", code: int) -> int | None:
+        """Say how long a key pressed now waits before it holds its layer.
+
+        Args:
+            keymap: The engine, which has handled the press.
+            code: The virtual key code of the key, after a replacement.
+
+        Returns:
+            The time in milliseconds, or None when it does not wait. That is so for a
+            press that did something, and for one that no tap can come of.
+        """
+        if code not in self._waiting:
+            return None
+        tap = _tap_of(keymap, code)
+        if KeyCondition(code, tap.mod) in keymap._unified_keytable:
+            return None
+        action = self._tap(keymap, code)
+        return None if action is None else self._term_ms(action)
+
+    def _tap(self, keymap: "Keymap", code: int) -> object | None:
+        """Look up what a key does when it is tapped now.
+
+        Args:
+            keymap: The engine, with the key still held if it is a modifier.
+            code: The virtual key code of the key.
+
+        Returns:
+            The value of the key table, or None when it has no tap.
+        """
+        tap = _tap_of(keymap, code)
+        action = keymap._unified_keytable.get(tap)
+        return self._tap_with_modifiers(keymap, tap) if action is None else action
+
+    def _tap_with_modifiers(self, keymap: "Keymap", tap: KeyCondition) -> str | None:
+        """Look up the key that a tap sends together with the modifiers held.
+
+        Only a key that waits passes them on: it can be one that types.
+
+        Args:
+            keymap: The engine.
+            tap: The tap, with the modifiers held.
+
+        Returns:
+            The key without them, or None when the tap does something else, or
+            nothing.
+        """
+        table = keymap._unified_keytable
+        is_assigned = KeyCondition(tap.vk, tap.mod) in table
+        if tap.vk not in self._waiting or tap.mod & MODKEY_USER_ALL or is_assigned:
+            return None
+        action = table.get(KeyCondition(tap.vk, oneshot=True))
+        return action if isinstance(action, str) else None
+
+    def _term_ms(self, tap: object | None) -> int:
+        """Say how long a key can be held and still count as tapped.
+
+        Args:
+            tap: What its tap does, as a value of a key table.
+
+        Returns:
+            The time in milliseconds.
+        """
+        return tap.term_ms if isinstance(tap, TimedTap) else self._file.tapping_term
 
     def before_tap(self, keymap: "Keymap", code: int) -> None:
         """Release a modifier that was tapped alone, before its tap is done.
