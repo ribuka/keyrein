@@ -159,6 +159,8 @@ class HoldWait:
         first still belongs to the press before.
         """
         self.stop()
+        # The application can have heard of a press meanwhile, and needs its release.
+        self._given_up.clear()
         self._arrivals = KeyPresses()
         for code in self._not_tapped:
             self._keymap.key_presses.expect_new_press(code)
