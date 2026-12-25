@@ -1,23 +1,20 @@
 """The everyday keyrein leaving the keys alone while the dev one runs."""
 
 import dataclasses
-import signal
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from puikit.backends.memory_backend import MemoryBackend
 
 from keyhac import main as main_module
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyhac.platform.win.instance import acquire_instance_lock
-from keyhac.ui import console as console_module
 from keyhac.ui.console import ConsoleWindow
-from keyrein.identity import DEV, EVERYDAY, Edition
+from keyrein.identity import DEV, EVERYDAY
 from keyrein.stand_aside import StandAside, mutex_exists
-from tests.keyrein.conftest import MutexHolder
+from tests.keyrein.conftest import MutexHolder, UnchangedClipboard
 
 CONFIG = """
 def configure(keymap):
@@ -111,14 +108,6 @@ def everyday(tmp_path: Path) -> Everyday:
     return Everyday(tmp_path / "config.py")
 
 
-@pytest.fixture
-def sigint() -> Iterator[None]:
-    """Put back the Ctrl+C handler that main() replaces."""
-    before = signal.getsignal(signal.SIGINT)
-    yield
-    signal.signal(signal.SIGINT, before)
-
-
 def _use_through_a_switch(everyday: Everyday) -> None:
     """Check the keys before, during, and after a dev run.
 
@@ -130,14 +119,6 @@ def _use_through_a_switch(everyday: Everyday) -> None:
     everyday.assert_leaves_keys_alone()
     everyday.dev_runs = False
     everyday.assert_handles_keys()
-
-
-class _Clipboard:
-    """A clipboard that never changes."""
-
-    def poll(self) -> bool:
-        """Report no change."""
-        return False
 
 
 @pytest.mark.usefixtures("sigint")
@@ -163,52 +144,10 @@ def test_keys_pass_through_a_headless_run(everyday: Everyday) -> None:
         everyday.hook,
         loop,
         "windows",
-        _Clipboard(),
+        UnchangedClipboard(),
         EVERYDAY,
         everyday.aside,
     )
-
-
-class _Backend(MemoryBackend):
-    """A window system in memory, as large as the console expects."""
-
-    def __init__(self, **options: object) -> None:
-        """Keep the options the console asked for."""
-        super().__init__(width=100, height=30)
-        self.options = options
-
-
-@pytest.fixture
-def run_console(monkeypatch: pytest.MonkeyPatch, sigint: None) -> Callable[..., None]:
-    """Provide a function that runs keyrein with its window, in memory.
-
-    Returns:
-        Runs the given function in place of the event loop, as the everyday
-        edition unless told another.
-    """
-    monkeypatch.setattr(
-        console_module, "create_backend", lambda _kind, **options: _Backend(**options)
-    )
-
-    def run(
-        everyday: Everyday,
-        use: Callable[[ConsoleWindow], None],
-        edition: Edition = EVERYDAY,
-    ) -> None:
-        """Run keyrein with ``use`` in place of the event loop."""
-        monkeypatch.setattr(ConsoleWindow, "run", use)
-        everyday.keymap._clipboard_history = SimpleNamespace(flush=lambda: None)
-        main_module._run_with_console(
-            everyday.keymap,
-            everyday.hook,
-            "windows",
-            _Clipboard(),
-            None,
-            edition,
-            everyday.aside,
-        )
-
-    return run
 
 
 def test_keys_pass_through_a_run_with_the_console(

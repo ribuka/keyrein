@@ -6,6 +6,7 @@ pressed: a table of all of them would hold more than a thousand per layer.
 """
 
 import contextlib
+from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -21,7 +22,7 @@ from keyrein.blocked_keys import blocking, releasing
 from keyrein.clipboard_settings import apply_clipboard_settings
 from keyrein.double_tap import TapKey
 from keyrein.key_expressions import add_modifiers
-from keyrein.keymap_file import Layer, read_keymap_file
+from keyrein.keymap_file import Layer, read_keymap
 from keyrein.timed_tap import TimedTap
 
 if TYPE_CHECKING:
@@ -35,6 +36,11 @@ _HARMLESS_KEYS = (WIN_VK["LCONTROL"], WIN_VK["RCONTROL"])
 
 #: What was read last of each default configuration, by its path.
 _templates: dict[str, bytes] = {}
+#: What was read last of each configuration, by its path.
+_last_read: dict[str, bytes] = {}
+
+#: What to load in place of the files, by their paths. See `loading`.
+_given: dict[str, bytes] = {}
 
 
 class YamlConfig:
@@ -43,19 +49,26 @@ class YamlConfig:
     def __init__(self, config_path: str, template_path: str) -> None:
         """Read the file, or copy the template there when it does not exist.
 
+        Within `loading`, the file is left alone.
+
         Args:
             config_path: The file.
             template_path: What to copy.
 
         Raises:
             KeymapFileError: When the file has mistakes.
+            OSError: When a file cannot be read or written.
         """
         with contextlib.suppress(OSError):
             _template(template_path)  # to be there when both files are deleted
         path = Path(config_path)
-        if not path.exists():
-            create_from_template(config_path, template_path)
-        self._file = read_keymap_file(path)
+        content = _given.get(config_path)
+        if content is None:
+            if not path.exists():
+                create_from_template(config_path, template_path)
+            content = path.read_bytes()
+        _last_read[config_path] = content
+        self._file = read_keymap(path, content)
 
     @property
     def pass_to_remote_desktop(self) -> bool:
@@ -257,6 +270,40 @@ def _without_held_modifiers(keymap: "Keymap", key: KeyCondition) -> object | Non
     """
     layer_only = KeyCondition(key.vk, key.mod & MODKEY_USER_ALL)
     return keymap._unified_keytable.get(layer_only)
+
+
+@contextlib.contextmanager
+def loading(config_path: str, content: bytes) -> Generator[None]:
+    """Have the engine load what was just read of a configuration.
+
+    An editor can save it again before the engine opens it. The engine would load a
+    part of it, or write the default one over it when it is gone for a moment.
+
+    Args:
+        config_path: The file, as the engine was given it.
+        content: What was in it.
+
+    Yields:
+        Nothing; the engine is to load within.
+    """
+    _given[config_path] = content
+    try:
+        yield
+    finally:
+        del _given[config_path]
+
+
+def last_read(config_path: str) -> bytes | None:
+    """Tell what the engine found in a configuration when it last loaded it.
+
+    Args:
+        config_path: The file, as the engine was given it.
+
+    Returns:
+        Its content, also when it had mistakes, or None when it was never read. A
+        file that could not be read does not count.
+    """
+    return _last_read.get(config_path)
 
 
 def _template(path: str) -> bytes:

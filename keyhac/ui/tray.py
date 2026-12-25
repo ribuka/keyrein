@@ -50,7 +50,7 @@ def _tray_image(busy: bool = False, idle: str = EVERYDAY.tray_icon) -> str | Non
 
 
 def install_tray(console, keymap, hook, edition=EVERYDAY,
-                 stands_aside=lambda: False) -> None:
+                 stands_aside=lambda: False, reload_on_save=None) -> None:
     def toggle_hook():
         console._on_hook_toggle(not hook.installed)
         console._hook_checkbox.checked = hook.installed
@@ -87,6 +87,9 @@ def install_tray(console, keymap, hook, edition=EVERYDAY,
         MenuItem("Open Console", on_select=console.show_window),
         MenuItem("Edit Config", on_select=keymap.edit_config),
         MenuItem("Reload Config", on_select=keymap.configure),
+        *([MenuItem("Reload Config on Save", on_select=reload_on_save.toggle,
+                    checked=lambda: reload_on_save.is_on)]
+          if reload_on_save is not None else []),
         SEPARATOR,
         MenuItem("Keyboard Hook", on_select=toggle_hook,
                  checked=lambda: hook.installed),
