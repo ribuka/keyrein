@@ -155,7 +155,9 @@ class ReloadOnSave:
         keymap = self._keymap
         hook = keymap._hook
         # Without its hook, the engine is not told of a release, and lets go of nothing.
-        if hook.installed and keymap._modifier != 0:
+        # One that is not decided yet can hold a layer, and its tap would be lost.
+        is_held = keymap._modifier != 0 or keymap.hold_wait.is_waiting
+        if hook.installed and is_held:
             return True
         return any(hook.is_pressed(code) for code in get_key_names().modifier_vk_map)
 

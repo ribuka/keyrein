@@ -76,8 +76,11 @@ class RemoteDesktop:
                 self._presses.up(code)
                 return self._left_alone.pop(code, False)
             self._presses.down(code)
-            if not self._presses.is_repeat:
+            hold_wait = self._keymap.hold_wait
+            if not self._presses.is_repeat or hold_wait.is_pressed_anew(code):
                 self._left_alone[code] = in_front
+                if in_front:
+                    hold_wait.forget(code)
                 if event.kind == "real":
                     # The engine does not hear of an Esc that goes to the other PC,
                     # nor of one that stops a `ThreadedAction`.
@@ -94,4 +97,5 @@ class RemoteDesktop:
         keymap = self._keymap
         keymap._last_keydown = None
         keymap.tap_wait.stop()
+        keymap.hold_wait.cancel()
         keymap._leave_multi_stroke()

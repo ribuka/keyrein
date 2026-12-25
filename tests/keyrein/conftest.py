@@ -363,7 +363,7 @@ def _unhook(board: Keyboard) -> None:
     board.hook.uninstall()
 
 
-def _hook_again(board: Keyboard) -> None:
+def hook_again(board: Keyboard) -> None:
     """Put the hook back that Windows took out, as the check of its health does."""
     keymap = board.keymap
     board.hook.uninstall()
@@ -391,7 +391,7 @@ INTERRUPTIONS = [
     _reload,
     _fail_to_reload,
     _unhook,
-    _hook_again,
+    hook_again,
     lambda board: _stand_aside(board, notice=True),
     lambda board: _stand_aside(board, notice=False),
 ]
@@ -514,6 +514,18 @@ class Hands:
         for timer in [each for each in self._timers if each.waits and each.due <= now]:
             timer.waits = False
             timer.function()
+
+    def ring_early(self) -> list[str]:
+        """Call the timers that wait, before their time.
+
+        Returns:
+            What the application got.
+        """
+        self.board.hook.received.clear()
+        for timer in [each for each in self._timers if each.waits]:
+            timer.waits = False
+            timer.function()
+        return list(self.board.hook.received)
 
     def ring_all(self) -> list[str]:
         """Call every timer there was, as if it was cancelled too late.

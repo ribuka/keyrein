@@ -31,7 +31,11 @@ class _TimedSecondKeys(TimedTap, KeyTable):
 
 
 class _TimedAction(TimedTap):
-    """A function to call."""
+    """A function to call.
+
+    Attributes:
+        action: The function.
+    """
 
     def __init__(self, action: Callable[[], object]) -> None:
         """Keep the function.
@@ -39,7 +43,7 @@ class _TimedAction(TimedTap):
         Args:
             action: The function.
         """
-        self._action = action
+        self.action = action
         # The list of key bindings shows it.
         self.__doc__ = action.__doc__
 
@@ -49,11 +53,11 @@ class _TimedAction(TimedTap):
         Returns:
             What the function says of itself.
         """
-        return repr(self._action)
+        return repr(self.action)
 
     def __call__(self) -> None:
         """Do the action."""
-        self._action()
+        self.action()
 
 
 def timed(action: object, term_ms: int) -> TimedTap:
@@ -77,3 +81,15 @@ def timed(action: object, term_ms: int) -> TimedTap:
         value = _TimedAction(cast("Callable[[], object]", action))
     value.term_ms = term_ms
     return value
+
+
+def untimed(action: object) -> object:
+    """Give what tells how a tap is done.
+
+    Args:
+        action: The value of a key table, with a time of its own or without.
+
+    Returns:
+        The function itself of one that is wrapped. Anything else keeps its kind.
+    """
+    return action.action if isinstance(action, _TimedAction) else action

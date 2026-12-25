@@ -7,6 +7,7 @@ pressed: a table of all of them would hold more than a thousand per layer.
 
 import contextlib
 from collections.abc import Generator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -43,6 +44,21 @@ _last_read: dict[str, bytes] = {}
 _given: dict[str, bytes] = {}
 
 
+@dataclass(frozen=True)
+class WaitedTap:
+    """What a key does if it turns out to be tapped.
+
+    Attributes:
+        action: The value of a key table.
+        held: The bits of the modifiers to pass on to a key that is sent.
+        term_ms: How long the key can be held and still count as tapped.
+    """
+
+    action: object
+    held: int
+    term_ms: int
+
+
 class YamlConfig:
     """A key assignment file, used by the engine as it uses Keyhac's ``Config``."""
 
@@ -69,6 +85,8 @@ class YamlConfig:
             content = path.read_bytes()
         _last_read[config_path] = content
         self._file = read_keymap(path, content)
+        #: The codes of the keys that wait for whether they are tapped or held.
+        self._waiting_keys: frozenset[int] = frozenset()
 
     @property
     def pass_to_remote_desktop(self) -> bool:
@@ -85,7 +103,9 @@ class YamlConfig:
         # Not at the top: Keyhac's actions import the engine, which imports this.
         from keyrein.key_tables import KeyTables
 
-        KeyTables(keymap, self._file).define()
+        tables = KeyTables(keymap, self._file)
+        tables.define()
+        self._waiting_keys = tables.waiting_keys
         if keymap.clipboard_history is not None:
             apply_clipboard_settings(keymap.clipboard_history, self._file.clipboard)
 
@@ -199,9 +219,43 @@ class YamlConfig:
         if presses.is_playback:
             return False
         tap = keymap._unified_keytable.get(_tap_of(keymap, code))
-        is_timed = isinstance(tap, TimedTap)
-        limit_ms = tap.term_ms if is_timed else self._file.tapping_term
+        limit_ms = self._term_ms(tap)
         return presses.pressed_by_playback or presses.held_ns > limit_ms * 1_000_000
+
+    def waited_tap(self, keymap: "Keymap", code: int) -> WaitedTap | None:
+        """Look up what to wait for when a key is pressed that can hold a layer.
+
+        Args:
+            keymap: The engine, before it does anything with the press.
+            code: The virtual key code of the key, after a replacement.
+
+        Returns:
+            The tap it would do, with the assignments and the modifiers of now. None
+            when nothing is to wait: it holds its layer at once, has another assignment
+            now, or cannot do a tap now.
+        """
+        table, held = keymap._unified_keytable, keymap._modifier
+        if code not in self._waiting_keys or KeyCondition(code, held) in table:
+            return None
+        tap = table.get(KeyCondition(code, held, oneshot=True))
+        if tap is not None:
+            return WaitedTap(tap, 0, self._term_ms(tap))
+        tap = table.get(KeyCondition(code, oneshot=True))
+        # Only a key takes modifiers along, and there is no tap within a layer.
+        if held & MODKEY_USER_ALL or not isinstance(tap, str):
+            return None
+        return WaitedTap(tap, held, self._term_ms(tap))
+
+    def _term_ms(self, tap: object | None) -> int:
+        """Tell how long a key can be held and still count as tapped.
+
+        Args:
+            tap: The value of a key table for the tap; None when there is none.
+
+        Returns:
+            The time of its own, or that of the settings, in milliseconds.
+        """
+        return tap.term_ms if isinstance(tap, TimedTap) else self._file.tapping_term
 
     def before_tap(self, keymap: "Keymap", code: int) -> None:
         """Release a modifier that was tapped alone, before its tap is done.

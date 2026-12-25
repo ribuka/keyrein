@@ -21,7 +21,7 @@ FIRST = "keys: {P: Home}"
 SECOND = "keys: {P: End}"
 THIRD = "keys: {P: Insert}"
 PART = "keys: {P:"
-LAYER = "keys: {Muhenkan: {tap: F1, hold: {layer: Move}}, P: Home}\nlayers: {Move: {keys: {H: Left}}}"
+LAYER = "keys: {Muhenkan: {tap: F1, hold: {layer: Move}, hold_immediately: true}, P: Home}\nlayers: {Move: {keys: {H: Left}}}"
 #: P sends a list that takes three seconds.
 LIST = "keys: {P: [Home, {wait: 3000}, End], Q: Insert}"
 ONE_MISTAKE = "keys: {P: Hoome}"
@@ -505,6 +505,21 @@ def test_loading_waits_until_a_modifier_is_released(desk: Desk, key: str) -> Non
     desk.wait(10)
     assert desk.in_effect == ["Insert"]
     desk.wait(30)
+    assert desk.loads == 1
+
+
+def test_loading_waits_until_a_tap_or_a_hold_is_decided(desk: Desk) -> None:
+    """Loading would throw away the tap and the keys pressed since."""
+    text = "keys: {Space: {tap: Space, hold: {layer: Move}, tapping_term: 9000}}"
+    assert desk.board.reload(f"{text}\nlayers: {{Move: {{keys: {{H: Left}}}}}}")
+    desk.switch_on()
+    desk.board.down("Space", "X")
+    desk.save(SECOND)
+    desk.wait(20)
+    assert desk.loads == 0
+    assert desk.board.up("Space", "X") == ["Space", "X"]
+    desk.wait(10)
+    assert desk.in_effect == ["End"]
     assert desk.loads == 1
 
 

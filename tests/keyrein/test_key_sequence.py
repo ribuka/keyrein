@@ -25,7 +25,7 @@ Start = Callable[[str], Keyboard]
 Play = Callable[[str, str], list[str]]
 
 ABC = "keys: {H: [A, B, C]}"
-LAYER = "Muhenkan: {tap: F1, hold: {layer: L}}"
+LAYER = "Muhenkan: {tap: F1, hold: {layer: L}, hold_immediately: true}"
 
 
 def _with(settings: str, text: str) -> str:
