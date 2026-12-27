@@ -52,6 +52,7 @@ Keyhac との関係、Keyhac 由来のコードに手を入れる方針、更新
 | `--dev` | ない | 普段使いを休ませて開発版を試す（[development.md](development.md)）。Keyhac 側に足したのは、`Keymap._on_key_event()` の先頭の判定と、名前やアイコンを受け取る引数 |
 | AI 連携（MCP サーバー） | トレイとコンソールにスイッチがある | スイッチを出さず、設定から呼んでも起動しない（2026-12-23 ユーザー判断）。理由は下の「AI 連携」 |
 | コンソールの定期処理（約 0.1 秒ごと） | PuiKit のアニメーション用の tick に常駐で登録する | PuiKit のタイマーで繰り返す（`keyrein/repeat.py`、2026-12-23）。PuiKit の Windows 版は、tick が 1 つでもあるとウィンドウ全体を毎秒 60 回描き直すため。PuiKit が macOS 版と同じく tick だけでは描き直さなくなれば、本家の形に戻せる |
+| 設定を読むときの、モジュールのパスの解決 | 読むたびに、読み込み済みの全モジュールのパスを `os.path.realpath` で 2 回ずつ解決する | 一度解決したパスは、終了するまで覚えておく（`keyrein/module_path.py`、2026-12-27）。設定を読む時間のほとんどがこの解決で、テストと CI も遅くしていたため（[development.md](development.md#ci2026-12-23-決定)）。起動中に `extensions/` の中のリンクを張り替えたときは、再起動しないと正しく読み直せない。`extensions/` のフォルダ自体と `sys.path` は、本家と同じく毎回解決する |
 | トレイのメニュー | 設定は `Reload Config` で読み直す | 保存したら読み直す `Reload Config on Save` を足した（[keymap.md](keymap.md#保存したら反映する2026-12-25-決定)）。Keyhac 側に足したのは、`install_tray` の引数と項目、`keyhac/main.py` での組み立て |
 | コンソールの最小化 | デスクトップの左下に小さなタイトルバーが残る（タスクバーにボタンを出さないツールウィンドウに対する Windows の動作） | × と同じくトレイに隠す（2026-12-23 ユーザー判断）。`window.minimize()` などコードからの最小化も同じ。`keyrein/minimize_to_tray.py` |
 | Keyhac 1.x の設定を取り込む案内 | 初回の起動で出す | 出さない（`keyhac/main.py` から呼び出しを外した） |
