@@ -49,6 +49,7 @@
 - Do not pass `--desktop` on the development PC: those tests send real keys, move windows, and replace the clipboard while the user is working. Ask the user first.
   - To run them without the development PC, use `gh workflow run desktop.yml --ref <branch>`.
   - When a pull request changes `desktop_io/platform/win/` or `keyhac/platform/win/`, run that workflow once before merging: other tests rarely catch a bug in the direct calls to the Windows API.
+  - The runner has no Japanese IME. To check the IME, run the tests on the owner's CI PC: [docs/spec/development.md](docs/spec/development.md) says where the command is.
 - CI (`.github/workflows/ci.yml`) runs the verification commands below on pull requests and on `main`. Run them before pushing too: GitHub does not block a merge when CI fails.
 
 ### Verification commands

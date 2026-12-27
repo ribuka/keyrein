@@ -130,8 +130,27 @@ gh workflow run desktop.yml --ref <ブランチ>
 
 | テスト | 理由 | 代わりに確かめる方法 |
 | --- | --- | --- |
-| `tests/test_win_ime.py` の `TestUnderAnImeLayout`（5 件、スキップ） | 日本語 IME が入っていない。実行のたびに入れると時間がかかり、うまく入るかも分からないので、入れない | ユーザーに確認してから、RDP を接続した開発用の PC で流す |
+| `tests/test_win_ime.py` の `TestUnderAnImeLayout`（5 件、スキップ） | 日本語 IME が入っていない。実行のたびに入れると時間がかかり、うまく入るかも分からないので、入れない | CI 用の PC で流す（下の節） |
 | `tests/test_win_start_menu.py` の `TestLive::test_launch_by_display_name_starts_the_application` のうち、電卓の 1 件（`--deselect`） | ランナーは Windows Server で、電卓（ストアアプリ）がスタートメニューにない | 同上 |
+
+### CI 用の PC で流す `desktop` のテスト（2026-12-28 決定）
+
+ランナーで確かめられないテストは、所有者の CI 用の PC（Windows 11、日本語 IME あり）で流す。`slow` を含む `desktop` のテスト 124 件が対象。
+
+- 起動のコマンドと準備は、所有者の非公開リポジトリ `server-health-check` にある、CI 用の PC の README の「keyrein のデスクトップ テスト」に書く。家の中の PC の名前やアドレスが入るので、このリポジトリには置かない。
+- 開発用の PC から SSH で送り、CI 用の PC にサインインしたままの画面で動かす。push していないコミットも流せる。
+- GitHub Actions の自前のランナーとしては登録しない。リポジトリを Public にすると、他人の PR のコードが家の中の PC で動くおそれがあるため。
+- 2 台の間の RDP をつないだままにしておく。窓を最小化すると、キーもマウスも届かない（[rdp.md](rdp.md#確かめた事実)）。コマンドは、流す間だけ窓を元に戻す。
+- 同じコミット（`a812268`）で 3 回流した結果（2026-12-28、Python 3.15.3t）：
+
+| 回 | 成功 | 失敗 | スキップ | テストの時間 | 全体の時間 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 120 | 0 | 4 | 47 秒 | 約 1 分 |
+| 2 | 120 | 0 | 4 | 47 秒 | 約 1 分 |
+| 3 | 120 | 0 | 4 | 47 秒 | 約 1 分 |
+
+- `tests/test_win_start_menu.py` の `test_launch_from_an_absolute_path_entry_starts_the_application` は、自分で作ったショートカットを消し損ねることがある。残ると、次の回のショートカットがスタートメニューに出ず、失敗することがある（2026-12-28 に確認）。コマンドが、流す前に残りを消す。
+- 毎回スキップされる 4 件は、`tests/test_win_ime.py` の `TestUnderALayoutWithNoIme`。IME のない配列が要る。GitHub のランナーで流せている。
 
 ## 版
 
