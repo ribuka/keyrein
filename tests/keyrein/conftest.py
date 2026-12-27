@@ -21,6 +21,7 @@ from desktop_io.vk import get_key_names
 from keyhac import main as main_module
 from keyhac.core.clipboard_history import ClipboardHistory
 from keyhac.core.keymap import Keymap
+from keyhac.core.memory_report import MemoryReporter
 from keyhac.core.settings import Settings
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyhac.ui import console as console_module
@@ -421,6 +422,27 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     stopped = Clock()
     monkeypatch.setattr(key_presses, "time", stopped)
     return stopped
+
+
+@pytest.fixture(autouse=True)
+def stop_memory_history(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Stop the memory history that a test's tray menu started.
+
+    A thread left behind counts every object of the process a minute later. Several
+    at once made a test that ran at that moment time out.
+    """
+    started: list[MemoryReporter] = []
+    start_history = MemoryReporter.start_history
+
+    def start(reporter: MemoryReporter) -> None:
+        """Start as usual, and remember what to stop."""
+        started.append(reporter)
+        start_history(reporter)
+
+    monkeypatch.setattr(MemoryReporter, "start_history", start)
+    yield
+    for reporter in started:
+        reporter.close()
 
 
 @pytest.fixture

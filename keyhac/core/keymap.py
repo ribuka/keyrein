@@ -32,6 +32,7 @@ from keyrein.key_presses import KeyPresses
 from keyrein.key_sequence import KeySequences
 from keyrein.keymap_file import KeymapFileError
 from keyrein.locations import is_yaml
+from keyrein.module_path import real_path
 from keyrein.overlap import put_over
 from keyrein.remote_desktop import RemoteDesktop
 from keyrein.yaml_config import YamlConfig, create_from_template
@@ -118,7 +119,7 @@ def _extension_files(extensions_dir: str):
         path = getattr(module, "__file__", None)
         if not path:
             continue
-        path = os.path.realpath(path)
+        path = real_path(path)
         if path.startswith(prefix):
             yield name, path
 
@@ -420,7 +421,7 @@ class Keymap(Runtime):
         prefix = resolved + os.sep
         for name, module in list(sys.modules.items()):
             path = getattr(module, "__file__", None)
-            if path and os.path.realpath(path).startswith(prefix):
+            if path and real_path(path).startswith(prefix):
                 del sys.modules[name]
                 _extension_stamps.pop(name, None)
 
