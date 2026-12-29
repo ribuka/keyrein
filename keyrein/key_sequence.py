@@ -17,6 +17,7 @@ from desktop_io.vk import WIN_VK
 from keyhac.core import log
 from keyrein.engine_timer import EngineTimer
 from keyrein.keymap_actions import Date, Keystroke, Step, Text, Wait
+from keyrein.literal_text import LiteralText
 
 if TYPE_CHECKING:
     from keyhac.core.keymap import Keymap
@@ -100,6 +101,8 @@ class Send:
         self._code = code
         self._repeats = repeats
         self._parts = _parts(steps, delay_ms)
+        #: Of the last press. Lists that wait to be sent keep that of their own.
+        self._literal_text = LiteralText(keymap)
 
     def __repr__(self) -> str:
         """Describe it for the log and the list of key bindings.
@@ -126,6 +129,8 @@ class Send:
             is_repeat: Whether it is for a repeat of a key that is held.
         """
         keymap = self._keymap
+        if not is_repeat:
+            self._literal_text = LiteralText(keymap)
         if len(self._steps) == 1:
             self._send_at_once()
             return
@@ -137,12 +142,14 @@ class Send:
             # The macro does not wait: its next keys would come in between.
             self._send_at_once()
         else:
-            keymap.key_sequences.start(self._parts, is_repeat=is_repeat)
+            keymap.key_sequences.start(
+                self._parts, self._literal_text, is_repeat=is_repeat
+            )
 
     def _send_at_once(self) -> None:
         """Send all of it without waiting."""
         steps = [step for step in self._steps if not isinstance(step, Wait)]
-        _send(self._keymap, steps)
+        _send(self._keymap, steps, self._literal_text)
 
 
 class KeySequences:
@@ -158,8 +165,9 @@ class KeySequences:
             keymap: The engine.
         """
         self._keymap = keymap
-        #: What is left of each list. The first one is being sent.
-        self._lists: deque[Iterator[_Part]] = deque()
+        #: What is left of each list, and what types its texts. The first one is
+        #: being sent.
+        self._lists: deque[tuple[Iterator[_Part], LiteralText]] = deque()
         self._timer = EngineTimer(keymap, self.cancel)
         #: By key code: the list the last press of the key sent, for its repeats, and
         #: the layers held then.
@@ -208,11 +216,14 @@ class KeySequences:
         if code == _ESCAPE:
             self._stop()
 
-    def start(self, parts: Sequence[_Part], *, is_repeat: bool) -> None:
+    def start(
+        self, parts: Sequence[_Part], literal_text: LiteralText, *, is_repeat: bool
+    ) -> None:
         """Send a list after those that were started before.
 
         Args:
             parts: The list.
+            literal_text: What types its texts.
             is_repeat: Whether it is for a repeat of a key that is held. Then it is
                 only sent when no other list is.
         """
@@ -220,7 +231,7 @@ class KeySequences:
             is_busy = bool(self._lists)
             if is_busy and is_repeat:
                 return
-            self._lists.append(iter(parts))
+            self._lists.append((iter(parts), literal_text))
             if not is_busy:
                 self._go_on()
 
@@ -237,7 +248,8 @@ class KeySequences:
     def _go_on(self) -> None:
         """Send what is due, up to the next wait."""
         while self._lists:
-            part = next(self._lists[0], None)
+            parts, _literal_text = self._lists[0]
+            part = next(parts, None)
             if part is None:
                 self._lists.popleft()
             elif part.pause_ms:
@@ -266,10 +278,11 @@ class KeySequences:
         if self._keymap.remote_desktop.is_in_front():
             self._lists.popleft()
             return
+        _rest, literal_text = self._lists[0]
         hook = self._keymap._hook
         failures = hook.send_failures
         try:
-            _send(self._keymap, part.steps)
+            _send(self._keymap, part.steps, literal_text)
         except Exception:
             logger.exception("The rest of a list was not sent.")
         else:
@@ -279,18 +292,20 @@ class KeySequences:
         self._lists.popleft()
 
 
-def _send(keymap: "Keymap", steps: Sequence[Step]) -> None:
+def _send(keymap: "Keymap", steps: Sequence[Step], literal_text: LiteralText) -> None:
     """Send keys and text in one go.
 
     Args:
         keymap: The engine that sends it.
         steps: What to send, in order.
+        literal_text: What types the texts.
     """
     with keymap.get_input_context() as context:
         for step in steps:
             if isinstance(step, Keystroke):
                 context.send_key(step.key)
+                literal_text.key_sent(step.key)
             elif isinstance(step, Text):
-                context.send_text(step.text)
+                literal_text.send(context, step.text)
             elif isinstance(step, Date):
-                context.send_text(_now().strftime(step.format))
+                literal_text.send(context, _now().strftime(step.format))
