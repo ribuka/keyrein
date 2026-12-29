@@ -93,12 +93,15 @@ def send(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Send:
         The action.
     """
     monkeypatch.setattr(key_presses, "time", time)
+    config = tmp_path / "keymap.yml"
+    config.write_text("keys: {}", encoding="utf-8")
     keymap = Keymap(
         WinInputHook(),
         FakeFocusProvider(),
         "windows",
-        config_path=str(tmp_path / "keymap.yml"),
+        config_path=str(config),
     )
+    assert keymap.configure()
     keymap.ime_provider = WinImeProvider()
     return Send(keymap, (Text(DATE),), 0, 30, repeats=True)
 
