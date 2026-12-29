@@ -4,6 +4,7 @@ It starts at the action of a key: no keyboard hook is installed.
 """
 
 import ctypes
+import datetime
 import sys
 import time
 from collections.abc import Iterator
@@ -22,9 +23,9 @@ from keyhac.platform.fake import FakeFocusProvider
 from keyhac.platform.win.hook import WinInputHook
 from keyhac.platform.win.ime import WinImeProvider
 from keyhac.platform.win.window import WinWindow
-from keyrein import key_presses
+from keyrein import key_presses, key_sequence
 from keyrein.key_sequence import Send
-from keyrein.keymap_actions import Text
+from keyrein.keymap_actions import Date, Step, Text
 from tests.test_win_ime import (
     ImeProbe,
     _layouts_with_and_without_ime,
@@ -85,14 +86,26 @@ def probe(request: pytest.FixtureRequest) -> Iterator[ImeProbe]:
         window.destroy()
 
 
+@pytest.fixture(params=[Date("%Y-%m-%d"), Text(DATE)], ids=["date", "text"])
+def step(request: pytest.FixtureRequest) -> Step:
+    """Provide what the key types: a date and a text that come out the same.
+
+    Returns:
+        It, as read from a file.
+    """
+    return request.param
+
+
 @pytest.fixture
-def send(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Send:
+def send(step: Step, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Send:
     """Provide the action of a key that types the date.
 
     Returns:
         The action.
     """
     monkeypatch.setattr(key_presses, "time", time)
+    now = datetime.datetime(2026, 12, 29)
+    monkeypatch.setattr(key_sequence, "_now", lambda: now)
     config = tmp_path / "keymap.yml"
     config.write_text("keys: {}", encoding="utf-8")
     keymap = Keymap(
@@ -103,7 +116,7 @@ def send(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Send:
     )
     assert keymap.configure()
     keymap.ime_provider = WinImeProvider()
-    return Send(keymap, (Text(DATE),), 0, 30, repeats=True)
+    return Send(keymap, (step,), 0, 30, repeats=True)
 
 
 def _read(probe: ImeProbe, length: int) -> str:

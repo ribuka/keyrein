@@ -7,7 +7,7 @@ import pytest
 
 from keyhac.platform.fake import FakeImeProvider
 from keyrein import key_sequence
-from tests.keyrein.conftest import Hands, Keyboard
+from tests.keyrein.conftest import Desktop, FakeWindow, Hands, Keyboard
 
 Start = Callable[[str], Keyboard]
 Play = Callable[[str, str], list[str]]
@@ -187,12 +187,35 @@ def test_a_list_asks_again_after_a_long_wait(
     assert hands.play("201 30") == PLAIN
 
 
+@pytest.mark.parametrize("first", ["{text: a-b}", "{ime: on}", "{ime: off}"])
+@pytest.mark.parametrize(("status", "received"), [(True, PAST_IME), (False, PLAIN)])
+def test_a_list_asks_again_in_another_window(
+    play: Play,
+    hands: Hands,
+    ime: _Ime,
+    first: str,
+    status: bool,
+    received: list[str],
+) -> None:
+    """The IME of that one has a state of its own."""
+    play(f"keys: {{H: [{first}, {{text: a-b}}]}}", "")
+    keymap = hands.board.keymap
+    ime.status = not status
+    keymap.window_provider = Desktop(FakeWindow("editor", "One"))
+    hands.play("+H -H")
+    ime.status = status
+    keymap.window_provider = Desktop(FakeWindow("editor", "Two"))
+    assert hands.play("30") == received
+
+
 @pytest.mark.parametrize("delay", [0, 30])
 @pytest.mark.parametrize(
     ("step", "status", "received"),
     [
         ("{ime: off}", True, ["Eisu", *PLAIN]),
         ("eisu", True, ["Eisu", *PLAIN]),
+        ('" Eisu "', True, ["Eisu", *PLAIN]),
+        ("(26)", True, ["Eisu", *PLAIN]),
         ("{ime: on}", False, ["Kana", *PAST_IME]),
     ],
 )
