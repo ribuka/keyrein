@@ -18,7 +18,7 @@ Start = Callable[[str], Keyboard]
 
 ONE_LAYER = """
 keys:
-  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, hold_immediately: true}
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move, immediately: true}}
 layers:
   Move:
     keys:
@@ -36,8 +36,8 @@ AT_ONCE = "settings: {key_sequence: {delay_between_keys: 0}}\n"
 BLOCKING = ONE_LAYER.replace("    keys:\n      H", "    unlisted: block\n    keys:\n      H")
 TWO_HOLDERS = """
 keys:
-  Muhenkan: {tap: {ime: off}, hold: {layer: Move}, hold_immediately: true}
-  Henkan: {tap: {ime: on}, hold: {layer: Move}, hold_immediately: true}
+  Muhenkan: {tap: {ime: off}, hold: {layer: Move, immediately: true}}
+  Henkan: {tap: {ime: on}, hold: {layer: Move, immediately: true}}
 layers:
   Move:
     unlisted: block
@@ -47,8 +47,8 @@ layers:
 """
 TWO_LAYERS = """
 keys:
-  Muhenkan: {tap: {ime: off}, hold: {layer: One}, hold_immediately: true}
-  Henkan: {tap: {ime: on}, hold: {layer: Two}, hold_immediately: true}
+  Muhenkan: {tap: {ime: off}, hold: {layer: One, immediately: true}}
+  Henkan: {tap: {ime: on}, hold: {layer: Two, immediately: true}}
 layers:
   One: {unlisted: block, keys: {H: Left}}
   Two: {unlisted: block, keys: {H: Right}}

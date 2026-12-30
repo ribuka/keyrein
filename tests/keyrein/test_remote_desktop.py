@@ -11,7 +11,7 @@ from tests.keyrein.conftest import Clock, Desktop, FakeWindow, Hands, Keyboard
 Start = Callable[..., Keyboard]
 
 LAYER = """
-keys: {Muhenkan: {tap: F1, hold: {layer: Move}, hold_immediately: true}}
+keys: {Muhenkan: {tap: F1, hold: {layer: Move, immediately: true}}}
 layers: {Move: {keys: {J: Left, T: {text: hi}}}}
 """
 DOUBLE_TAP = "keys: {P: {tap: End, double_tap: Home}}"

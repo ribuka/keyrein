@@ -21,7 +21,7 @@ FIRST = "keys: {P: Home}"
 SECOND = "keys: {P: End}"
 THIRD = "keys: {P: Insert}"
 PART = "keys: {P:"
-LAYER = "keys: {Muhenkan: {tap: F1, hold: {layer: Move}, hold_immediately: true}, P: Home}\nlayers: {Move: {keys: {H: Left}}}"
+LAYER = "keys: {Muhenkan: {tap: F1, hold: {layer: Move, immediately: true}}, P: Home}\nlayers: {Move: {keys: {H: Left}}}"
 #: P sends a list that takes three seconds.
 LIST = "keys: {P: [Home, {wait: 3000}, End], Q: Insert}"
 ONE_MISTAKE = "keys: {P: Hoome}"

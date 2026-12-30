@@ -58,6 +58,8 @@ _WINDOWS_KEYS = (WIN_VK["LWIN"], WIN_VK["RWIN"])
 _BLOCK = "block"
 _HOLD_ITEMS = ("tap", "hold")
 _TAPPING_TERM = "tapping_term"
+_IMMEDIATELY = "immediately"
+#: What ``immediately`` was called, beside ``hold``, up to 0.0.7. Only for the message.
 _HOLD_IMMEDIATELY = "hold_immediately"
 #: The conditions of ``apps``, with what `Keymap.define_keytable` calls them.
 _CONDITIONS = {
@@ -504,8 +506,7 @@ class _KeymapReader(ActionReader):
             taps: Where to add it.
             key: The key.
             condition: The key it names; None when it is wrong.
-            node: Its ``tap`` and ``hold``, the time of the tap, and whether the hold
-                waits for it.
+            node: Its ``tap`` and ``hold``, and the time of the tap.
         """
         what = f"tap and hold of {key.value}"
         known = (*_HOLD_ITEMS, _TAPPING_TERM, _HOLD_IMMEDIATELY)
@@ -518,37 +519,18 @@ class _KeymapReader(ActionReader):
         elif _TAPPING_TERM in found:
             name, _value = found[_TAPPING_TERM]
             self.report(name, f"{_TAPPING_TERM} of {key.value} needs a tap")
+        if _HOLD_IMMEDIATELY in found:
+            name, _value = found[_HOLD_IMMEDIATELY]
+            example = f"hold: {{layer: ..., {_IMMEDIATELY}: true}}"
+            self.report(name, f"{_HOLD_IMMEDIATELY} has moved into {example}")
         is_modifier = condition is None or condition.vk in _MODIFIER_KEYS
         if "hold" not in found and not is_modifier:
             self.report(node, "only Ctrl, Shift, Alt and Win can have a tap alone")
-        if self._waits(key, found):
-            self._result.waiting_keys.append(key.value)
-
-    def _waits(
-        self, key: ScalarNode, found: dict[str, tuple[ScalarNode, Node]]
-    ) -> bool:
-        """Read whether a key waits where it can be tapped or held.
-
-        Args:
-            key: The key.
-            found: What it is assigned, by name.
-
-        Returns:
-            Whether it holds a layer, and not immediately.
-        """
-        if _HOLD_IMMEDIATELY not in found:
-            return "hold" in found
-        missing = [name for name in _HOLD_ITEMS if name not in found]
-        name, value = found[_HOLD_IMMEDIATELY]
-        is_immediate = self.switch(value, _HOLD_IMMEDIATELY)
-        for item in missing:
-            self.report(name, f"{_HOLD_IMMEDIATELY} of {key.value} needs a {item}")
-        return not missing and is_immediate is False
 
     def _read_hold(
         self, key: ScalarNode, condition: KeyCondition | None, node: Node
     ) -> None:
-        """Read which layer a key holds.
+        """Read which layer a key holds, and whether it waits where it can be tapped.
 
         Args:
             key: The key.
@@ -568,23 +550,48 @@ class _KeymapReader(ActionReader):
         ):
             line = self._replaced[condition.vk]
             self.report(key, f"{key.value} is already replaced on line {line}")
-        layer = self._held_layer(hold)
+        found = self.fields(hold, "hold", ("layer", _IMMEDIATELY))
+        if self._waits(key, node, found):
+            self._result.waiting_keys.append(key.value)
+        layer = self._held_layer(hold, found)
         if layer is None or condition is None:
             return
         if len(layer.holders) == MAX_HOLDERS:
             self.report(key, f"only {MAX_HOLDERS} keys can hold a layer: {layer.name}")
         layer.holders.append(key.value)
 
-    def _held_layer(self, node: Node) -> Layer | None:
+    def _waits(
+        self, key: ScalarNode, node: Node, found: dict[str, tuple[ScalarNode, Node]]
+    ) -> bool:
+        """Read whether a key waits where it can be tapped or held.
+
+        Args:
+            key: The key.
+            node: Its ``tap`` and ``hold``.
+            found: What its ``hold`` has, by name.
+
+        Returns:
+            Whether it does not hold its layer immediately.
+        """
+        if _IMMEDIATELY not in found:
+            return True
+        name, value = found[_IMMEDIATELY]
+        if not has_item(node, ("tap",)):
+            self.report(name, f"{_IMMEDIATELY} of {key.value} needs a tap")
+        return self.switch(value, _IMMEDIATELY) is False
+
+    def _held_layer(
+        self, node: Node, found: dict[str, tuple[ScalarNode, Node]]
+    ) -> Layer | None:
         """Read which layer a ``hold`` names.
 
         Args:
             node: The value of ``hold``.
+            found: What it has, by name.
 
         Returns:
             The layer, or None when there is none.
         """
-        found = self.fields(node, "hold", ("layer",))
         if "layer" not in found:
             if isinstance(node, MappingNode):
                 self.report(node, "hold needs a layer")

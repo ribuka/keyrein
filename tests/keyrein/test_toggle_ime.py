@@ -184,7 +184,7 @@ def test_the_window_at_the_press_is_the_one(
     assert {*asked} == {11}
 
 
-@pytest.mark.parametrize("hold", ["", ", hold: {layer: A}, hold_immediately: true"])
+@pytest.mark.parametrize("hold", ["", ", hold: {layer: A, immediately: true}"])
 def test_a_tap_is_for_the_window_at_the_press(
     keyboard: Start, windows: _Windows, asked: list[int], hold: str
 ) -> None:
