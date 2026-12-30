@@ -37,6 +37,16 @@
   - Investigation-only requests are read-only: no file edits at all, except scratch files under `tmp/<task-name>/`.
   - If a code or doc change seems necessary, propose it and wait for instructions, or create a branch or worktree first.
 
+## Pull requests from a fork
+
+- Do not run the code of an unmerged pull request from a fork on a PC of the user (this one, or the one behind `run_on = "ssh"`) until the user explicitly allows it for that pull request: its author cannot push to this repository, and the code runs with the user's rights.
+  - It is from a fork when `gh pr view <number> --json isCrossRepository` says `true`. When you cannot find out, treat it as one.
+  - Read it with `gh pr diff <number>` instead. A request to look at or review the pull request is not a permission to run it.
+  - Running it includes the tests, the app, the commands of `devtools/`, the scripts of the pull request, `uv sync` and any `uv run` (they build the project with its settings, so lint and type check count too), and starting an agent in its checkout, which would follow the `AGENTS.md` of the pull request. It makes no difference whether the code was checked out, cherry-picked, or applied as a patch.
+  - Do not push its commits to a branch of `origin` without that permission either: `run_on = "ssh"` would then accept them.
+  - The permission covers the commits up to the head the pull request had at that time. Ask again when new ones arrive.
+  - Why the commands cannot stop this by themselves, and where such a pull request must not be checked out: [docs/spec/development.md](docs/spec/development.md)
+
 ## Python
 
 - Run Python through `uv run -m` (for example `uv run -m pytest`), not `python -m`: uv runs the project's locked environment, while `python` is whichever interpreter is on PATH.
