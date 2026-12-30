@@ -22,5 +22,7 @@
 /AGENTS.md export-ignore
 /CLAUDE.md export-ignore
 /tests/ export-ignore
+/devtools/ export-ignore
+/config/develop.toml export-ignore
 /docs/spec/ export-ignore
 /.gitattributes export-ignore

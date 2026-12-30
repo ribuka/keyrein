@@ -200,7 +200,7 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "VERSION" }]
 required-version = ">=0.14.0"
 
 [tool.ruff]
-include = ["keyrein/**/*.py", "packaging/**/*.py", "tests/keyrein/**/*.py"]
+include = ["keyrein/**/*.py", "devtools/**/*.py", "packaging/**/*.py", "tests/keyrein/**/*.py"]
 
 [tool.ruff.lint]
 extend-select = ["I", "UP", "B", "D", "ANN", "C901", "PLR0912", "PLR0915", "RUF100", "ARG", "SIM", "C4", "RET", "PIE"]
@@ -223,7 +223,7 @@ convention = "google"
 python-platform = "win32"
 
 [tool.ty.src]
-include = ["keyrein", "packaging"]
+include = ["keyrein", "devtools", "packaging"]
 
 [tool.ty.terminal]
 error-on-warning = true

@@ -36,7 +36,8 @@ temp/
 .claude/*
 !.claude/settings.json
 
-# Your own key assignments and what keyrein writes beside them. Everything but
-# the shared file is ignored by default, so that nothing private slips in.
+# Your own key assignments and settings, and what keyrein writes beside them. Everything
+# but the shared files is ignored by default, so that nothing private slips in.
 /config/*
 !/config/keymap.yml
+!/config/develop.toml

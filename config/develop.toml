@@ -1,0 +1,26 @@
+# Settings of the development commands (devtools/). keyrein itself does not read them.
+#
+# This file holds the defaults for everyone. To change one for yourself, write only that
+# setting, under the same heading, in develop.local.toml beside this file (not in git).
+
+# uv run -m devtools.desktop_tests
+[desktop_tests]
+# Where the tests run:
+#   "github"  the workflow desktop.yml, on a runner of GitHub
+#   "ssh"     a Windows PC of your own, on the desktop of a user who is signed in there
+run_on = "github"
+
+# The rest is for "ssh" only; the first five have to be set.
+# The computer name of that PC.
+host = ""
+# Its address, the user who is signed in, and the private key that lets you in as that user.
+address = ""
+user = ""
+key = ""
+# Its SSH host key, without the name in front: "ssh-ed25519 AAAA..."
+# Print it with: ssh-keyscan -t ed25519 <address>
+host_key = ""
+# A repository ("owner/name") whose runners share that PC, with names that start with `host`.
+# The tests wait until those are idle, for at most wait_minutes. Empty: do not wait.
+wait_for_runners = ""
+wait_minutes = 20
