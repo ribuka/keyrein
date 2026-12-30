@@ -1,6 +1,7 @@
 """The command that runs the desktop tests elsewhere (``devtools/desktop_tests/``)."""
 
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -82,6 +83,35 @@ def test_the_command_starts_in_a_process_of_its_own() -> None:
     command = [sys.executable, "-m", "devtools.desktop_tests", "--help"]
     result = subprocess.run(command, check=False, cwd=ROOT, capture_output=True)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("left_behind", [True, False])
+def test_only_a_shortcut_that_the_run_left_behind_is_noted(
+    tmp_path: Path, left_behind: bool
+) -> None:
+    """Whatever else is there was made by someone else, and is not deleted later."""
+    programs = tmp_path / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    programs.mkdir(parents=True)
+    (programs / "Keyhac test 1.lnk").touch()
+    makes = f"open(rf'{programs}\\Keyhac test {{os.getpid()}}.lnk', 'w').close()"
+    (tmp_path / "test_it.py").write_text(
+        f"import os\ndef test_it():\n    {makes if left_behind else 'pass'}\n",
+        encoding="utf-8",
+    )
+    record = tmp_path / "一覧.txt"
+    record.write_text("earlier\n", encoding="utf-8")
+    script = ROOT / "devtools" / "desktop_tests" / "run_pytest.py"
+    result = subprocess.run(
+        [sys.executable, str(script), str(record), "test_it.py"],
+        check=False,
+        cwd=tmp_path,
+        env=os.environ | {"APPDATA": str(tmp_path)},
+        capture_output=True,
+    )
+    assert result.returncode == 0, result.stdout
+    made = [str(path) for path in programs.iterdir() if path.stem != "Keyhac test 1"]
+    assert len(made) == left_behind
+    assert record.read_text(encoding="utf-8").splitlines() == ["earlier", *made]
 
 
 def test_the_commit_is_sent_with_its_tests_and_without_later_changes(

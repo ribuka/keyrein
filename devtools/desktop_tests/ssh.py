@@ -5,6 +5,7 @@ session.ps1 on the desktop of the user who is signed in.
 """
 
 import base64
+import contextlib
 import os
 import shutil
 import subprocess
@@ -29,6 +30,8 @@ _FOLDER = "keyrein-desktop"
 _LOCK = "keyrein-desktop-tests"
 #: What remote.ps1 ends with when the session takes no input. pytest uses 0 to 5.
 _NO_INPUT = 10
+#: What runs on the other PC, sent with every run.
+_SENT = ("remote.ps1", "session.ps1", "run_pytest.py")
 _REQUIRED = ("host", "address", "user", "key", "host_key")
 
 
@@ -202,6 +205,7 @@ class RemoteRun:
             f'"uv=$(Test-Path "$HOME/{_FOLDER}/bin/uv.exe")"'
         )
         self._has_uv = "uv=True" in answer
+        self._sent = False
 
     def send(self, repository: Path, commit: str, tests: str, folder: Path) -> None:
         """Send all that the run needs.
@@ -219,13 +223,14 @@ class RemoteRun:
         pack(repository, commit, archive)
         selection = folder / "tests.txt"
         selection.write_text(tests, encoding="utf-8")
-        files = [archive, selection, _HERE / "remote.ps1", _HERE / "session.ps1"]
+        files = [archive, selection, *(_HERE / name for name in _SENT)]
         if not self._has_uv:
             uv = shutil.which("uv")
             if uv is None:
                 raise NotRunError("uv is not on PATH")
             files.append(Path(uv))
         self._connection.send(files, self._folder)
+        self._sent = True
 
     def run(self) -> int:
         """Run the tests.
@@ -241,7 +246,12 @@ class RemoteRun:
         The tests go on when the connection breaks. remote.ps1 knows whether they do, and
         when the folder stays, a run on a later day deletes it.
         """
-        self._connection.run_file(f"{self._folder}/remote.ps1 -Remove")
+        if self._sent:
+            self._connection.run_file(f"{self._folder}/remote.ps1 -Remove")
+            return
+        # Nothing has started, and remote.ps1 may not be there.
+        with contextlib.suppress(NotRunError):
+            self._connection.ask(f'Remove-Item -Recurse -Force "$HOME/{self._folder}"')
 
 
 def run_tests(
@@ -311,9 +321,9 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
             folder = Path(name)
             wait()
             remote = RemoteRun(Connection(machine, folder))
-            remote.send(repository, commit, tests, folder)
-            print(f"commit {commit[:7]} on {machine.host}", flush=True)
             try:
+                remote.send(repository, commit, tests, folder)
+                print(f"commit {commit[:7]} on {machine.host}", flush=True)
                 with rdp_window.shown(machine.host):
                     return run_tests(lambda: attempt(remote), busy, wait)
             finally:

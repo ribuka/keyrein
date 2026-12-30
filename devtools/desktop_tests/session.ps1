@@ -15,10 +15,6 @@ Add-Type -Namespace Win -Name Input -MemberDefinition @'
 Add-Type -AssemblyName System.Windows.Forms
 $behind = New-Object Windows.Forms.Form -Property @{ Text = 'keyrein desktop tests'; Width = 400; Height = 100 }
 $clip = $false
-# The shortcuts that tests made and did not delete. Only these are deleted, never one that looks alike.
-$leftBehind = "$root\shortcuts.txt"
-function Get-Shortcuts { (Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Keyhac test *.lnk").FullName }
-$before = $null
 try {
     # Refused while the session is locked or its Remote Desktop window is minimized. Without this
     # check about 25 tests fail, and one of them waits for more than 5 minutes.
@@ -40,10 +36,12 @@ try {
     }
     # test_win_start_menu.py sometimes cannot delete its own shortcut. One left behind has the same
     # target as the next one, and hides it from the Start menu.
-    $old = @(Get-Content $leftBehind -Encoding UTF8 -ErrorAction SilentlyContinue)
-    $old | Remove-Item -ErrorAction SilentlyContinue
-    $before = @(Get-Shortcuts | Where-Object { $_ -notin $old })
-    $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
+    # run_pytest.py lists it; what cannot be deleted yet stays in the list.
+    $shortcuts = "$root\shortcuts.txt"
+    $left = @(Get-Content $shortcuts -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath $_ })
+    $left | ForEach-Object { Remove-Item -LiteralPath $_ -ErrorAction SilentlyContinue }
+    [IO.File]::WriteAllLines($shortcuts, [string[]]@($left | Where-Object { Test-Path -LiteralPath $_ }))
+    $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync python `"$run\run_pytest.py`" `"$shortcuts`" $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
     [void]$tests.Handle  # ExitCode stays empty without it
     $end = (Get-Date).AddMinutes(6)
     while (!$tests.WaitForExit(100) -and (Get-Date) -lt $end) { [Windows.Forms.Application]::DoEvents() }
@@ -53,7 +51,6 @@ try {
     $result = "$_"
 } finally {
     $behind.Close()
-    if ($null -ne $before) { Set-Content $leftBehind @(Get-Shortcuts | Where-Object { $_ -notin $before }) -Encoding UTF8 }
     if ($clip) { Start-Process "$env:SystemRoot\System32\rdpclip.exe" -WorkingDirectory $env:SystemRoot }
     # Renamed when complete: remote.ps1 reads it as soon as it is there.
     Set-Content "$run\result.tmp" $result
