@@ -94,7 +94,7 @@ def require_on_origin(repository: Path, commit: str) -> None:
             return
     raise NotRunError(
         f"{commit[:7]} is not on a branch of origin. If it is your own work, push it "
-        'first. If it is from someone else\'s pull request, use run_on = "github".'
+        "first. The code of a pull request from a fork cannot be tested with this command."
     )
 
 

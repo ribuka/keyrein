@@ -126,10 +126,13 @@ def test_a_commit_under_a_tip_that_is_not_here_yet_is_on_origin(
 
 
 def test_a_commit_that_is_not_pushed_is_refused(clone: Path) -> None:
-    """The message says what to do next."""
+    """The message says what to do next, and suggests nothing that is refused as well."""
     _git(clone, "commit", "--allow-empty", "-m", "later")
-    with pytest.raises(NotRunError, match="push it first.*run_on = .github"):
+    with pytest.raises(
+        NotRunError, match="push it first.*from a fork cannot be tested"
+    ) as refused:
         commit.require_on_origin(clone, commit.resolve(clone, "HEAD"))
+    assert "run_on" not in str(refused.value)
 
 
 def test_the_commit_of_a_pull_request_is_refused(clone: Path) -> None:
