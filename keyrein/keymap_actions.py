@@ -35,7 +35,8 @@ PAGE_LISTS = (
     "browser_tabs",
 )
 
-_IME_KEYS = {"on": "Kana", "off": "Eisu"}
+#: The keys that put the IME in a state.
+IME_KEYS = {"on": "Kana", "off": "Eisu"}
 _DIRECTIONS = ("left", "right", "up", "down")
 _POSITIONS = ("left", "right", "top", "bottom", "full")
 _TO_EDGE = "to_edge"
@@ -622,10 +623,10 @@ class ActionReader(NodeReader):
             return None
         if text == "toggle":
             return Command(TOGGLE_IME)
-        if text not in _IME_KEYS:
+        if text not in IME_KEYS:
             self.report(node, f"ime must be on, off or toggle: {text}")
             return None
-        return Keystroke(_IME_KEYS[text])
+        return Keystroke(IME_KEYS[text])
 
     def _move(self, node: Node, distance: Node | None) -> MoveWindow | None:
         """Read how to move a window.
