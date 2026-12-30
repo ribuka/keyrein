@@ -1,5 +1,6 @@
 """Runs the desktop tests on a runner of GitHub, with the workflow ``desktop.yml``."""
 
+import json
 import re
 from pathlib import Path
 
@@ -53,17 +54,23 @@ def run(repository: Path, ref: str, tests: str) -> Outcome:
     """
     if tests:
         raise NotRunError('--tests works only with run_on = "ssh"')
+    commit = resolve(repository, ref)
     branch = pushed_branch(repository, ref)
-    started = gh("workflow", "run", _WORKFLOW, "--ref", branch, folder=repository)
+    # Where pushed_branch looked. Left to itself, gh may choose another remote.
+    origin = ("--repo", git(repository, "remote", "get-url", "origin"))
+    started = gh("workflow", "run", _WORKFLOW, "--ref", branch, *origin)
     found = re.search(r"https://\S+/actions/runs/(\d+)", started)
     if found is None:
         raise NotRunError(f"gh did not say which run it started: {started}")
     print(f"{branch}: {found[0]}", flush=True)
-    gh("run", "watch", found[1], "--interval", "10", folder=repository)
-    conclusion = gh(
-        *("run", "view", found[1], "--json", "conclusion", "-q", ".conclusion"),
-        folder=repository,
+    gh("run", "watch", found[1], "--interval", "10", *origin)
+    ended = json.loads(
+        gh("run", "view", found[1], "--json", "conclusion,headSha", *origin)
     )
-    if conclusion not in _OUTCOMES:
-        raise NotRunError(f"the run ended as {conclusion}")
-    return _OUTCOMES[conclusion]
+    if ended["headSha"] != commit:
+        raise NotRunError(
+            f"{branch} moved on: GitHub tested {ended['headSha'][:7]}, not {commit[:7]}"
+        )
+    if ended["conclusion"] not in _OUTCOMES:
+        raise NotRunError(f"the run ended as {ended['conclusion']}")
+    return _OUTCOMES[ended["conclusion"]]

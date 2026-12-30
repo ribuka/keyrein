@@ -1,45 +1,56 @@
-param([Parameter(Mandatory)][ValidateSet('Prepare', 'Run')][string]$Step)
-# Runs on the other PC over SSH, started by ssh.py. SSH has no desktop, so the tests
-# themselves run in session.ps1, which a scheduled task starts in the signed-in session.
-# Exit code of Run: that of pytest, 10 when the session takes no input, or 2 when the tests
-# did not run for another reason.
+# Runs on the other PC over SSH, started by ssh.py, from the folder that holds the files of
+# this run. SSH has no desktop, so the tests themselves run in session.ps1, which a scheduled
+# task starts in the signed-in session.
+# Exit code: that of pytest, 10 when the session takes no input, or 2 when the tests did not
+# run for another reason.
 trap { "$_"; exit 2 }  # Without it, an error ends in 1, as a failed test does.
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ProgressPreference = 'SilentlyContinue'
-$root = $PSScriptRoot
+$run = $PSScriptRoot
+$root = Split-Path (Split-Path $run)
 $task = 'keyrein-desktop-tests'
-$out = "$root\out"
 
-if ($Step -eq 'Prepare') {
-    $env:UV_PYTHON_INSTALL_DIR = "$root\python"; $env:UV_CACHE_DIR = "$root\cache"; $env:UV_PROJECT_ENVIRONMENT = "$root\venv"
-    New-Item -ItemType Directory -Force "$root\src", $out | Out-Null
-    Get-ChildItem "$root\src" -Force | Remove-Item -Recurse -Force -ErrorAction Stop
-    tar.exe -xf "$root\src.tar" -C "$root\src"
-    if ($LASTEXITCODE) { 'tar failed'; exit 2 }
-    Remove-Item "$root\src.tar"
-    Set-Location "$root\src"
-    $log = cmd /d /c "`"$root\bin\uv.exe`" sync --locked 2>&1"
-    if ($LASTEXITCODE) { $log; exit 2 }
-    if (!(Get-ScheduledTask $task -ErrorAction SilentlyContinue)) {
-        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $root\session.ps1"
-        $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-        $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -MultipleInstances IgnoreNew
-        Register-ScheduledTask $task -Action $action -Principal $principal -Settings $settings -ErrorAction Stop `
-            -Description 'Desktop tests of keyrein. No trigger: started over SSH by devtools/desktop_tests.' | Out-Null
-        "registered the task $task"
-    }
-    exit 0
-}
+function Test-TaskBusy { (Get-ScheduledTask $task -ErrorAction SilentlyContinue).State -in 'Running', 'Queued' }
+
+# One run at a time, from whichever PC. Windows closes the file however this process ends. The
+# task goes on when the connection breaks, so it is checked as well.
+try { $lock = [IO.File]::Open("$root\lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { $lock = $null }
+if (!$lock -or (Test-TaskBusy)) { "another run is in progress on $env:COMPUTERNAME"; exit 2 }
+
+# Left behind by runs whose connection broke.
+Get-ChildItem "$root\runs" -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+$env:UV_PYTHON_INSTALL_DIR = "$root\python"; $env:UV_CACHE_DIR = "$root\cache"; $env:UV_PROJECT_ENVIRONMENT = "$root\venv"
+New-Item -ItemType Directory -Force "$root\src", "$root\bin" | Out-Null
+if (Test-Path "$run\uv.exe") { Move-Item "$run\uv.exe" "$root\bin\uv.exe" -Force -ErrorAction Stop }
+Get-ChildItem "$root\src" -Force | Remove-Item -Recurse -Force -ErrorAction Stop
+tar.exe -xf "$run\src.tar" -C "$root\src"
+if ($LASTEXITCODE) { 'tar failed'; exit 2 }
+Set-Location "$root\src"
+$log = cmd /d /c "`"$root\bin\uv.exe`" sync --locked 2>&1"
+if ($LASTEXITCODE) { $log; exit 2 }
 
 $session = (qwinsta $env:USERNAME) -match '\sActive\s'
 if (!$session) { "the session of $env:USERNAME is not connected"; exit 2 }
-Remove-Item "$out\*" -Force -ErrorAction SilentlyContinue
+Copy-Item "$run\session.ps1" "$root\session.ps1" -ErrorAction Stop
+Set-Content "$root\current.txt" (Split-Path $run -Leaf) -ErrorAction Stop
+Remove-Item "$run\result.txt", "$run\pytest.log" -ErrorAction SilentlyContinue
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$root\session.ps1`""
+$principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -MultipleInstances IgnoreNew
+Register-ScheduledTask $task -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop `
+    -Description 'Desktop tests of keyrein. No trigger: started over SSH by devtools/desktop_tests.' | Out-Null
 Start-ScheduledTask $task -ErrorAction Stop
+
 $end = (Get-Date).AddMinutes(8)
-while (!(Test-Path "$out\result.txt") -and (Get-Date) -lt $end) { Start-Sleep 1 }
-if (!(Test-Path "$out\result.txt")) { 'no result after 8 minutes'; exit 2 }
-$result = (Get-Content "$out\result.txt" -Raw).Trim()
-if (Test-Path "$out\pytest.log") { Get-Content "$out\pytest.log" -Encoding UTF8 }
+while (!(Test-Path "$run\result.txt") -and (Get-Date) -lt $end) { Start-Sleep 1 }
+if (!(Test-Path "$run\result.txt")) { 'no result after 8 minutes'; exit 2 }
+# The task ends a moment after it wrote the result. The next run has to find it ended.
+$end = (Get-Date).AddSeconds(30)
+while ((Test-TaskBusy) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
+$result = (Get-Content "$run\result.txt" -Raw).Trim()
+if (Test-Path "$run\pytest.log") { Get-Content "$run\pytest.log" -Encoding UTF8 }
 "result: $result"
 if ($result -match '^exit=(\d+)$') { exit [int]$Matches[1] }
 if ($result -like 'no input:*') { exit 10 }

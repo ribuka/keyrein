@@ -2,17 +2,15 @@
 
 import shutil
 import subprocess
-from pathlib import Path
 
 from devtools.desktop_tests.outcome import NotRunError
 
 
-def gh(*arguments: str, folder: Path | None = None) -> str:
+def gh(*arguments: str) -> str:
     """Run it.
 
     Args:
         *arguments: The subcommand and its arguments.
-        folder: Where to run it, which tells it the repository.
 
     Returns:
         What it printed.
@@ -27,7 +25,6 @@ def gh(*arguments: str, folder: Path | None = None) -> str:
     result = subprocess.run(
         [program, *arguments],
         check=False,
-        cwd=folder,
         capture_output=True,
         encoding="utf-8",
         errors="replace",

@@ -1,5 +1,6 @@
 """The command that runs the desktop tests elsewhere (``devtools/desktop_tests/``)."""
 
+import json
 import subprocess
 import sys
 import tarfile
@@ -122,6 +123,60 @@ def test_github_needs_a_branch(clone: Path) -> None:
     _git(clone, "checkout", "--detach")
     with pytest.raises(NotRunError, match="not on one"):
         github.pushed_branch(clone, "HEAD")
+
+
+@pytest.fixture
+def workflow(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Stand in for GitHub: the workflow starts, and ends as the returned values say.
+
+    Returns:
+        What GitHub says about the run; each test fills it in.
+    """
+    ended: dict[str, str] = {}
+
+    def gh(*arguments: str) -> str:
+        if arguments[:2] == ("workflow", "run"):
+            return "https://github.com/owner/name/actions/runs/123"
+        return json.dumps(ended) if arguments[:2] == ("run", "view") else ""
+
+    monkeypatch.setattr(github, "gh", gh)
+    return ended
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "expected"),
+    [("success", Outcome.PASSED), ("failure", Outcome.FAILED)],
+)
+def test_the_end_of_the_workflow_is_the_outcome(
+    clone: Path, workflow: dict[str, str], conclusion: str, expected: Outcome
+) -> None:
+    """GitHub tested the commit that was asked for."""
+    workflow |= {
+        "conclusion": conclusion,
+        "headSha": commit.resolve(clone, "HEAD"),
+    }
+    assert github.run(clone, "HEAD", "") == expected
+
+
+def test_a_cancelled_workflow_is_not_a_failure(
+    clone: Path, workflow: dict[str, str]
+) -> None:
+    """It says nothing about the code."""
+    workflow |= {
+        "conclusion": "cancelled",
+        "headSha": commit.resolve(clone, "HEAD"),
+    }
+    with pytest.raises(NotRunError, match="cancelled"):
+        github.run(clone, "HEAD", "")
+
+
+def test_the_result_of_another_commit_is_not_taken(
+    clone: Path, workflow: dict[str, str]
+) -> None:
+    """Someone can push to the branch just before the workflow starts."""
+    workflow |= {"conclusion": "success", "headSha": "0" * 40}
+    with pytest.raises(NotRunError, match="GitHub tested 0000000"):
+        github.run(clone, "HEAD", "")
 
 
 def test_the_wait_ends_when_the_runners_are_idle() -> None:

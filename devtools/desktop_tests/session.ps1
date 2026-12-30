@@ -1,10 +1,11 @@
 # Runs on the desktop of the signed-in user of the other PC, started by the scheduled task
-# keyrein-desktop-tests. Writes out\pytest.log, and out\result.txt last of all.
+# keyrein-desktop-tests. Writes pytest.log to the folder of the run, and
+# result.txt last of all.
 $root = $PSScriptRoot
-$out = "$root\out"
+$run = "$root\runs\$((Get-Content "$root\current.txt" -Raw).Trim())"
 $env:UV_PYTHON_INSTALL_DIR = "$root\python"; $env:UV_CACHE_DIR = "$root\cache"; $env:UV_PROJECT_ENVIRONMENT = "$root\venv"
 $env:PYTHONIOENCODING = 'utf-8'
-$only = (Get-Content "$root\tests.txt" -Raw).Trim()
+$only = (Get-Content "$run\tests.txt" -Raw).Trim()
 Set-Location "$root\src"
 Add-Type -Namespace Win -Name Input -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool GetCursorPos(out long p);
@@ -35,8 +36,12 @@ try {
     }
     # test_win_start_menu.py sometimes cannot delete its own shortcut. One left behind has the same
     # target as the next one, and hides it from the Start menu.
-    Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Keyhac test *.lnk" -ErrorAction SilentlyContinue
-    $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$out\pytest.log`" 2>&1`""
+    # Its name ends in a process ID, and its target is the Python these tests run on.
+    $shell = New-Object -ComObject WScript.Shell
+    Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Keyhac test *.lnk" |
+        Where-Object { $_.Name -match '^Keyhac test \d+\.lnk$' -and $shell.CreateShortcut($_.FullName).TargetPath -like "$root\python\*" } |
+        Remove-Item -ErrorAction SilentlyContinue
+    $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
     [void]$tests.Handle  # ExitCode stays empty without it
     $end = (Get-Date).AddMinutes(6)
     while (!$tests.WaitForExit(100) -and (Get-Date) -lt $end) { [Windows.Forms.Application]::DoEvents() }
@@ -47,5 +52,7 @@ try {
 } finally {
     $behind.Close()
     if ($clip) { Start-Process "$env:SystemRoot\System32\rdpclip.exe" -WorkingDirectory $env:SystemRoot }
-    Set-Content "$out\result.txt" $result
+    # Renamed when complete: remote.ps1 reads it as soon as it is there.
+    Set-Content "$run\result.tmp" $result
+    Move-Item "$run\result.tmp" "$run\result.txt"
 }

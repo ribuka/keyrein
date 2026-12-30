@@ -5,10 +5,12 @@ session.ps1 on the desktop of the user who is signed in.
 """
 
 import base64
+import contextlib
 import os
 import shutil
 import subprocess
 import tempfile
+import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,16 +28,9 @@ _OPENSSH = Path(os.environ["SYSTEMROOT"]) / "System32" / "OpenSSH"
 #: The folder on the other PC, in the home of the user.
 _FOLDER = "keyrein-desktop"
 _LOCK = "keyrein-desktop-tests"
-#: What the step Run of remote.ps1 ends with when the session takes no input. pytest uses 0 to 5.
+#: What remote.ps1 ends with when the session takes no input. pytest uses 0 to 5.
 _NO_INPUT = 10
 _REQUIRED = ("host", "address", "user", "key", "host_key")
-
-#: Makes the folder, and says whether uv is there.
-_FIRST_CONTACT = f"""
-$ProgressPreference = 'SilentlyContinue'
-New-Item -ItemType Directory -Force "$HOME\\{_FOLDER}\\bin" | Out-Null
-"uv=$(Test-Path "$HOME\\{_FOLDER}\\bin\\uv.exe")"
-"""
 
 
 @dataclass(frozen=True)
@@ -136,30 +131,29 @@ class Connection:
             raise NotRunError(f"no answer from {self._machine.host}: {reason}")
         return result.stdout
 
-    def run_step(self, step: str) -> int:
-        """Run a step of remote.ps1, and show what it prints.
+    def run_file(self, path: str) -> int:
+        """Run a PowerShell file that is there, and show what it prints.
 
         Args:
-            step: ``Prepare`` or ``Run``.
+            path: The file, from the home of the user.
 
         Returns:
             Its exit code.
         """
-        script = f"-File {_FOLDER}\\remote.ps1 -Step {step}"
-        return subprocess.run(self._command(script), check=False).returncode
+        return subprocess.run(self._command(f"-File {path}"), check=False).returncode
 
-    def send(self, files: list[Path], folder: str = "") -> None:
+    def send(self, files: list[Path], folder: str) -> None:
         """Copy files to the other PC.
 
         Args:
             files: The files.
-            folder: Where to put them, under the folder of the tests.
+            folder: Where to put them, from the home of the user.
 
         Raises:
             NotRunError: When that fails.
         """
         machine = self._machine
-        target = f"{machine.user}@{machine.address}:{_FOLDER}/{folder}"
+        target = f"{machine.user}@{machine.address}:{folder}/"
         command = [
             str(_OPENSSH / "scp.exe"),
             "-q",
@@ -189,34 +183,63 @@ class Connection:
         ]
 
 
-def _prepare(
-    connection: Connection, repository: Path, commit: str, tests: str, folder: Path
-) -> None:
-    """Send the commit and make its Python environment ready.
+class RemoteRun:
+    """The folder on the other PC that holds the files of one run.
 
-    Args:
-        connection: The other PC.
-        repository: The top of the worktree.
-        commit: The commit to test.
-        tests: The tests to run; empty for all.
-        folder: Where to write the files to send.
-
-    Raises:
-        NotRunError: When that fails.
+    Each run has its own, so that nothing it sends or reads belongs to another one.
+    remote.ps1 lets one run at a time past that.
     """
-    archive = folder / "src.tar"
-    pack(repository, commit, archive)
-    selection = folder / "tests.txt"
-    selection.write_text(tests, encoding="utf-8")
-    if "uv=True" not in connection.ask(_FIRST_CONTACT):
-        uv = shutil.which("uv")
-        if uv is None:
-            raise NotRunError("uv is not on PATH")
-        connection.send([Path(uv)], "bin/uv.exe")
-    scripts = [_HERE / "remote.ps1", _HERE / "session.ps1"]
-    connection.send([archive, selection, *scripts])
-    if connection.run_step("Prepare"):
-        raise NotRunError("cannot prepare the environment")
+
+    def __init__(self, connection: Connection) -> None:
+        """Make the folder.
+
+        Args:
+            connection: The other PC.
+        """
+        self._connection = connection
+        self._folder = f"{_FOLDER}/runs/{uuid.uuid4().hex}"
+        answer = connection.ask(
+            f'New-Item -ItemType Directory -Force "$HOME/{self._folder}" | Out-Null\n'
+            f'"uv=$(Test-Path "$HOME/{_FOLDER}/bin/uv.exe")"'
+        )
+        self._has_uv = "uv=True" in answer
+
+    def send(self, repository: Path, commit: str, tests: str, folder: Path) -> None:
+        """Send all that the run needs.
+
+        Args:
+            repository: The top of the worktree.
+            commit: The commit to test.
+            tests: The tests to run; empty for all.
+            folder: Where to write the files to send.
+
+        Raises:
+            NotRunError: When that fails.
+        """
+        archive = folder / "src.tar"
+        pack(repository, commit, archive)
+        selection = folder / "tests.txt"
+        selection.write_text(tests, encoding="utf-8")
+        files = [archive, selection, _HERE / "remote.ps1", _HERE / "session.ps1"]
+        if not self._has_uv:
+            uv = shutil.which("uv")
+            if uv is None:
+                raise NotRunError("uv is not on PATH")
+            files.append(Path(uv))
+        self._connection.send(files, self._folder)
+
+    def run(self) -> int:
+        """Run the tests.
+
+        Returns:
+            The exit code of remote.ps1.
+        """
+        return self._connection.run_file(f"{self._folder}/remote.ps1")
+
+    def remove(self) -> None:
+        """Delete the folder; remote.ps1 of a later run does when this one cannot."""
+        with contextlib.suppress(NotRunError):
+            self._connection.ask(f'Remove-Item -Recurse -Force "$HOME/{self._folder}"')
 
 
 def run_tests(
@@ -273,21 +296,24 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
     def wait() -> None:
         runners.wait_until_idle(busy, settings["wait_minutes"])
 
-    def attempt() -> int:
-        code = connection.run_step("Run")
+    def attempt(remote: RemoteRun) -> int:
+        code = remote.run()
         if code == _NO_INPUT and rdp_window.refresh(machine.host):
             print("showed the Remote Desktop window anew: once more", flush=True)
-            code = connection.run_step("Run")
+            code = remote.run()
         return code
 
     try:
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            connection = Connection(machine, folder)
             wait()
-            with rdp_window.shown(machine.host):
-                _prepare(connection, repository, commit, tests, folder)
-                print(f"commit {commit[:7]} on {machine.host}", flush=True)
-                return run_tests(attempt, busy, wait)
+            remote = RemoteRun(Connection(machine, folder))
+            try:
+                with rdp_window.shown(machine.host):
+                    remote.send(repository, commit, tests, folder)
+                    print(f"commit {commit[:7]} on {machine.host}", flush=True)
+                    return run_tests(lambda: attempt(remote), busy, wait)
+            finally:
+                remote.remove()
     finally:
         lock.release()
