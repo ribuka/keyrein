@@ -15,6 +15,10 @@ Add-Type -Namespace Win -Name Input -MemberDefinition @'
 Add-Type -AssemblyName System.Windows.Forms
 $behind = New-Object Windows.Forms.Form -Property @{ Text = 'keyrein desktop tests'; Width = 400; Height = 100 }
 $clip = $false
+# The shortcuts that tests made and did not delete. Only these are deleted, never one that looks alike.
+$leftBehind = "$root\shortcuts.txt"
+function Get-Shortcuts { (Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Keyhac test *.lnk").FullName }
+$before = $null
 try {
     # Refused while the session is locked or its Remote Desktop window is minimized. Without this
     # check about 25 tests fail, and one of them waits for more than 5 minutes.
@@ -36,11 +40,9 @@ try {
     }
     # test_win_start_menu.py sometimes cannot delete its own shortcut. One left behind has the same
     # target as the next one, and hides it from the Start menu.
-    # Its name ends in a process ID, and its target is the Python these tests run on.
-    $shell = New-Object -ComObject WScript.Shell
-    Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Keyhac test *.lnk" |
-        Where-Object { $_.Name -match '^Keyhac test \d+\.lnk$' -and $shell.CreateShortcut($_.FullName).TargetPath -like "$root\python\*" } |
-        Remove-Item -ErrorAction SilentlyContinue
+    $old = @(Get-Content $leftBehind -Encoding UTF8 -ErrorAction SilentlyContinue)
+    $old | Remove-Item -ErrorAction SilentlyContinue
+    $before = @(Get-Shortcuts | Where-Object { $_ -notin $old })
     $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
     [void]$tests.Handle  # ExitCode stays empty without it
     $end = (Get-Date).AddMinutes(6)
@@ -51,6 +53,7 @@ try {
     $result = "$_"
 } finally {
     $behind.Close()
+    if ($null -ne $before) { Set-Content $leftBehind @(Get-Shortcuts | Where-Object { $_ -notin $before }) -Encoding UTF8 }
     if ($clip) { Start-Process "$env:SystemRoot\System32\rdpclip.exe" -WorkingDirectory $env:SystemRoot }
     # Renamed when complete: remote.ps1 reads it as soon as it is there.
     Set-Content "$run\result.tmp" $result

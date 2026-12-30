@@ -5,7 +5,6 @@ session.ps1 on the desktop of the user who is signed in.
 """
 
 import base64
-import contextlib
 import os
 import shutil
 import subprocess
@@ -135,7 +134,7 @@ class Connection:
         """Run a PowerShell file that is there, and show what it prints.
 
         Args:
-            path: The file, from the home of the user.
+            path: The file, from the home of the user, and its arguments.
 
         Returns:
             Its exit code.
@@ -237,9 +236,12 @@ class RemoteRun:
         return self._connection.run_file(f"{self._folder}/remote.ps1")
 
     def remove(self) -> None:
-        """Delete the folder; remote.ps1 of a later run does when this one cannot."""
-        with contextlib.suppress(NotRunError):
-            self._connection.ask(f'Remove-Item -Recurse -Force "$HOME/{self._folder}"')
+        """Delete the folder, unless something there may still use it.
+
+        The tests go on when the connection breaks. remote.ps1 knows whether they do, and
+        when the folder stays, a run on a later day deletes it.
+        """
+        self._connection.run_file(f"{self._folder}/remote.ps1 -Remove")
 
 
 def run_tests(
@@ -308,10 +310,10 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
             folder = Path(name)
             wait()
             remote = RemoteRun(Connection(machine, folder))
+            remote.send(repository, commit, tests, folder)
+            print(f"commit {commit[:7]} on {machine.host}", flush=True)
             try:
                 with rdp_window.shown(machine.host):
-                    remote.send(repository, commit, tests, folder)
-                    print(f"commit {commit[:7]} on {machine.host}", flush=True)
                     return run_tests(lambda: attempt(remote), busy, wait)
             finally:
                 remote.remove()

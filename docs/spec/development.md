@@ -171,7 +171,7 @@ uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
 - 流す間は、流し先の `rdpclip.exe` を止める。テストがクリップボードを書き換え、RDP の接続元にも伝わるため。
 - 流す間は、流し先に小さな窓を 1 つ開いておく。管理者権限の窓が手前にあると、Windows がマウスの移動を拒むため。テストが自分の窓を閉じると、その後ろにあった窓が手前に来る（2026-12-30 に確認。`tests/test_win_mouse.py` の `test_cursor_pos_and_relative_move` が失敗した）。
 - `wait_for_runners` を書くと、流し先を使う GitHub Actions のランナーが空くまで待つ。待つのは始める前だけなので、途中で重なることはある。失敗したときにランナーが動いていれば、空いてから 1 回だけ流し直す。
-- `tests/test_win_start_menu.py` の `test_launch_from_an_absolute_path_entry_starts_the_application` は、自分で作ったショートカットを消し損ねることがある。残ると、次の回のショートカットがスタートメニューに出ず、失敗することがある（2026-12-28 に確認）。コマンドが、流す前に、名前がプロセス ID で終わり、テスト用の Python を指すものだけを消す。
+- `tests/test_win_start_menu.py` の `test_launch_from_an_absolute_path_entry_starts_the_application` は、自分で作ったショートカットを消し損ねることがある。残ると、次の回のショートカットがスタートメニューに出ず、失敗することがある（2026-12-28 に確認）。コマンドが、テスト中に増えて残ったものを記録し、次に流す前にそれだけを消す。
 - 結果（2026-12-30、Windows 11、日本語 IME あり、Python 3.15.3t）：132 件のうち成功 128、失敗 0、スキップ 4。全体で約 1 分 10 秒。
   - スキップの 4 件は、`tests/test_win_ime.py` の `TestUnderALayoutWithNoIme`。IME のない配列が要る。GitHub のランナーで流せている。
 

@@ -1,8 +1,10 @@
+param([switch]$Remove)
 # Runs on the other PC over SSH, started by ssh.py, from the folder that holds the files of
 # this run. SSH has no desktop, so the tests themselves run in session.ps1, which a scheduled
 # task starts in the signed-in session.
 # Exit code: that of pytest, 10 when the session takes no input, or 2 when the tests did not
 # run for another reason.
+# -Remove deletes the folder instead, unless a run is still in progress.
 trap { "$_"; exit 2 }  # Without it, an error ends in 1, as a failed test does.
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ProgressPreference = 'SilentlyContinue'
@@ -16,6 +18,7 @@ function Test-TaskBusy { (Get-ScheduledTask $task -ErrorAction SilentlyContinue)
 # task goes on when the connection breaks, so it is checked as well.
 try { $lock = [IO.File]::Open("$root\lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { $lock = $null }
 if (!$lock -or (Test-TaskBusy)) { "another run is in progress on $env:COMPUTERNAME"; exit 2 }
+if ($Remove) { Remove-Item $run -Recurse -Force; exit 0 }
 
 # Left behind by runs whose connection broke.
 Get-ChildItem "$root\runs" -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
