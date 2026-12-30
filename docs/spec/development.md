@@ -159,18 +159,19 @@ uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
 
 | `run_on` | 流す場所 | 対象 |
 | --- | --- | --- |
-| `github`（既定） | 上の `desktop.yml` を起動して待つ。push したブランチだけ | `slow` を除く |
+| `github`（既定） | 上の `desktop.yml` を起動して待つ。push したブランチだけ。GitHub が別のコミットをテストしていたら、結果を使わない | `slow` を除く |
 | `ssh` | SSH でつなぐ、自分の Windows の PC。push していないコミットも流せる | `slow` を含む全件 |
 
 - 終了コードは、0 が成功、1 がテストの失敗、2 が流せなかった（理由を `NOT RUN:` に出す）。
 - `ssh` の流し先に要るもの：SSH サーバー、サインインしたままの画面、日本語 IME（IME のテストのため）。uv と Python は、初回にホームの `keyrein-desktop` に入る。
 - SSH にはデスクトップがないので、流し先にタスク `keyrein-desktop-tests` を登録し、サインイン中の画面で動かす。
+- 流し先で同時に動かすのは 1 つだけ。どの PC から始めても、2 つ目は待たずに終了コード 2 で終わる。SSH が途中で切れてもタスクは動き続けるので、それが終わるまでも断る（2026-12-30 に確認）。
 - 流し先を GitHub Actions の自前のランナーとしては登録しない。リポジトリを Public にすると、他人の PR のコードが家の中の PC で動くおそれがあるため。
 - 流し先と RDP でつないでいるなら、つないだままにしておく。入力が届かないとき（[rdp.md](rdp.md#確かめた事実)）は、コマンドが RDP の窓を表示し直す。
 - 流す間は、流し先の `rdpclip.exe` を止める。テストがクリップボードを書き換え、RDP の接続元にも伝わるため。
 - 流す間は、流し先に小さな窓を 1 つ開いておく。管理者権限の窓が手前にあると、Windows がマウスの移動を拒むため。テストが自分の窓を閉じると、その後ろにあった窓が手前に来る（2026-12-30 に確認。`tests/test_win_mouse.py` の `test_cursor_pos_and_relative_move` が失敗した）。
 - `wait_for_runners` を書くと、流し先を使う GitHub Actions のランナーが空くまで待つ。待つのは始める前だけなので、途中で重なることはある。失敗したときにランナーが動いていれば、空いてから 1 回だけ流し直す。
-- `tests/test_win_start_menu.py` の `test_launch_from_an_absolute_path_entry_starts_the_application` は、自分で作ったショートカットを消し損ねることがある。残ると、次の回のショートカットがスタートメニューに出ず、失敗することがある（2026-12-28 に確認）。コマンドが、流す前に残りを消す。
+- `tests/test_win_start_menu.py` の `test_launch_from_an_absolute_path_entry_starts_the_application` は、自分で作ったショートカットを消し損ねることがある。残ると、次の回のショートカットがスタートメニューに出ず、失敗することがある（2026-12-28 に確認）。コマンドが、流す前に、名前がプロセス ID で終わり、テスト用の Python を指すものだけを消す。
 - 結果（2026-12-30、Windows 11、日本語 IME あり、Python 3.15.3t）：132 件のうち成功 128、失敗 0、スキップ 4。全体で約 1 分 10 秒。
   - スキップの 4 件は、`tests/test_win_ime.py` の `TestUnderALayoutWithNoIme`。IME のない配列が要る。GitHub のランナーで流せている。
 
