@@ -520,8 +520,10 @@ class _KeymapReader(ActionReader):
             name, _value = found[_TAPPING_TERM]
             self.report(name, f"{_TAPPING_TERM} of {key.value} needs a tap")
         if _HOLD_IMMEDIATELY in found:
-            name, _value = found[_HOLD_IMMEDIATELY]
-            example = f"hold: {{layer: ..., {_IMMEDIATELY}: true}}"
+            name, value = found[_HOLD_IMMEDIATELY]
+            is_off = isinstance(value, ScalarNode) and value.value == "false"
+            written = "false" if is_off else "true"
+            example = f"hold: {{layer: ..., {_IMMEDIATELY}: {written}}}"
             self.report(name, f"{_HOLD_IMMEDIATELY} has moved into {example}")
         is_modifier = condition is None or condition.vk in _MODIFIER_KEYS
         if "hold" not in found and not is_modifier:

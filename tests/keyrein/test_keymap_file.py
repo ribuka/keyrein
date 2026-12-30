@@ -389,7 +389,7 @@ def complaints(
                 (f"keys:\n  H: {{{items}, hold_immediately: {value}}}\n"
                 "layers: {B: {keys: {C: D}}}"),
                 ("line 2: hold_immediately has moved into "
-                "hold: {layer: ..., immediately: true}"),
+                f"hold: {{layer: ..., immediately: {value}}}"),
             )
             for items in ("tap: A, hold: {layer: B}", "hold: {layer: B}")
             for value in ("true", "false")
