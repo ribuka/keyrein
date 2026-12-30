@@ -1,4 +1,4 @@
-"""The git hook that gives a new worktree the user's own key assignments."""
+"""The git hook that gives a new worktree the user's own files in ``config/``."""
 
 import os
 import shutil
@@ -79,6 +79,18 @@ def test_a_new_worktree_shares_the_main_ones_own_assignments(clone: Path) -> Non
     own.write_text("second = 2\n", encoding="utf-8")
     assert link.is_symlink()
     assert link.read_text(encoding="utf-8") == "second = 2\n"
+
+
+@pytest.mark.usefixtures("symlinks_allowed")
+def test_a_new_worktree_shares_the_main_ones_development_settings(clone: Path) -> None:
+    """They are linked without key assignments of your own beside them."""
+    own = clone / "config" / "develop.local.toml"
+    own.write_text("first = 1\n", encoding="utf-8")
+    assignments = _add_worktree(clone)
+    link = assignments.with_name("develop.local.toml")
+    assert link.is_symlink()
+    assert link.read_text(encoding="utf-8") == "first = 1\n"
+    assert not assignments.is_symlink()
 
 
 def test_nothing_is_linked_when_the_main_worktree_has_none(clone: Path) -> None:

@@ -1,18 +1,21 @@
 #!/bin/sh
-# Links config/keymap.local.yml of the main worktree into this one, so that a
-# new worktree runs with your own key assignments. It never fails a checkout.
+# Links your own files in config/ of the main worktree into this one, so that a new
+# worktree runs with your own key assignments and settings. It never fails a checkout.
 # Turn it on once per clone: git config core.hooksPath .githooks
 
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 here=$(git rev-parse --show-toplevel)
-source="$main/config/keymap.local.yml"
-link="$here/config/keymap.local.yml"
 
 [ "$main" != "$here" ] || exit 0
-[ -f "$source" ] && [ -d "$here/config" ] || exit 0
-[ ! -e "$link" ] && [ ! -L "$link" ] || exit 0
+[ -d "$here/config" ] || exit 0
 
-# Without this setting, ln on Windows makes a copy instead of a link.
-MSYS=winsymlinks:nativestrict ln -s "$source" "$link" ||
-    echo "warning: could not link $link; symbolic links need Windows developer mode" >&2
+for name in keymap.local.yml develop.local.toml; do
+    source="$main/config/$name"
+    link="$here/config/$name"
+    [ -f "$source" ] || continue
+    [ ! -e "$link" ] && [ ! -L "$link" ] || continue
+    # Without this setting, ln on Windows makes a copy instead of a link.
+    MSYS=winsymlinks:nativestrict ln -s "$source" "$link" ||
+        echo "warning: could not link $link; symbolic links need Windows developer mode" >&2
+done
 exit 0
