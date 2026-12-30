@@ -31,7 +31,7 @@ _LOCK = "keyrein-desktop-tests"
 #: What remote.ps1 ends with when the session takes no input. pytest uses 0 to 5.
 _NO_INPUT = 10
 #: What runs on the other PC, sent with every run.
-_SENT = ("remote.ps1", "session.ps1", "run_pytest.py")
+_SENT = ("remote.ps1", "session.ps1")
 _REQUIRED = ("host", "address", "user", "key", "host_key")
 
 

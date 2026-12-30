@@ -54,6 +54,10 @@ $end = (Get-Date).AddSeconds(30)
 while ((Test-TaskBusy) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
 $result = (Get-Content "$run\result.txt" -Raw).Trim()
 if (Test-Path "$run\pytest.log") { Get-Content "$run\pytest.log" -Encoding UTF8 }
+# test_win_start_menu.py sometimes cannot delete its own shortcut, which can hide the one of the
+# next run from the Start menu. Only a person can tell whose it is, so nothing here deletes it.
+Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Keyhac test *.lnk" |
+    ForEach-Object { "left in the Start menu: $($_.FullName) (delete it if a test made it)" }
 "result: $result"
 if ($result -match '^exit=(\d+)$') { exit [int]$Matches[1] }
 if ($result -like 'no input:*') { exit 10 }

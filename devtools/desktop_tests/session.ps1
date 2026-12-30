@@ -34,14 +34,7 @@ try {
         Wait-Process -Name rdpclip -Timeout 10 -ErrorAction SilentlyContinue
         if (Get-Process rdpclip -ErrorAction SilentlyContinue) { throw 'rdpclip does not stop' }
     }
-    # test_win_start_menu.py sometimes cannot delete its own shortcut. One left behind has the same
-    # target as the next one, and hides it from the Start menu.
-    # run_pytest.py lists it; what cannot be deleted yet stays in the list.
-    $shortcuts = "$root\shortcuts.txt"
-    $left = @(Get-Content $shortcuts -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath $_ })
-    $left | ForEach-Object { Remove-Item -LiteralPath $_ -ErrorAction SilentlyContinue }
-    [IO.File]::WriteAllLines($shortcuts, [string[]]@($left | Where-Object { Test-Path -LiteralPath $_ }))
-    $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync python `"$run\run_pytest.py`" `"$shortcuts`" $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
+    $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
     [void]$tests.Handle  # ExitCode stays empty without it
     $end = (Get-Date).AddMinutes(6)
     while (!$tests.WaitForExit(100) -and (Get-Date) -lt $end) { [Windows.Forms.Application]::DoEvents() }
