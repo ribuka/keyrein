@@ -14,7 +14,7 @@
 
 ## Two kinds of code
 
-- keyrein's own code is `keyrein/`, `packaging/` (the scripts that check the exe and publish a release), and `tests/keyrein/`. Every rule of `.agents/docs/common/` applies to it.
+- keyrein's own code is `keyrein/`, `devtools/` (commands for development), `packaging/` (the scripts that check the exe and publish a release), and `tests/keyrein/`. Every rule of `.agents/docs/common/` applies to it.
   - This code is in development (0.x), and nothing outside the repository depends on its import paths or APIs. When you rename or move something, update every caller and delete the old name instead of leaving a compatibility layer, deprecated alias, or re-export behind.
 - Everything else came from Keyhac, and we keep merging its updates. Every line changed there can conflict with the next update, so for this code the following replaces the common rules:
   - Change it when keyrein needs it, and keep the change small: put new logic in `keyrein/` and call it from there.
@@ -47,9 +47,9 @@
 - Adding or changing tests: [.agents/docs/common/testing.md](.agents/docs/common/testing.md)
 - Running pytest (a targeted run, the Codex sandbox): [.agents/docs/common/pytest.md](.agents/docs/common/pytest.md)
 - Do not pass `--desktop` on the development PC: those tests send real keys, move windows, and replace the clipboard while the user is working. Ask the user first.
-  - To run them without the development PC, use `gh workflow run desktop.yml --ref <branch>`.
-  - When a pull request changes `desktop_io/platform/win/` or `keyhac/platform/win/`, run that workflow once before merging: other tests rarely catch a bug in the direct calls to the Windows API.
-  - The runner has no Japanese IME. To check the IME, run the tests on the owner's CI PC: [docs/spec/development.md](docs/spec/development.md) says where the command is.
+  - To run them without the development PC, use `uv run -m devtools.desktop_tests`. Where it runs them is set in `config/develop.toml` and `config/develop.local.toml` ([docs/spec/development.md](docs/spec/development.md)).
+  - When a pull request changes `desktop_io/platform/win/` or `keyhac/platform/win/`, run that command once before merging: other tests rarely catch a bug in the direct calls to the Windows API.
+  - A runner of GitHub has no Japanese IME. To check the IME, the command has to run with `run_on = "ssh"`.
 - CI (`.github/workflows/ci.yml`) runs the verification commands below on pull requests and on `main`. Run them before pushing too: GitHub does not block a merge when CI fails.
 
 ### Verification commands

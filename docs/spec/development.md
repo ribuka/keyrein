@@ -65,11 +65,11 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 | 3 | `keymap.yml` | 既定の設定。個人的な割り当ては書かない | 両方 | 入れる |
 
 ```bash
-# 新しいワークツリーに keymap.local.yml のリンクが張られるようにする（クローンごとに 1 回）
+# 新しいワークツリーに、自分用の設定（*.local.*）のリンクが張られるようにする（クローンごとに 1 回）
 git config core.hooksPath .githooks
 ```
 
-- リンクを張るのは `.githooks/post-checkout`。リンクには、Windows の開発者モードか管理者権限が要る。`keymap.dev.yml` はリンクしない。
+- リンクを張るのは `.githooks/post-checkout`。リンクには、Windows の開発者モードか管理者権限が要る。対象は `keymap.local.yml` と `develop.local.toml`。`keymap.dev.yml` はリンクしない。
 - 重ねない理由：上のファイルの割り当てが下のファイルの同じキーを隠し、試したつもりで試せていないことが起こるため。
 - 書き方は YAML（[keymap.md](keymap.md)）。`.py` の設定は、残っていても見つからないものとして扱う（2026-12-24 決定）。
 - `--config` には、`.yml` か `.yaml` のファイルだけを指定できる。ないファイルを指定すると、既定の設定を写して作る（2026-12-24 決定）。
@@ -79,6 +79,19 @@ git config core.hooksPath .githooks
 
 - コピーした内容を、AI や `git clean` が触れるリポジトリの中に入れないため。
 - `--config` を付けると、普段使いの 2 つは設定ファイルの隣に置く。開発版は、付けても `keyrein-dev` のまま。
+
+### 開発用のコマンドの設定（2026-12-30 ユーザー判断）
+
+`devtools/` のコマンドの設定は、キー割り当てとは別のファイルに書く。keyrein 自身は読まず、exe にも入れない。
+
+| ファイル | 用途 | git |
+| --- | --- | --- |
+| `config/develop.toml` | 全項目の既定値と説明。個人の PC の情報は書かない | 入れる |
+| `config/develop.local.toml` | 自分用。変えたい項目だけを書く | 入れない |
+
+- `develop.local.toml` は、`develop.toml` を項目ごとに上書きする。`keymap.local.yml` と違って重ねるのは、割り当てが隠れる問題がなく、既定値を写さずに済むため。
+- `develop.toml` にない項目や、型の違う値はエラーにする。書き間違いに気づかず、既定値のまま動くのを防ぐため。
+- 名前を `dev.toml` にしないのは、開発版の割り当ての `keymap.dev.yml` と紛れるため。`settings.toml` にしないのは、アプリの設定に見えるため。
 
 ## docstring の様式（2026-12-23 決定）
 
@@ -130,27 +143,36 @@ gh workflow run desktop.yml --ref <ブランチ>
 
 | テスト | 理由 | 代わりに確かめる方法 |
 | --- | --- | --- |
-| `tests/test_win_ime.py` の `TestUnderAnImeLayout`（5 件、スキップ） | 日本語 IME が入っていない。実行のたびに入れると時間がかかり、うまく入るかも分からないので、入れない | CI 用の PC で流す（下の節） |
+| `tests/test_win_ime.py` の `TestUnderAnImeLayout`（5 件、スキップ） | 日本語 IME が入っていない。実行のたびに入れると時間がかかり、うまく入るかも分からないので、入れない | `run_on = "ssh"` で流す（下の節） |
 | `tests/test_win_start_menu.py` の `TestLive::test_launch_by_display_name_starts_the_application` のうち、電卓の 1 件（`--deselect`） | ランナーは Windows Server で、電卓（ストアアプリ）がスタートメニューにない | 同上 |
 
-### CI 用の PC で流す `desktop` のテスト（2026-12-28 決定）
+### 自分の PC で流す `desktop` のテスト（2026-12-30 決定）
 
-ランナーで確かめられないテストは、所有者の CI 用の PC（Windows 11、日本語 IME あり）で流す。`slow` を含む `desktop` のテスト 124 件が対象。
+`devtools/desktop_tests/` が、`desktop` のテストを、作業中の PC ではない場所で流す。流し先は[開発用の設定](#開発用のコマンドの設定2026-12-30-ユーザー判断)で選ぶ。
 
-- 起動のコマンドと準備は、所有者の非公開リポジトリ `server-health-check` にある、CI 用の PC の README の「keyrein のデスクトップ テスト」に書く。家の中の PC の名前やアドレスが入るので、このリポジトリには置かない。
-- 開発用の PC から SSH で送り、CI 用の PC にサインインしたままの画面で動かす。push していないコミットも流せる。
-- GitHub Actions の自前のランナーとしては登録しない。リポジトリを Public にすると、他人の PR のコードが家の中の PC で動くおそれがあるため。
-- 2 台の間の RDP をつないだままにしておく。窓を最小化すると、キーもマウスも届かない（[rdp.md](rdp.md#確かめた事実)）。コマンドは、流す間だけ窓を元に戻す。
-- 同じコミット（`a812268`）で 3 回流した結果（2026-12-28、Python 3.15.3t）：
+```bash
+# 今のコミットで全件を流す（コミットしていない変更は含まない）
+uv run -m devtools.desktop_tests
+# コミットとテストを選ぶ（--tests は run_on = "ssh" のときだけ）
+uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
+```
 
-| 回 | 成功 | 失敗 | スキップ | テストの時間 | 全体の時間 |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 120 | 0 | 4 | 47 秒 | 約 1 分 |
-| 2 | 120 | 0 | 4 | 47 秒 | 約 1 分 |
-| 3 | 120 | 0 | 4 | 47 秒 | 約 1 分 |
+| `run_on` | 流す場所 | 対象 |
+| --- | --- | --- |
+| `github`（既定） | 上の `desktop.yml` を起動して待つ。push したブランチだけ | `slow` を除く |
+| `ssh` | SSH でつなぐ、自分の Windows の PC。push していないコミットも流せる | `slow` を含む全件 |
 
+- 終了コードは、0 が成功、1 がテストの失敗、2 が流せなかった（理由を `NOT RUN:` に出す）。
+- `ssh` の流し先に要るもの：SSH サーバー、サインインしたままの画面、日本語 IME（IME のテストのため）。uv と Python は、初回にホームの `keyrein-desktop` に入る。
+- SSH にはデスクトップがないので、流し先にタスク `keyrein-desktop-tests` を登録し、サインイン中の画面で動かす。
+- 流し先を GitHub Actions の自前のランナーとしては登録しない。リポジトリを Public にすると、他人の PR のコードが家の中の PC で動くおそれがあるため。
+- 流し先と RDP でつないでいるなら、つないだままにしておく。入力が届かないとき（[rdp.md](rdp.md#確かめた事実)）は、コマンドが RDP の窓を表示し直す。
+- 流す間は、流し先の `rdpclip.exe` を止める。テストがクリップボードを書き換え、RDP の接続元にも伝わるため。
+- 流す間は、流し先に小さな窓を 1 つ開いておく。管理者権限の窓が手前にあると、Windows がマウスの移動を拒むため。テストが自分の窓を閉じると、その後ろにあった窓が手前に来る（2026-12-30 に確認。`tests/test_win_mouse.py` の `test_cursor_pos_and_relative_move` が失敗した）。
+- `wait_for_runners` を書くと、流し先を使う GitHub Actions のランナーが空くまで待つ。待つのは始める前だけなので、途中で重なることはある。失敗したときにランナーが動いていれば、空いてから 1 回だけ流し直す。
 - `tests/test_win_start_menu.py` の `test_launch_from_an_absolute_path_entry_starts_the_application` は、自分で作ったショートカットを消し損ねることがある。残ると、次の回のショートカットがスタートメニューに出ず、失敗することがある（2026-12-28 に確認）。コマンドが、流す前に残りを消す。
-- 毎回スキップされる 4 件は、`tests/test_win_ime.py` の `TestUnderALayoutWithNoIme`。IME のない配列が要る。GitHub のランナーで流せている。
+- 結果（2026-12-30、Windows 11、日本語 IME あり、Python 3.15.3t）：132 件のうち成功 128、失敗 0、スキップ 4。全体で約 1 分 10 秒。
+  - スキップの 4 件は、`tests/test_win_ime.py` の `TestUnderALayoutWithNoIme`。IME のない配列が要る。GitHub のランナーで流せている。
 
 ## 版
 
