@@ -13,12 +13,12 @@ from tests.keyrein.conftest import Clock, Desktop, FakeWindow, Hands, Keyboard
 Start = Callable[[str], Keyboard]
 
 LAYER = """
-keys: {Muhenkan: {tap: F1, hold: {layer: Move}, hold_immediately: true}}
+keys: {Muhenkan: {tap: F1, hold: {layer: Move, immediately: true}}}
 layers: {Move: {keys: {H: Left}}}
 """
 
 MACRO_LAYER = """
-keys: {Muhenkan: {tap: F1, hold: {layer: M}, hold_immediately: true}, P: play_macro}
+keys: {Muhenkan: {tap: F1, hold: {layer: M, immediately: true}}, P: play_macro}
 layers: {M: {keys: {P: play_macro}}}
 """
 MACRO_CTRL = "{RCtrl: {tap: F1}, Ctrl-P: play_macro}"
@@ -233,9 +233,9 @@ OWN = """
 settings: {tapping_term: 200}
 replace: {CapsLock: RCtrl}
 keys:
-  Muhenkan: {tap: F1, hold: {layer: A}, hold_immediately: true, tapping_term: 300}
-  Henkan: {tap: F2, hold: {layer: A}, hold_immediately: true, tapping_term: 100}
-  Kana: {tap: F3, hold: {layer: B}, hold_immediately: true}
+  Muhenkan: {tap: F1, hold: {layer: A, immediately: true}, tapping_term: 300}
+  Henkan: {tap: F2, hold: {layer: A, immediately: true}, tapping_term: 100}
+  Kana: {tap: F3, hold: {layer: B, immediately: true}}
   RCtrl: {tap: F4, tapping_term: 100}
   Shift-RCtrl: {tap: F5, tapping_term: 300}
   LAlt: {tap: F6, tapping_term: 300}
@@ -301,7 +301,7 @@ ACTIONS = {
 @pytest.mark.parametrize(
     ("held", "key", "more"),
     [
-        ([], "Muhenkan", ", hold: {layer: A}, hold_immediately: true"),
+        ([], "Muhenkan", ", hold: {layer: A, immediately: true}"),
         ([], "RCtrl", ""),
         ([], "LAlt", ""),
         ([], "LWin", ""),

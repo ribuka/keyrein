@@ -233,7 +233,7 @@ apps: [{app: notepad, keys: {X: F2, Space: F3}}]
 @pytest.mark.parametrize(
     ("keys", "script", "received"),
     [
-        (f"Space: {{tap: Space, {HOLD}, hold_immediately: true}}", "+Space +H", "Left"),
+        ("Space: {tap: Space, hold: {layer: L, immediately: true}}", "+Space +H", "Left"),
         (f"Space: {{{HOLD}}}", "+Space +H", "Left"),
         ("RCtrl: {tap: F1}", "+RCtrl +H", "Ctrl-H"),
         # an assignment of the key itself
