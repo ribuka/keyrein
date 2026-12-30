@@ -65,10 +65,11 @@ powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object Nam
 | 3 | `keymap.yml` | 既定の設定。個人的な割り当ては書かない | 両方 | 入れる |
 
 ```bash
-# 新しいワークツリーに、自分用の設定（*.local.*）のリンクが張られるようにする（クローンごとに 1 回）
-git config core.hooksPath .githooks
+# 新しいワークツリーに、自分用の設定（*.local.*）のリンクが張られるようにする（クローンごとに 1 回、メインのワークツリーで）
+git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"
 ```
 
+- `core.hooksPath` は絶対パスで書く（2026-12-30 決定）。相対パスだと、外部の PR を別のワークツリーにチェックアウトしただけで、PR が書き換えた `post-checkout` が動くため。メインのワークツリーには、外部の PR をチェックアウトしない。
 - リンクを張るのは `.githooks/post-checkout`。リンクには、Windows の開発者モードか管理者権限が要る。対象は `keymap.local.yml` と `develop.local.toml`。`keymap.dev.yml` はリンクしない。
 - 重ねない理由：上のファイルの割り当てが下のファイルの同じキーを隠し、試したつもりで試せていないことが起こるため。
 - 書き方は YAML（[keymap.md](keymap.md)）。`.py` の設定は、残っていても見つからないものとして扱う（2026-12-24 決定）。
@@ -160,11 +161,14 @@ uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
 | `run_on` | 流す場所 | 対象 |
 | --- | --- | --- |
 | `github`（既定） | 上の `desktop.yml` を起動して待つ。push したブランチだけ。GitHub が別のコミットをテストしていたら、結果を使わない | `slow` を除く |
-| `ssh` | SSH でつなぐ、自分の Windows の PC。push していないコミットも流せる | `slow` を含む全件 |
+| `ssh` | SSH でつなぐ、自分の Windows の PC。`origin` のブランチにあるコミットだけ | `slow` を含む全件 |
 
 - 終了コードは、0 が成功、1 がテストの失敗、2 が流せなかった（理由を `NOT RUN:` に出す）。
 - `ssh` の流し先に要るもの：SSH サーバー、サインインしたままの画面、日本語 IME（IME のテストのため）。uv と Python は、初回にホームの `keyrein-desktop` に入る。
 - SSH にはデスクトップがないので、流し先にタスク `keyrein-desktop-tests` を登録し、サインイン中の画面で動かす。
+- `ssh` では、`origin` のどのブランチにもないコミットを、つなぐ前に断る（2026-12-30 ユーザー判断）。リポジトリを Public にした後、外部の人の PR のコードが、うっかり自宅の PC で動くのを防ぐため。
+  - `origin` に直接尋ねる。手元の `refs/remotes/origin/*` は古いことがあり、`refs/pull/*` を取り込む設定もありうるため。作者の名前やメールは偽装できるので使わない。
+  - 外部の PR をチェックアウトした場所で実行すると、PR 側の `devtools/` が動くので、これでは防げない。
 - 流し先で同時に動かすのは 1 つだけ。どの PC から始めても、2 つ目は待たずに終了コード 2 で終わる。SSH が途中で切れてもタスクは動き続けるので、それが終わるまでも断る（2026-12-30 に確認）。
 - 流し先を GitHub Actions の自前のランナーとしては登録しない。リポジトリを Public にすると、他人の PR のコードが家の中の PC で動くおそれがあるため。
 - 流し先と RDP でつないでいるなら、つないだままにしておく。入力が届かないとき（[rdp.md](rdp.md#確かめた事実)）は、コマンドが RDP の窓を表示し直す。

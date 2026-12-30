@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from devtools.desktop_tests import rdp_window, runners
-from devtools.desktop_tests.commit import pack, resolve
+from devtools.desktop_tests.commit import pack, require_on_origin, resolve
 from devtools.desktop_tests.outcome import NotRunError, Outcome
 from devtools.settings import LOCAL_NAME
 from keyhac.platform.win.instance import acquire_instance_lock
@@ -275,7 +275,7 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
 
     Args:
         repository: The top of the worktree.
-        ref: The commit; it does not have to be pushed.
+        ref: The commit, which has to be on a branch of origin.
         tests: The tests to run, as for pytest; empty for all.
         settings: The table ``desktop_tests``.
 
@@ -287,6 +287,7 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
     """
     machine = Machine.from_settings(settings)
     commit = resolve(repository, ref)
+    require_on_origin(repository, commit)
     lock = acquire_instance_lock(_LOCK)
     if lock is None:
         raise NotRunError("another run is in progress on this PC")

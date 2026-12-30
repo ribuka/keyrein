@@ -105,6 +105,60 @@ def test_an_unknown_commit_is_reported(clone: Path) -> None:
         commit.resolve(clone, "missing")
 
 
+def test_a_pushed_commit_and_its_ancestors_are_on_origin(clone: Path) -> None:
+    """The tip of a branch, and an older commit under it."""
+    _git(clone, "commit", "--allow-empty", "-m", "later")
+    _git(clone, "push", "origin", "main")
+    for ref in ("HEAD", "HEAD~1"):
+        commit.require_on_origin(clone, commit.resolve(clone, ref))
+
+
+def test_a_commit_under_a_tip_that_is_not_here_yet_is_on_origin(
+    clone: Path, tmp_path: Path
+) -> None:
+    """Another PC pushed on top of it, and nothing was fetched since."""
+    _git(tmp_path, "clone", "origin", "other")
+    _git(tmp_path / "other", "commit", "--allow-empty", "-m", "later")
+    _git(tmp_path / "other", "push", "origin", "main")
+    before = commit.resolve(clone, "origin/main")
+    commit.require_on_origin(clone, commit.resolve(clone, "HEAD"))
+    assert commit.resolve(clone, "origin/main") == before
+
+
+def test_a_commit_that_is_not_pushed_is_refused(clone: Path) -> None:
+    """The message says what to do next."""
+    _git(clone, "commit", "--allow-empty", "-m", "later")
+    with pytest.raises(NotRunError, match="push it first.*run_on = .github"):
+        commit.require_on_origin(clone, commit.resolve(clone, "HEAD"))
+
+
+def test_the_commit_of_a_pull_request_is_refused(clone: Path) -> None:
+    """Anyone can put one there, also when it is fetched beside the branches."""
+    _git(clone, "checkout", "-b", "theirs")
+    _git(clone, "commit", "--allow-empty", "-m", "theirs")
+    _git(clone, "push", "origin", "HEAD:refs/pull/1/head")
+    _git(clone, "fetch", "origin", "refs/pull/*/head:refs/remotes/origin/pr/*")
+    with pytest.raises(NotRunError, match="not on a branch of origin"):
+        commit.require_on_origin(clone, commit.resolve(clone, "origin/pr/1"))
+
+
+def test_a_branch_that_origin_no_longer_has_does_not_count(clone: Path) -> None:
+    """The local copy of it stays until someone prunes it."""
+    _git(clone, "checkout", "-b", "gone")
+    _git(clone, "commit", "--allow-empty", "-m", "gone")
+    _git(clone, "push", "origin", "gone")
+    _git(clone.parent / "origin", "branch", "-D", "gone")
+    with pytest.raises(NotRunError, match="not on a branch of origin"):
+        commit.require_on_origin(clone, commit.resolve(clone, "origin/gone"))
+
+
+def test_an_origin_without_branches_has_no_commit(clone: Path) -> None:
+    """There is nothing to compare with, which must not pass."""
+    _git(clone.parent / "origin", "update-ref", "-d", "refs/heads/main")
+    with pytest.raises(NotRunError, match="not on a branch of origin"):
+        commit.require_on_origin(clone, commit.resolve(clone, "HEAD"))
+
+
 @pytest.mark.parametrize("ref", ["HEAD", "main", "origin/main"])
 def test_a_pushed_branch_is_given_to_github_by_its_name(clone: Path, ref: str) -> None:
     """The workflow takes the name GitHub knows."""
@@ -241,6 +295,22 @@ def test_the_shared_settings_need_no_pc_of_your_own(
     assert shared_table["run_on"] == "github"
     with pytest.raises(NotRunError, match="host, address, user, key, host_key"):
         ssh.Machine.from_settings(shared_table)
+
+
+def test_a_commit_that_is_not_on_origin_is_not_sent(
+    clone: Path, shared_table: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It is refused before anything connects to the other PC."""
+
+    def connect(*_arguments: object) -> None:
+        pytest.fail("connected")
+
+    monkeypatch.setattr(ssh, "Connection", connect)
+    given = dict.fromkeys(("host", "address", "user", "host_key"), "given")
+    _git(clone, "commit", "--allow-empty", "-m", "later")
+    key = clone / ".gitattributes"
+    with pytest.raises(NotRunError, match="not on a branch of origin"):
+        ssh.run(clone, "HEAD", "", shared_table | given | {"key": str(key)})
 
 
 def test_a_missing_ssh_key_is_reported(

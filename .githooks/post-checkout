@@ -1,7 +1,9 @@
 #!/bin/sh
 # Links your own files in config/ of the main worktree into this one, so that a new
 # worktree runs with your own key assignments and settings. It never fails a checkout.
-# Turn it on once per clone: git config core.hooksPath .githooks
+# Turn it on once per clone, in the main worktree:
+#   git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"
+# The full path keeps the hook of a checked-out pull request from running in a worktree.
 
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 here=$(git rev-parse --show-toplevel)

@@ -51,7 +51,7 @@ def clone(tmp_path: Path) -> Path:
     for name in (".gitignore", ".gitattributes", "config/keymap.yml"):
         shutil.copy(ROOT / name, main / name)
     _git(main, "init", "-b", "main")
-    _git(main, "config", "core.hooksPath", ".githooks")
+    _git(main, "config", "core.hooksPath", (main / ".githooks").as_posix())
     _git(main, "add", ".")
     _git(main, "commit", "-m", "start")
     return main
