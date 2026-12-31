@@ -35,7 +35,7 @@ _SENT = ("remote.ps1", "session.ps1")
 #: How long a short script may take. Without a limit, a WSL that hangs there would keep the
 #: command waiting past wait_minutes.
 _ASK_SECONDS = 60
-#: These win over ~/.ssh/config, which says where the PC is and how to get in.
+#: These win over the settings of ssh of the user, which say where the PC is and how to get in.
 _OPTIONS = {
     "BatchMode": "yes",
     "ConnectTimeout": "10",
@@ -81,14 +81,16 @@ def require_entry(host: str, config: Path) -> None:
 class Connection:
     """Runs commands on the other PC and sends files to it."""
 
-    def __init__(self, host: str) -> None:
+    def __init__(self, host: str, config: Path) -> None:
         """Prepare the options of ssh; nothing connects yet.
 
         Args:
-            host: The name of the PC in ``~/.ssh/config``.
+            host: The name of the PC in the settings.
+            config: The settings of ssh, the same as for ``require_entry``. Left to itself,
+                ssh may read others: it does not look at USERPROFILE to find them.
         """
         self._host = host
-        self._options: list[str] = []
+        self._options = ["-F", str(config)]
         for name, value in _OPTIONS.items():
             self._options += ["-o", f"{name}={value}"]
 
@@ -286,11 +288,12 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
         raise NotRunError(f"set host in config/{LOCAL_NAME}")
     commit = resolve(repository, ref)
     require_on_origin(repository, commit)
-    require_entry(host, Path.home() / ".ssh" / "config")
+    config = Path.home() / ".ssh" / "config"
+    require_entry(host, config)
     lock = acquire_instance_lock(_LOCK)
     if lock is None:
         raise NotRunError("another run is in progress on this PC")
-    connection = Connection(host)
+    connection = Connection(host, config)
 
     def busy() -> int:
         return runners.count_busy(connection.ask)

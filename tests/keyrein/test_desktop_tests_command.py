@@ -483,7 +483,7 @@ def test_nothing_is_sent_to_a_pc_without_an_entry(
 def test_only_the_name_of_the_pc_is_given_and_its_key_has_to_be_known(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The rest is in ``~/.ssh/config``, which must not turn these options off."""
+    """The rest is in the settings that were checked, which must not turn these off."""
     commands: list[list[str]] = []
 
     def run(command: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
@@ -491,7 +491,8 @@ def test_only_the_name_of_the_pc_is_given_and_its_key_has_to_be_known(
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", run)
-    connection = ssh.Connection("my-pc")
+    config = tmp_path / "config"
+    connection = ssh.Connection("my-pc", config)
     connection.ask("'hello'")
     connection.run_file("folder/remote.ps1")
     connection.send([tmp_path / "src.tar"], "folder")
@@ -499,11 +500,12 @@ def test_only_the_name_of_the_pc_is_given_and_its_key_has_to_be_known(
     assert commands[2][-1] == "my-pc:folder/"
     for command in commands:
         assert "-i" not in command
+        assert command[command.index("-F") + 1] == str(config)
         assert {"StrictHostKeyChecking=yes", "BatchMode=yes"} <= set(command)
 
 
 def test_a_pc_that_does_not_answer_in_time_is_reported(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """It would keep the command waiting for good."""
 
@@ -512,4 +514,4 @@ def test_a_pc_that_does_not_answer_in_time_is_reported(
 
     monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(NotRunError, match="no answer from my-pc within 60 seconds"):
-        ssh.Connection("my-pc").ask("'hello'")
+        ssh.Connection("my-pc", tmp_path / "config").ask("'hello'")
