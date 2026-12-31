@@ -397,12 +397,14 @@ def test_a_commit_that_is_not_on_origin_is_not_sent(
     "text",
     [
         "Host my-pc\n  HostName 192.0.2.1\n",
+        "Host my-pc\n  HostName my-pc\n",
+        "LogLevel QUIET\nHost my-pc\n",
         "Host other\n  User a\nHost my-*\n  User b\n",
         "Host *\n  User a\n  ForwardAgent yes\nHost my-pc\n  Port 2222\n",
     ],
 )
 def test_a_pc_with_an_entry_of_ssh_is_accepted(tmp_path: Path, text: str) -> None:
-    """Whatever it says; ssh itself knows how to read it."""
+    """Whatever it says, also when that is what ssh does without it."""
     config = tmp_path / "config"
     config.write_text(text, encoding="utf-8")
     ssh.require_entry("my-pc", ["-F", str(config)])
@@ -410,13 +412,22 @@ def test_a_pc_with_an_entry_of_ssh_is_accepted(tmp_path: Path, text: str) -> Non
 
 @pytest.mark.parametrize(
     "text",
-    ["", "Host other\n  HostName 192.0.2.1\n", "Host *\n  User a\n  HostName %h.lan\n"],
+    [
+        "",
+        "Host other\n  HostName 192.0.2.1\n",
+        "Host my-pc\n  HostName 192.0.2.1\n",
+        "Host * !My-PC\n  User a\nHost *\n  User My-PC-user\n  HostName %h.lan\n",
+        "User a\nHost ?????\n  User b\n",
+    ],
 )
 def test_a_pc_without_an_entry_of_ssh_is_refused(tmp_path: Path, text: str) -> None:
-    """Ssh would take the name for an address, and may even get in."""
+    """Ssh would take the name for an address, and may even get in.
+
+    It compares the names with their case.
+    """
     config = tmp_path / "config"
     config.write_text(text, encoding="utf-8")
-    with pytest.raises(NotRunError, match="no settings for Host My-PC"):
+    with pytest.raises(NotRunError, match="no Host My-PC in"):
         ssh.require_entry("My-PC", ["-F", str(config)])
 
 
@@ -424,8 +435,9 @@ def test_a_configuration_that_ssh_cannot_read_is_reported(tmp_path: Path) -> Non
     """The message of ssh names the line."""
     config = tmp_path / "config"
     config.write_text("Host my-pc\n  Unknown yes\n", encoding="utf-8")
-    with pytest.raises(NotRunError, match="cannot read.*line 2"):
+    with pytest.raises(NotRunError, match="cannot read.*line 2") as refused:
         ssh.require_entry("my-pc", ["-F", str(config)])
+    assert "debug" not in str(refused.value)
 
 
 def test_nothing_is_sent_to_a_pc_without_an_entry(
@@ -437,7 +449,7 @@ def test_nothing_is_sent_to_a_pc_without_an_entry(
         pytest.fail("connected")
 
     monkeypatch.setattr(ssh, "Connection", connect)
-    with pytest.raises(NotRunError, match="no settings for Host"):
+    with pytest.raises(NotRunError, match="no Host keyrein-test-no-such-pc in"):
         ssh.run(clone, "HEAD", "", shared_table | {"host": "keyrein-test-no-such-pc"})
 
 

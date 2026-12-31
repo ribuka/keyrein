@@ -7,6 +7,7 @@ session.ps1 on the desktop of the user who is signed in.
 import base64
 import contextlib
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -44,35 +45,10 @@ _OPTIONS = {
 }
 
 
-def _resolve(host: str, options: Sequence[str]) -> list[str]:
-    """Ask ssh which settings it would use for a PC, without connecting.
-
-    Args:
-        host: The name of the PC.
-        options: More options of ssh.
-
-    Returns:
-        One setting per line, in lower case and without the name of the PC.
-
-    Raises:
-        NotRunError: When ssh cannot read its configuration.
-    """
-    result = subprocess.run(
-        [str(_OPENSSH / "ssh.exe"), "-G", *options, host],
-        check=False,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if result.returncode:
-        raise NotRunError(f"cannot read ~/.ssh/config: {result.stderr.strip()}")
-    return result.stdout.lower().replace(host.lower(), "").splitlines()
-
-
 def require_entry(host: str, options: Sequence[str] = ()) -> None:
-    """Make sure that ``~/.ssh/config`` says something about a PC.
+    """Make sure that ``~/.ssh/config`` has a ``Host`` for a PC.
 
-    Without an entry, ssh takes the name for an address and the user of this PC for the one
+    Without one, ssh takes the name for an address and the user of this PC for the one
     there, which can lead into a PC that nobody chose for the tests.
 
     Args:
@@ -80,10 +56,25 @@ def require_entry(host: str, options: Sequence[str] = ()) -> None:
         options: More options of ssh.
 
     Raises:
-        NotRunError: When it says nothing, apart from what goes for every PC.
+        NotRunError: When there is none, apart from those that go for every PC, or when ssh
+            cannot read the file.
     """
-    if _resolve(host, options) == _resolve(uuid.uuid4().hex, options):
-        raise NotRunError(f"no settings for Host {host} in ~/.ssh/config")
+    # -G prints the settings without connecting, and -v names each Host that applies.
+    result = subprocess.run(
+        [str(_OPENSSH / "ssh.exe"), "-v", "-G", *options, host],
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode:
+        # Without the lines that -v adds.
+        lines = result.stderr.splitlines()
+        reason = "; ".join(x for x in lines if not x.startswith(("debug", "OpenSSH")))
+        raise NotRunError(f"cannot read ~/.ssh/config: {reason}")
+    applied = re.findall(r": Applying options for (\S+)", result.stderr)
+    if not any(pattern.strip("*?") for pattern in applied):
+        raise NotRunError(f"no Host {host} in ~/.ssh/config")
 
 
 class Connection:
