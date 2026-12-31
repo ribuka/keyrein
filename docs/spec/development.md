@@ -91,6 +91,7 @@ git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"
 | `config/develop.local.toml` | 自分用。変えたい項目だけを書く | 入れない |
 
 - `develop.local.toml` は、`develop.toml` を項目ごとに上書きする。`keymap.local.yml` と違って重ねるのは、割り当てが隠れる問題がなく、既定値を写さずに済むため。
+- `run_on = "ssh"` の接続情報（アドレス、ユーザー、鍵、ホスト鍵）だけは、リポジトリの外の `~/.ssh/config` と `~/.ssh/known_hosts` から `ssh` が読む（2026-12-31 ユーザー判断）。普段の `ssh` と共用でき、アドレスが変わっても 1 か所を直せば済むため。
 - `develop.toml` にない項目や、型の違う値はエラーにする。書き間違いに気づかず、既定値のまま動くのを防ぐため。
 - 名前を `dev.toml` にしないのは、開発版の割り当ての `keymap.dev.yml` と紛れるため。`settings.toml` にしないのは、アプリの設定に見えるため。
 
@@ -166,6 +167,12 @@ uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
 | `ssh` | SSH でつなぐ、自分の Windows の PC。`origin` のブランチにあるコミットだけ | `slow` を含む全件 |
 
 - 終了コードは、0 が成功、1 がテストの失敗、2 が流せなかった（理由を `NOT RUN:` に出す）。
+- `ssh` では、流し先のコンピューター名を `host` に書き、`~/.ssh/config` の `Host` にも同じ名前で書く。`host` は、流し先の Remote Desktop の窓を題名で探すのにも使うため。書き方は `config/develop.toml` にある。
+- `~/.ssh/config`（`Include` で読み込むファイルを含む）に `host` に合う `Host` がなければ、`ssh` でつながるかどうかによらず、つなぐ前に終了コード 2 で終わる（2026-12-31 ユーザー判断）。`ssh` は、合う `Host` がない名前をそのままアドレスとして使い、選んでいない PC に入れてしまうことがあるため。
+  - `Host *` のような、どの PC にも効くものと、PC 全体の設定（`%ProgramData%\ssh\ssh_config`）の `Host` は数えない。大文字と小文字は区別する。
+  - 合うかどうかは `ssh -v -G -F ~/.ssh/config` の報告（`Applying options for`）で調べる。`-F` を付けると、PC 全体の設定は読まれない。
+  - つなぐときの `ssh` と `scp` にも、同じファイルを `-F` で渡す。渡さないと、`USERPROFILE` を変えた環境で、調べたものと違う設定を読む（`ssh` は `USERPROFILE` を見ない）。そのため、PC 全体の設定はつなぐときも使わない。
+- ホスト鍵が `known_hosts` にないか、違う PC にはつながない。`~/.ssh/config` に別の指定があっても、コマンド側の指定が優先される。
 - `ssh` の流し先に要るもの：SSH サーバー、サインインしたままの画面、日本語 IME（IME のテストのため）。uv と Python は、初回にホームの `keyrein-desktop` に入る。
 - SSH にはデスクトップがないので、流し先にタスク `keyrein-desktop-tests` を登録し、サインイン中の画面で動かす。
 - `ssh` では、`origin` のどのブランチにもないコミットを、つなぐ前に断る（2026-12-30 ユーザー判断）。リポジトリは Public なので、外部の人の PR のコードが、うっかり自宅の PC で動くのを防ぐため。
@@ -177,7 +184,11 @@ uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
 - 流し先と RDP でつないでいるなら、つないだままにしておく。入力が届かないとき（[rdp.md](rdp.md#確かめた事実)）は、コマンドが RDP の窓を表示し直す。
 - 流す間は、流し先の `rdpclip.exe` を止める。テストがクリップボードを書き換え、RDP の接続元にも伝わるため。
 - 流す間は、流し先に小さな窓を 1 つ開いておく。管理者権限の窓が手前にあると、Windows がマウスの移動を拒むため。テストが自分の窓を閉じると、その後ろにあった窓が手前に来る（2026-12-30 に確認。`tests/test_win_mouse.py` の `test_cursor_pos_and_relative_move` が失敗した）。
-- `wait_for_runners` を書くと、流し先を使う GitHub Actions のランナーが空くまで待つ。待つのは始める前だけなので、途中で重なることはある。失敗したときにランナーが動いていれば、空いてから 1 回だけ流し直す。
+- `ssh` では、流し先で動いている GitHub Actions のジョブが 0 になるまで、最大 `wait_minutes` 分待つ（2026-12-31 ユーザー判断）。待つのは始める前だけなので、途中で重なることはある。失敗したときにジョブが動いていれば、終わってから 1 回だけ流し直す。
+  - ジョブの間だけ動く `Runner.Worker` を、流し先の Windows と、起動中の WSL の中で数える。どのリポジトリの CI でも、設定なしで分かる。
+  - WSL の中を数えられなければ、0 とする。WSL や `pgrep` のない PC で、いつまでも流せなくなるのを防ぐため。
+  - ほかの CI、手動で動かした重い処理、流し先のほかの Windows ユーザーの WSL は見つけられない。
+  - 逆に、CI の側は、このテストが終わるのを待たない。
 - `tests/test_win_start_menu.py` の `test_launch_from_an_absolute_path_entry_starts_the_application` は、自分で作ったショートカットを消し損ねることがある。残ると、次の回のショートカットがスタートメニューに出ず、失敗することがある（2026-12-28 に確認）。コマンドは残りを表示するだけで、消さない（2026-12-30 決定）。誰が作ったものかを確実には見分けられず、利用者のものを消すおそれがあるため。テストのものなら手で消す。
 - 結果（2026-12-30、Windows 11、日本語 IME あり、Python 3.15.3t）：132 件のうち成功 128、失敗 0、スキップ 4。全体で約 1 分 10 秒。
   - スキップの 4 件は、`tests/test_win_ime.py` の `TestUnderALayoutWithNoIme`。IME のない配列が要る。GitHub のランナーで流せている。

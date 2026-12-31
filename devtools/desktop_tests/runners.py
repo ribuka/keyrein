@@ -1,28 +1,48 @@
 """Waits for the runners of GitHub Actions that share the PC of the desktop tests."""
 
-import json
 import time
 from collections.abc import Callable
 
-from devtools.desktop_tests.gh import gh
 from devtools.desktop_tests.outcome import NotRunError
 
 _POLL_SECONDS = 30
+#: Counts the process that a runner has only while it does a job, on Windows and in each WSL
+#: distribution that is running. A distribution that cannot be asked counts as idle: a PC
+#: without WSL, or without pgrep in it, would otherwise never be free.
+_COUNT = """
+$ProgressPreference = 'SilentlyContinue'
+# Names of distributions in any script; without the mark that UTF8 itself puts in front.
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$env:WSL_UTF8 = 1
+$count = @(Get-Process -ErrorAction Stop | Where-Object Name -eq 'Runner.Worker').Count
+if (Get-Command wsl.exe -ErrorAction SilentlyContinue) {
+    $running = @(wsl.exe --list --running --quiet)
+    if ($LASTEXITCODE -ne 0) { $running = @() }
+    foreach ($name in $running | Where-Object { $_.Trim() }) {
+        $found = wsl.exe --distribution $name.Trim() --exec pgrep -x Runner.Worker
+        $count += @($found | Where-Object { $_ -match '^[0-9]+$' }).Count
+    }
+}
+"$count"
+"""
 
 
-def count_busy(repository: str, host: str) -> int:
-    """Ask GitHub how many runners on the PC have a job.
+def count_busy(ask: Callable[[str], str]) -> int:
+    """Ask the PC how many runners on it have a job, whichever repository they serve.
 
     Args:
-        repository: The repository they belong to, as ``owner/name``.
-        host: What their names start with.
+        ask: Runs a PowerShell script on the PC and returns what it printed.
 
     Returns:
         The number.
+
+    Raises:
+        NotRunError: When the answer is not a number.
     """
-    answer = gh("api", f"repos/{repository}/actions/runners?per_page=100")
-    runners = json.loads(answer)["runners"]
-    return sum(runner["busy"] and runner["name"].startswith(host) for runner in runners)
+    answer = ask(_COUNT).strip()
+    if not answer.isdecimal():
+        raise NotRunError(f"cannot count the busy runners: {answer!r}")
+    return int(answer)
 
 
 def wait_until_idle(

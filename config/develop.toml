@@ -10,17 +10,15 @@
 #   "ssh"     a Windows PC of your own, on the desktop of a user who is signed in there
 run_on = "github"
 
-# The rest is for "ssh" only; the first five have to be set.
-# The computer name of that PC.
+# The rest is for "ssh" only.
+# The computer name of that PC; it has to be set. ~/.ssh/config needs a Host of the same name
+# that says how to get in as the user who is signed in there:
+#   Host <computer name>
+#       HostName <address>
+#       User <user>
+#       IdentityFile <private key>
+# Its SSH host key has to be in ~/.ssh/known_hosts. To put it there, connect once by hand:
+#   ssh <computer name>
 host = ""
-# Its address, the user who is signed in, and the private key that lets you in as that user.
-address = ""
-user = ""
-key = ""
-# Its SSH host key, without the name in front: "ssh-ed25519 AAAA..."
-# Print it with: ssh-keyscan -t ed25519 <address>
-host_key = ""
-# A repository ("owner/name") whose runners share that PC, with names that start with `host`.
-# The tests wait until those are idle, for at most wait_minutes. Empty: do not wait.
-wait_for_runners = ""
+# The tests wait until no job of GitHub Actions runs on that PC, for at most this long.
 wait_minutes = 20
