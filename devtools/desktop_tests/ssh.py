@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +42,48 @@ _OPTIONS = {
     "ServerAliveInterval": "5",
     "StrictHostKeyChecking": "yes",
 }
+
+
+def _resolve(host: str, options: Sequence[str]) -> list[str]:
+    """Ask ssh which settings it would use for a PC, without connecting.
+
+    Args:
+        host: The name of the PC.
+        options: More options of ssh.
+
+    Returns:
+        One setting per line, in lower case and without the name of the PC.
+
+    Raises:
+        NotRunError: When ssh cannot read its configuration.
+    """
+    result = subprocess.run(
+        [str(_OPENSSH / "ssh.exe"), "-G", *options, host],
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode:
+        raise NotRunError(f"cannot read ~/.ssh/config: {result.stderr.strip()}")
+    return result.stdout.lower().replace(host.lower(), "").splitlines()
+
+
+def require_entry(host: str, options: Sequence[str] = ()) -> None:
+    """Make sure that ``~/.ssh/config`` says something about a PC.
+
+    Without an entry, ssh takes the name for an address and the user of this PC for the one
+    there, which can lead into a PC that nobody chose for the tests.
+
+    Args:
+        host: The name of the PC.
+        options: More options of ssh.
+
+    Raises:
+        NotRunError: When it says nothing, apart from what goes for every PC.
+    """
+    if _resolve(host, options) == _resolve(uuid.uuid4().hex, options):
+        raise NotRunError(f"no settings for Host {host} in ~/.ssh/config")
 
 
 class Connection:
@@ -252,6 +294,7 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
         raise NotRunError(f"set host in config/{LOCAL_NAME}")
     commit = resolve(repository, ref)
     require_on_origin(repository, commit)
+    require_entry(host)
     lock = acquire_instance_lock(_LOCK)
     if lock is None:
         raise NotRunError("another run is in progress on this PC")

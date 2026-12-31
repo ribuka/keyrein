@@ -168,6 +168,7 @@ uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
 
 - 終了コードは、0 が成功、1 がテストの失敗、2 が流せなかった（理由を `NOT RUN:` に出す）。
 - `ssh` では、流し先のコンピューター名を `host` に書き、`~/.ssh/config` の `Host` にも同じ名前で書く。`host` は、流し先の Remote Desktop の窓を題名で探すのにも使うため。書き方は `config/develop.toml` にある。
+- `~/.ssh/config` に `host` の記載がなければ、つなぐ前に終了コード 2 で終わる。`ssh` は、記載のない名前をそのままアドレスとして使い、選んでいない PC に入れてしまうことがあるため。`Host *` のような、どの PC にも効く記載だけでは足りない。
 - ホスト鍵が `known_hosts` にないか、違う PC にはつながない。`~/.ssh/config` に別の指定があっても、コマンド側の指定が優先される。
 - `ssh` の流し先に要るもの：SSH サーバー、サインインしたままの画面、日本語 IME（IME のテストのため）。uv と Python は、初回にホームの `keyrein-desktop` に入る。
 - SSH にはデスクトップがないので、流し先にタスク `keyrein-desktop-tests` を登録し、サインイン中の画面で動かす。

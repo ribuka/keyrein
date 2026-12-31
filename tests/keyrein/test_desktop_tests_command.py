@@ -238,7 +238,7 @@ def test_the_result_of_another_commit_is_not_taken(
 
 
 def _on_a_pc(processes: list[str], wsl: str) -> Callable[[str], str]:
-    """Make a function that runs a script here as on a PC with other processes and WSL.
+    """Make a function that runs a script here as on a Japanese PC with other processes.
 
     Args:
         processes: The names of the processes of Windows.
@@ -248,12 +248,19 @@ def _on_a_pc(processes: list[str], wsl: str) -> Callable[[str], str]:
         Takes the script and returns what it printed.
     """
     objects = ",".join(f"[pscustomobject]@{{Name='{name}'}}" for name in processes)
-    pc = f"function Get-Process {{ @({objects}) }}\nfunction wsl.exe {{ {wsl} }}\n"
+    pc = (
+        "[Console]::OutputEncoding = [Text.Encoding]::GetEncoding(932)\n"
+        f"function Get-Process {{ @({objects}) }}\nfunction wsl.exe {{ {wsl} }}\n"
+    )
 
     def ask(script: str) -> str:
         encoded = base64.b64encode((pc + script).encode("utf-16-le")).decode("ascii")
         command = ["powershell", "-NoProfile", "-EncodedCommand", encoded]
-        result = subprocess.run(command, check=True, capture_output=True, text=True)
+        # The code page belongs to the console, so the script gets one of its own.
+        own = subprocess.CREATE_NO_WINDOW
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True, creationflags=own
+        )
         return result.stdout
 
     return ask
@@ -289,6 +296,16 @@ def test_the_jobs_on_windows_and_in_wsl_are_counted(
 ) -> None:
     """What cannot be asked counts as idle, or a PC without WSL would never be free."""
     assert runners.count_busy(_on_a_pc(processes, wsl)) == expected
+
+
+def test_a_distribution_with_a_japanese_name_is_asked() -> None:
+    """WSL writes the names in UTF-8, which is not the code page of a Japanese Windows."""
+    write = "import sys; sys.stdout.buffer.write('開発用'.encode())"
+    wsl = f"""
+    if ($args -contains '--list') {{ & '{sys.executable}' -c "{write}"; return }}
+    if ($args -contains '開発用') {{ '101' }}
+    """
+    assert runners.count_busy(_on_a_pc([], wsl)) == 1
 
 
 @pytest.mark.parametrize("answer", ["", "error", "-1", "1\n2"])
@@ -374,6 +391,54 @@ def test_a_commit_that_is_not_on_origin_is_not_sent(
     _git(clone, "commit", "--allow-empty", "-m", "later")
     with pytest.raises(NotRunError, match="not on a branch of origin"):
         ssh.run(clone, "HEAD", "", shared_table | {"host": "given"})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Host my-pc\n  HostName 192.0.2.1\n",
+        "Host other\n  User a\nHost my-*\n  User b\n",
+        "Host *\n  User a\n  ForwardAgent yes\nHost my-pc\n  Port 2222\n",
+    ],
+)
+def test_a_pc_with_an_entry_of_ssh_is_accepted(tmp_path: Path, text: str) -> None:
+    """Whatever it says; ssh itself knows how to read it."""
+    config = tmp_path / "config"
+    config.write_text(text, encoding="utf-8")
+    ssh.require_entry("my-pc", ["-F", str(config)])
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "Host other\n  HostName 192.0.2.1\n", "Host *\n  User a\n  HostName %h.lan\n"],
+)
+def test_a_pc_without_an_entry_of_ssh_is_refused(tmp_path: Path, text: str) -> None:
+    """Ssh would take the name for an address, and may even get in."""
+    config = tmp_path / "config"
+    config.write_text(text, encoding="utf-8")
+    with pytest.raises(NotRunError, match="no settings for Host My-PC"):
+        ssh.require_entry("My-PC", ["-F", str(config)])
+
+
+def test_a_configuration_that_ssh_cannot_read_is_reported(tmp_path: Path) -> None:
+    """The message of ssh names the line."""
+    config = tmp_path / "config"
+    config.write_text("Host my-pc\n  Unknown yes\n", encoding="utf-8")
+    with pytest.raises(NotRunError, match="cannot read.*line 2"):
+        ssh.require_entry("my-pc", ["-F", str(config)])
+
+
+def test_nothing_is_sent_to_a_pc_without_an_entry(
+    clone: Path, shared_table: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The command ends before it connects."""
+
+    def connect(*_arguments: object) -> None:
+        pytest.fail("connected")
+
+    monkeypatch.setattr(ssh, "Connection", connect)
+    with pytest.raises(NotRunError, match="no settings for Host"):
+        ssh.run(clone, "HEAD", "", shared_table | {"host": "keyrein-test-no-such-pc"})
 
 
 def test_only_the_name_of_the_pc_is_given_and_its_key_has_to_be_known(

@@ -11,6 +11,8 @@ _POLL_SECONDS = 30
 #: without WSL, or without pgrep in it, would otherwise never be free.
 _COUNT = """
 $ProgressPreference = 'SilentlyContinue'
+# Names of distributions in any script; without the mark that UTF8 itself puts in front.
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 $env:WSL_UTF8 = 1
 $count = @(Get-Process -ErrorAction Stop | Where-Object Name -eq 'Runner.Worker').Count
 if (Get-Command wsl.exe -ErrorAction SilentlyContinue) {
