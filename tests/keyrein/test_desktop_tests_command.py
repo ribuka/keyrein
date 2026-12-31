@@ -407,7 +407,7 @@ def test_a_pc_with_an_entry_of_ssh_is_accepted(tmp_path: Path, text: str) -> Non
     """Whatever it says, also when that is what ssh does without it."""
     config = tmp_path / "config"
     config.write_text(text, encoding="utf-8")
-    ssh.require_entry("my-pc", ["-F", str(config)])
+    ssh.require_entry("my-pc", config)
 
 
 @pytest.mark.parametrize(
@@ -428,7 +428,27 @@ def test_a_pc_without_an_entry_of_ssh_is_refused(tmp_path: Path, text: str) -> N
     config = tmp_path / "config"
     config.write_text(text, encoding="utf-8")
     with pytest.raises(NotRunError, match="no Host My-PC in"):
-        ssh.require_entry("My-PC", ["-F", str(config)])
+        ssh.require_entry("My-PC", config)
+
+
+def test_an_entry_for_everyone_on_this_pc_is_not_enough(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user did not choose that PC for the tests."""
+    shared = tmp_path / "ssh" / "ssh_config"
+    shared.parent.mkdir()
+    shared.write_text("Host my-pc\n  HostName 192.0.2.1\n", encoding="utf-8")
+    config = tmp_path / "config"
+    config.write_text("Host *\n  User a\n", encoding="utf-8")
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
+    with pytest.raises(NotRunError, match="no Host my-pc in"):
+        ssh.require_entry("my-pc", config)
+
+
+def test_missing_settings_of_ssh_are_reported(tmp_path: Path) -> None:
+    """The user has never written any."""
+    with pytest.raises(NotRunError, match="cannot read.*config"):
+        ssh.require_entry("my-pc", tmp_path / "config")
 
 
 def test_a_configuration_that_ssh_cannot_read_is_reported(tmp_path: Path) -> None:
@@ -436,21 +456,28 @@ def test_a_configuration_that_ssh_cannot_read_is_reported(tmp_path: Path) -> Non
     config = tmp_path / "config"
     config.write_text("Host my-pc\n  Unknown yes\n", encoding="utf-8")
     with pytest.raises(NotRunError, match="cannot read.*line 2") as refused:
-        ssh.require_entry("my-pc", ["-F", str(config)])
+        ssh.require_entry("my-pc", config)
     assert "debug" not in str(refused.value)
 
 
 def test_nothing_is_sent_to_a_pc_without_an_entry(
-    clone: Path, shared_table: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    clone: Path,
+    shared_table: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """The command ends before it connects."""
+    config = tmp_path / ".ssh" / "config"
+    config.parent.mkdir()
+    config.write_text("Host other\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
 
     def connect(*_arguments: object) -> None:
         pytest.fail("connected")
 
     monkeypatch.setattr(ssh, "Connection", connect)
-    with pytest.raises(NotRunError, match="no Host keyrein-test-no-such-pc in"):
-        ssh.run(clone, "HEAD", "", shared_table | {"host": "keyrein-test-no-such-pc"})
+    with pytest.raises(NotRunError, match="no Host my-pc in"):
+        ssh.run(clone, "HEAD", "", shared_table | {"host": "my-pc"})
 
 
 def test_only_the_name_of_the_pc_is_given_and_its_key_has_to_be_known(

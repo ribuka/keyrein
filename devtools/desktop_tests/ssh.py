@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -45,23 +45,24 @@ _OPTIONS = {
 }
 
 
-def require_entry(host: str, options: Sequence[str] = ()) -> None:
-    """Make sure that ``~/.ssh/config`` has a ``Host`` for a PC.
+def require_entry(host: str, config: Path) -> None:
+    """Make sure that the user has a ``Host`` for a PC.
 
     Without one, ssh takes the name for an address and the user of this PC for the one
     there, which can lead into a PC that nobody chose for the tests.
 
     Args:
         host: The name of the PC.
-        options: More options of ssh.
+        config: The settings of ssh of the user. Those for everyone on this PC do not count.
 
     Raises:
         NotRunError: When there is none, apart from those that go for every PC, or when ssh
-            cannot read the file.
+            cannot read the settings.
     """
-    # -G prints the settings without connecting, and -v names each Host that applies.
+    # -G prints the settings without connecting, -v names each Host that applies, and -F
+    # leaves out the settings for everyone on this PC.
     result = subprocess.run(
-        [str(_OPENSSH / "ssh.exe"), "-v", "-G", *options, host],
+        [str(_OPENSSH / "ssh.exe"), "-v", "-G", "-F", str(config), host],
         check=False,
         capture_output=True,
         encoding="utf-8",
@@ -285,7 +286,7 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
         raise NotRunError(f"set host in config/{LOCAL_NAME}")
     commit = resolve(repository, ref)
     require_on_origin(repository, commit)
-    require_entry(host)
+    require_entry(host, Path.home() / ".ssh" / "config")
     lock = acquire_instance_lock(_LOCK)
     if lock is None:
         raise NotRunError("another run is in progress on this PC")

@@ -168,7 +168,9 @@ uv run -m devtools.desktop_tests --ref origin/main --tests tests/test_win_ime.py
 
 - 終了コードは、0 が成功、1 がテストの失敗、2 が流せなかった（理由を `NOT RUN:` に出す）。
 - `ssh` では、流し先のコンピューター名を `host` に書き、`~/.ssh/config` の `Host` にも同じ名前で書く。`host` は、流し先の Remote Desktop の窓を題名で探すのにも使うため。書き方は `config/develop.toml` にある。
-- `~/.ssh/config` に `host` に合う `Host` がなければ、つなぐ前に終了コード 2 で終わる。`ssh` は、合う `Host` がない名前をそのままアドレスとして使い、選んでいない PC に入れてしまうことがあるため。`Host *` のような、どの PC にも効くものだけでは足りない。大文字と小文字は区別する。
+- `~/.ssh/config`（`Include` で読み込むファイルを含む）に `host` に合う `Host` がなければ、`ssh` でつながるかどうかによらず、つなぐ前に終了コード 2 で終わる（2026-12-31 ユーザー判断）。`ssh` は、合う `Host` がない名前をそのままアドレスとして使い、選んでいない PC に入れてしまうことがあるため。
+  - `Host *` のような、どの PC にも効くものと、PC 全体の設定（`%ProgramData%\ssh\ssh_config`）の `Host` は数えない。大文字と小文字は区別する。
+  - 合うかどうかは `ssh -v -G -F ~/.ssh/config` の報告（`Applying options for`）で調べる。`-F` を付けると、PC 全体の設定は読まれない。
 - ホスト鍵が `known_hosts` にないか、違う PC にはつながない。`~/.ssh/config` に別の指定があっても、コマンド側の指定が優先される。
 - `ssh` の流し先に要るもの：SSH サーバー、サインインしたままの画面、日本語 IME（IME のテストのため）。uv と Python は、初回にホームの `keyrein-desktop` に入る。
 - SSH にはデスクトップがないので、流し先にタスク `keyrein-desktop-tests` を登録し、サインイン中の画面で動かす。
