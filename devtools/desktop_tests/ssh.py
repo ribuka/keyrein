@@ -12,7 +12,6 @@ import subprocess
 import tempfile
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -32,80 +31,31 @@ _LOCK = "keyrein-desktop-tests"
 _NO_INPUT = 10
 #: What runs on the other PC, sent with every run.
 _SENT = ("remote.ps1", "session.ps1")
-_REQUIRED = ("host", "address", "user", "key", "host_key")
-
-
-@dataclass(frozen=True)
-class Machine:
-    """The other PC, and how to get in.
-
-    Attributes:
-        host: Its computer name.
-        address: Its address.
-        user: The user who is signed in there.
-        key: The private key that lets you in as that user.
-        host_key: Its SSH host key, without a name in front.
-    """
-
-    host: str
-    address: str
-    user: str
-    key: Path
-    host_key: str
-
-    @classmethod
-    def from_settings(cls, settings: Mapping[str, Any]) -> "Machine":
-        """Take it from the settings.
-
-        Args:
-            settings: The table ``desktop_tests``.
-
-        Returns:
-            The PC.
-
-        Raises:
-            NotRunError: When a setting is empty or the key is not there.
-        """
-        missing = [name for name in _REQUIRED if not settings[name]]
-        if missing:
-            raise NotRunError(f"set {', '.join(missing)} in config/{LOCAL_NAME}")
-        key = Path(settings["key"]).expanduser()
-        if not key.is_file():
-            raise NotRunError(f"no SSH key at {key}")
-        return cls(
-            settings["host"],
-            settings["address"],
-            settings["user"],
-            key,
-            settings["host_key"],
-        )
+#: How long a short script may take. Without a limit, a WSL that hangs there would keep the
+#: command waiting past wait_minutes.
+_ASK_SECONDS = 60
+#: These win over ~/.ssh/config, which says where the PC is and how to get in.
+_OPTIONS = {
+    "BatchMode": "yes",
+    "ConnectTimeout": "10",
+    "LogLevel": "ERROR",
+    "ServerAliveInterval": "5",
+    "StrictHostKeyChecking": "yes",
+}
 
 
 class Connection:
     """Runs commands on the other PC and sends files to it."""
 
-    def __init__(self, machine: Machine, folder: Path) -> None:
+    def __init__(self, host: str) -> None:
         """Prepare the options of ssh; nothing connects yet.
 
         Args:
-            machine: The PC.
-            folder: Where to keep a file for as long as this is in use.
+            host: The name of the PC in ``~/.ssh/config``.
         """
-        self._machine = machine
-        known_hosts = folder / "known_hosts"
-        known_hosts.write_text(f"{machine.host} {machine.host_key}\n", encoding="ascii")
-        options = {
-            "BatchMode": "yes",
-            "ConnectTimeout": "10",
-            "HostKeyAlias": machine.host,
-            "IdentitiesOnly": "yes",
-            "LogLevel": "ERROR",
-            "ServerAliveInterval": "5",
-            "StrictHostKeyChecking": "yes",
-            "UserKnownHostsFile": f'"{known_hosts.as_posix()}"',
-        }
-        self._options = ["-i", str(machine.key)]
-        for name, value in options.items():
+        self._host = host
+        self._options: list[str] = []
+        for name, value in _OPTIONS.items():
             self._options += ["-o", f"{name}={value}"]
 
     def ask(self, script: str) -> str:
@@ -118,19 +68,25 @@ class Connection:
             What it printed.
 
         Raises:
-            NotRunError: When the PC does not answer or the script fails.
+            NotRunError: When the PC does not answer in time or the script fails.
         """
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
-        result = subprocess.run(
-            self._command(f"-EncodedCommand {encoded}"),
-            check=False,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        try:
+            result = subprocess.run(
+                self._command(f"-EncodedCommand {encoded}"),
+                check=False,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=_ASK_SECONDS,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise NotRunError(
+                f"no answer from {self._host} within {_ASK_SECONDS} seconds"
+            ) from error
         if result.returncode:
             reason = result.stderr.strip()
-            raise NotRunError(f"no answer from {self._machine.host}: {reason}")
+            raise NotRunError(f"no answer from {self._host}: {reason}")
         return result.stdout
 
     def run_file(self, path: str) -> int:
@@ -154,17 +110,15 @@ class Connection:
         Raises:
             NotRunError: When that fails.
         """
-        machine = self._machine
-        target = f"{machine.user}@{machine.address}:{folder}/"
         command = [
             str(_OPENSSH / "scp.exe"),
             "-q",
             *self._options,
             *map(str, files),
-            target,
+            f"{self._host}:{folder}/",
         ]
         if subprocess.run(command, check=False).returncode:
-            raise NotRunError(f"cannot copy files to {machine.host}")
+            raise NotRunError(f"cannot copy files to {self._host}")
 
     def _command(self, arguments: str) -> list[str]:
         """Build the call of ssh that runs PowerShell there.
@@ -175,13 +129,11 @@ class Connection:
         Returns:
             The program and its arguments.
         """
-        machine = self._machine
         powershell = f"powershell -NoProfile -ExecutionPolicy Bypass {arguments}"
-        destination = f"{machine.user}@{machine.address}"
         return [
             *(str(_OPENSSH / "ssh.exe"), "-n"),
             *self._options,
-            *(destination, powershell),
+            *(self._host, powershell),
         ]
 
 
@@ -295,23 +247,25 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
     Raises:
         NotRunError: When they did not run to the end.
     """
-    machine = Machine.from_settings(settings)
+    host = settings["host"]
+    if not host:
+        raise NotRunError(f"set host in config/{LOCAL_NAME}")
     commit = resolve(repository, ref)
     require_on_origin(repository, commit)
     lock = acquire_instance_lock(_LOCK)
     if lock is None:
         raise NotRunError("another run is in progress on this PC")
+    connection = Connection(host)
 
     def busy() -> int:
-        owner = settings["wait_for_runners"]
-        return runners.count_busy(owner, machine.host) if owner else 0
+        return runners.count_busy(connection.ask)
 
     def wait() -> None:
         runners.wait_until_idle(busy, settings["wait_minutes"])
 
     def attempt(remote: RemoteRun) -> int:
         code = remote.run()
-        if code == _NO_INPUT and rdp_window.refresh(machine.host):
+        if code == _NO_INPUT and rdp_window.refresh(host):
             print("showed the Remote Desktop window anew: once more", flush=True)
             code = remote.run()
         return code
@@ -320,11 +274,11 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
             wait()
-            remote = RemoteRun(Connection(machine, folder))
+            remote = RemoteRun(connection)
             try:
                 remote.send(repository, commit, tests, folder)
-                print(f"commit {commit[:7]} on {machine.host}", flush=True)
-                with rdp_window.shown(machine.host):
+                print(f"commit {commit[:7]} on {host}", flush=True)
+                with rdp_window.shown(host):
                     return run_tests(lambda: attempt(remote), busy, wait)
             finally:
                 remote.remove()

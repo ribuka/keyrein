@@ -1,5 +1,6 @@
 """The command that runs the desktop tests elsewhere (``devtools/desktop_tests/``)."""
 
+import base64
 import json
 import subprocess
 import sys
@@ -236,6 +237,67 @@ def test_the_result_of_another_commit_is_not_taken(
         github.run(clone, "HEAD", "")
 
 
+def _on_a_pc(processes: list[str], wsl: str) -> Callable[[str], str]:
+    """Make a function that runs a script here as on a PC with other processes and WSL.
+
+    Args:
+        processes: The names of the processes of Windows.
+        wsl: The body of a PowerShell function that stands in for ``wsl.exe``.
+
+    Returns:
+        Takes the script and returns what it printed.
+    """
+    objects = ",".join(f"[pscustomobject]@{{Name='{name}'}}" for name in processes)
+    pc = f"function Get-Process {{ @({objects}) }}\nfunction wsl.exe {{ {wsl} }}\n"
+
+    def ask(script: str) -> str:
+        encoded = base64.b64encode((pc + script).encode("utf-16-le")).decode("ascii")
+        command = ["powershell", "-NoProfile", "-EncodedCommand", encoded]
+        result = subprocess.run(command, check=True, capture_output=True, text=True)
+        return result.stdout
+
+    return ask
+
+
+#: Two distributions run; pgrep prints one line per process, and fails when there is none.
+_TWO_DISTRIBUTIONS = """
+$global:LASTEXITCODE = 0
+if ($args -contains '--list') { 'Ubuntu-26.04'; 'Debian'; return }
+if ($args -contains 'Ubuntu-26.04') { '101'; '102'; return }
+$global:LASTEXITCODE = 1
+"""
+_NOTHING_RUNS = "$global:LASTEXITCODE = -1; 'There are no running distributions.'"
+_NO_PGREP = """
+$global:LASTEXITCODE = 0
+if ($args -contains '--list') { 'docker-desktop'; return }
+$global:LASTEXITCODE = 127; 'exec: pgrep: not found'
+"""
+
+
+@pytest.mark.parametrize(
+    ("processes", "wsl", "expected"),
+    [
+        (["explorer", "Runner.Listener"], _NOTHING_RUNS, 0),
+        (["Runner.Worker", "Runner.Listener"], _NOTHING_RUNS, 1),
+        (["explorer"], _TWO_DISTRIBUTIONS, 2),
+        (["Runner.Worker", "Runner.Worker"], _TWO_DISTRIBUTIONS, 4),
+        (["Runner.Worker"], _NO_PGREP, 1),
+    ],
+)
+def test_the_jobs_on_windows_and_in_wsl_are_counted(
+    processes: list[str], wsl: str, expected: int
+) -> None:
+    """What cannot be asked counts as idle, or a PC without WSL would never be free."""
+    assert runners.count_busy(_on_a_pc(processes, wsl)) == expected
+
+
+@pytest.mark.parametrize("answer", ["", "error", "-1", "1\n2"])
+def test_an_answer_that_is_not_a_number_is_not_taken_for_idle(answer: str) -> None:
+    """The tests would start on a busy PC."""
+    with pytest.raises(NotRunError, match="cannot count"):
+        runners.count_busy(lambda _script: answer)
+
+
 def test_the_wait_ends_when_the_runners_are_idle() -> None:
     """It asks again until none of them has a job."""
     clock = _Clock()
@@ -292,12 +354,12 @@ def shared_table() -> dict[str, Any]:
 
 
 def test_the_shared_settings_need_no_pc_of_your_own(
-    shared_table: dict[str, Any],
+    clone: Path, shared_table: dict[str, Any]
 ) -> None:
     """They work for anyone, and tell nothing about the PCs of the owner."""
-    assert shared_table["run_on"] == "github"
-    with pytest.raises(NotRunError, match="host, address, user, key, host_key"):
-        ssh.Machine.from_settings(shared_table)
+    assert shared_table == {"run_on": "github", "host": "", "wait_minutes": 20}
+    with pytest.raises(NotRunError, match=r"set host in config/develop\.local\.toml"):
+        ssh.run(clone, "HEAD", "", shared_table)
 
 
 def test_a_commit_that_is_not_on_origin_is_not_sent(
@@ -309,18 +371,41 @@ def test_a_commit_that_is_not_on_origin_is_not_sent(
         pytest.fail("connected")
 
     monkeypatch.setattr(ssh, "Connection", connect)
-    given = dict.fromkeys(("host", "address", "user", "host_key"), "given")
     _git(clone, "commit", "--allow-empty", "-m", "later")
-    key = clone / ".gitattributes"
     with pytest.raises(NotRunError, match="not on a branch of origin"):
-        ssh.run(clone, "HEAD", "", shared_table | given | {"key": str(key)})
+        ssh.run(clone, "HEAD", "", shared_table | {"host": "given"})
 
 
-def test_a_missing_ssh_key_is_reported(
-    shared_table: dict[str, Any], tmp_path: Path
+def test_only_the_name_of_the_pc_is_given_and_its_key_has_to_be_known(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The message names the path, where a typo shows."""
-    given = dict.fromkeys(("host", "address", "user", "host_key"), "given")
-    key = tmp_path / "missing"
-    with pytest.raises(NotRunError, match="missing"):
-        ssh.Machine.from_settings(shared_table | given | {"key": str(key)})
+    """The rest is in ``~/.ssh/config``, which must not turn these options off."""
+    commands: list[list[str]] = []
+
+    def run(command: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    connection = ssh.Connection("my-pc")
+    connection.ask("'hello'")
+    connection.run_file("folder/remote.ps1")
+    connection.send([tmp_path / "src.tar"], "folder")
+    assert [command[-2] for command in commands[:2]] == ["my-pc", "my-pc"]
+    assert commands[2][-1] == "my-pc:folder/"
+    for command in commands:
+        assert "-i" not in command
+        assert {"StrictHostKeyChecking=yes", "BatchMode=yes"} <= set(command)
+
+
+def test_a_pc_that_does_not_answer_in_time_is_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It would keep the command waiting for good."""
+
+    def run(command: list[str], *, timeout: float, **_options: object) -> None:
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(NotRunError, match="no answer from my-pc within 60 seconds"):
+        ssh.Connection("my-pc").ask("'hello'")
