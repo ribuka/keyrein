@@ -347,14 +347,14 @@ layers:
 keyrein を入れられない PC に、全画面で接続するとき。
 
 1. リモートデスクトップ接続の「ローカル リソース」タブで、「Windows のキーの組み合わせ」を「このコンピューター」にして、接続し直す。
-2. 接続元の設定に次を足す。
+2. 接続元の設定を次のように変え、Reload Config で反映する。`settings` と `apps` がすでにあれば（既定の設定を写したものにはある）、見出しは増やさず、その中を変える。同じ見出しが 2 つあると、書き間違いになる。
 
 ```yaml
 settings:
-  pass_to_remote_desktop: false
+  pass_to_remote_desktop: false     # true の行があれば、書き換える
 
 apps:
-  - app: mstsc
+  - app: mstsc                      # ほかのアプリの項目があれば、その下に並べる
     keys:
       Alt-Tab: Alt-PageUp           # 接続先のウィンドウを切り替える、RDP のショートカット
       Alt-Shift-Tab: Alt-PageDown   # 逆の順に切り替える
