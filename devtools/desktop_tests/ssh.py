@@ -16,9 +16,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from devtools.desktop_tests import rdp_window, runners
+from devtools.desktop_tests import rdp_window
 from devtools.desktop_tests.commit import pack, require_on_origin, resolve
 from devtools.desktop_tests.outcome import NotRunError, Outcome
+from devtools.desktop_tests.runners import Runners, wait_until_idle
 from devtools.settings import LOCAL_NAME
 from keyhac.platform.win.instance import acquire_instance_lock
 
@@ -32,8 +33,7 @@ _LOCK = "keyrein-desktop-tests"
 _NO_INPUT = 10
 #: What runs on the other PC, sent with every run.
 _SENT = ("remote.ps1", "session.ps1")
-#: How long a short script may take. Without a limit, a WSL that hangs there would keep the
-#: command waiting past wait_minutes.
+#: How long a short script may take, so that a PC that hangs does not keep the command waiting.
 _ASK_SECONDS = 60
 #: These win over the settings of ssh of the user, which say where the PC is and how to get in.
 _OPTIONS = {
@@ -294,12 +294,10 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
     if lock is None:
         raise NotRunError("another run is in progress on this PC")
     connection = Connection(host, config)
-
-    def busy() -> int:
-        return runners.count_busy(connection.ask)
+    busy = Runners(host).count_busy
 
     def wait() -> None:
-        runners.wait_until_idle(busy, settings["wait_minutes"])
+        wait_until_idle(busy, settings["wait_minutes"])
 
     def attempt(remote: RemoteRun) -> int:
         code = remote.run()

@@ -3,6 +3,7 @@
 import base64
 import contextlib
 import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -13,8 +14,9 @@ from typing import Any
 
 import pytest
 
-from devtools.desktop_tests import commit, github, runners, ssh
+from devtools.desktop_tests import commit, github, ssh
 from devtools.desktop_tests.outcome import NotRunError, Outcome
+from devtools.desktop_tests.runners import Runners, wait_until_idle
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -238,89 +240,153 @@ def test_the_result_of_another_commit_is_not_taken(
         github.run(clone, "HEAD", "")
 
 
-def _on_a_pc(processes: list[str], wsl: str) -> Callable[[str], str]:
-    """Make a function that runs a script here as on a Japanese PC with other processes.
+def _github(runners: dict[str, list[str]]) -> Callable[..., str]:
+    """Make a function that answers as the GitHub CLI does.
 
     Args:
-        processes: The names of the processes of Windows.
-        wsl: The body of a PowerShell function that stands in for ``wsl.exe``.
+        runners: For each repository, its runners as ``<busy> <name>``. It can be changed
+            between two calls.
 
     Returns:
-        Takes the script and returns what it printed.
+        Takes the arguments of ``gh`` and returns what it printed.
     """
-    objects = ",".join(f"[pscustomobject]@{{Name='{name}'}}" for name in processes)
-    pc = (
-        "[Console]::OutputEncoding = [Text.Encoding]::GetEncoding(932)\n"
-        f"function Get-Process {{ @({objects}) }}\nfunction wsl.exe {{ {wsl} }}\n"
-    )
 
-    def ask(script: str) -> str:
-        encoded = base64.b64encode((pc + script).encode("utf-16-le")).decode("ascii")
-        command = ["powershell", "-NoProfile", "-EncodedCommand", encoded]
-        # The code page belongs to the console, so the script gets one of its own.
-        own = subprocess.CREATE_NO_WINDOW
-        result = subprocess.run(
-            command, check=True, capture_output=True, text=True, creationflags=own
-        )
-        return result.stdout
+    def ask(*arguments: str) -> str:
+        path = next(x for x in arguments if x.startswith(("user/", "repos/")))
+        if path.startswith("user/repos"):
+            return "\n".join(runners)
+        name = path.removeprefix("repos/").partition("/actions/runners")[0]
+        return "\n".join(runners[name])
 
     return ask
 
 
-#: Two distributions run; pgrep prints one line per process, and fails when there is none.
-_TWO_DISTRIBUTIONS = """
-$global:LASTEXITCODE = 0
-if ($args -contains '--list') { 'Ubuntu-26.04'; 'Debian'; return }
-if ($args -contains 'Ubuntu-26.04') { '101'; '102'; return }
-$global:LASTEXITCODE = 1
+@pytest.mark.parametrize(
+    ("repositories", "expected"),
+    [
+        ({}, 0),
+        ({"me/none": []}, 0),
+        ({"me/one": ["false my-pc-1"]}, 0),
+        ({"me/one": ["true my-pc"]}, 1),
+        ({"me/one": ["true MY-PC-1", "false my-pc-2", "true my-pc-3"]}, 2),
+        ({"me/one": ["true my-pc-1"], "me/none": [], "org/two": ["true my-pc_b"]}, 2),
+        ({"me/one": ["true my-pc2", "true other", "true not-my-pc"]}, 0),
+        ({"me/one": ["true my-pc の 1 番"]}, 1),
+    ],
+)
+def test_the_busy_runners_of_the_pc_are_counted_in_every_repository(
+    repositories: dict[str, list[str]], expected: int
+) -> None:
+    """A runner is known by its name, which starts with that of its PC."""
+    assert Runners("my-pc", _github(repositories)).count_busy() == expected
+
+
+def test_each_count_is_a_new_one() -> None:
+    """The wait would never end with the first answer."""
+    repositories = {"me/one": ["true my-pc-1", "true my-pc-2"], "me/none": []}
+    runners = Runners("my-pc", _github(repositories))
+    assert runners.count_busy() == 2
+    repositories["me/one"] = ["false my-pc-1", "true my-pc-2"]
+    assert runners.count_busy() == 1
+
+
+def test_no_answer_of_github_is_not_taken_for_idle() -> None:
+    """A failure on a busy PC would pass for a bug."""
+
+    def ask(*_arguments: str) -> str:
+        raise NotRunError("gh api: offline")
+
+    with pytest.raises(NotRunError, match="offline"):
+        Runners("my-pc", ask).count_busy()
+
+
+#: Stands in for the scheduled tasks of Windows, with GetTask as the body of a method in C#.
+_TASKS = """
+Add-Type -TypeDefinition @'
+public class Tasks {{
+    public int State;
+    public void Connect() {{ }}
+    public Tasks GetFolder(string path) {{ return this; }}
+    public Tasks GetTask(string name) {{ {body} }}
+}}
+'@
+function New-Object {{ [Tasks]::new() }}
+& '{script}' -Remove
+exit $LASTEXITCODE
 """
-_NOTHING_RUNS = "$global:LASTEXITCODE = -1; 'There are no running distributions.'"
-_NO_PGREP = """
-$global:LASTEXITCODE = 0
-if ($args -contains '--list') { 'docker-desktop'; return }
-$global:LASTEXITCODE = 127; 'exec: pgrep: not found'
-"""
+
+
+def _remove_a_run(
+    top: Path, body: str
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Let remote.ps1 delete the folder of a run, on a PC with other scheduled tasks.
+
+    Args:
+        top: Where to put what the other PC has in the home of the user.
+        body: What GetTask does, in C#.
+
+    Returns:
+        How remote.ps1 ended, and the folder.
+    """
+    folder = top / "runs" / "1"
+    folder.mkdir(parents=True)
+    script = folder / "remote.ps1"
+    shutil.copy(ROOT / "devtools" / "desktop_tests" / "remote.ps1", script)
+    command = _TASKS.format(body=body, script=script)
+    encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
+    powershell = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass"]
+    result = subprocess.run(
+        [*powershell, "-EncodedCommand", encoded],
+        check=False,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        # remote.ps1 changes the code page, which belongs to the console.
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    return result, folder
 
 
 @pytest.mark.parametrize(
-    ("processes", "wsl", "expected"),
+    "body",
     [
-        (["explorer", "Runner.Listener"], _NOTHING_RUNS, 0),
-        (["Runner.Worker", "Runner.Listener"], _NOTHING_RUNS, 1),
-        (["explorer"], _TWO_DISTRIBUTIONS, 2),
-        (["Runner.Worker", "Runner.Worker"], _TWO_DISTRIBUTIONS, 4),
-        (["Runner.Worker"], _NO_PGREP, 1),
+        "throw new System.IO.FileNotFoundException();",
+        "return new Tasks { State = 3 };",
     ],
+    ids=["no task", "ready"],
 )
-def test_the_jobs_on_windows_and_in_wsl_are_counted(
-    processes: list[str], wsl: str, expected: int
-) -> None:
-    """What cannot be asked counts as idle, or a PC without WSL would never be free."""
-    assert runners.count_busy(_on_a_pc(processes, wsl)) == expected
+def test_the_folder_of_a_run_that_ended_is_deleted(tmp_path: Path, body: str) -> None:
+    """Before the first run there is no task."""
+    result, folder = _remove_a_run(tmp_path, body)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not folder.exists()
 
 
-def test_a_distribution_with_a_japanese_name_is_asked() -> None:
-    """WSL writes the names in UTF-8, which is not the code page of a Japanese Windows."""
-    write = "import sys; sys.stdout.buffer.write('開発用'.encode())"
-    wsl = f"""
-    if ($args -contains '--list') {{ & '{sys.executable}' -c "{write}"; return }}
-    if ($args -contains '開発用') {{ '101' }}
-    """
-    assert runners.count_busy(_on_a_pc([], wsl)) == 1
+@pytest.mark.parametrize("state", [2, 4], ids=["queued", "running"])
+def test_the_folder_of_a_run_in_progress_stays(tmp_path: Path, state: int) -> None:
+    """The task goes on when the connection breaks."""
+    body = f"return new Tasks {{ State = {state} }};"
+    result, folder = _remove_a_run(tmp_path, body)
+    assert result.returncode == 2
+    assert "another run is in progress" in result.stdout
+    assert folder.exists()
 
 
-@pytest.mark.parametrize("answer", ["", "error", "-1", "1\n2"])
-def test_an_answer_that_is_not_a_number_is_not_taken_for_idle(answer: str) -> None:
-    """The tests would start on a busy PC."""
-    with pytest.raises(NotRunError, match="cannot count"):
-        runners.count_busy(lambda _script: answer)
+def test_a_task_that_cannot_be_read_is_not_taken_for_none(tmp_path: Path) -> None:
+    """Windows refuses to show that of another user, whose run may be in progress."""
+    body = 'throw new System.UnauthorizedAccessException("refused");'
+    result, folder = _remove_a_run(tmp_path, body)
+    assert result.returncode == 2
+    assert "another user may have made" in result.stdout
+    assert "refused" in result.stdout
+    assert folder.exists()
 
 
 def test_the_wait_ends_when_the_runners_are_idle() -> None:
     """It asks again until none of them has a job."""
     clock = _Clock()
     busy = _sequence(8, 1, 0)
-    runners.wait_until_idle(busy, 20, lambda: clock.now, clock.sleep)
+    wait_until_idle(busy, 20, lambda: clock.now, clock.sleep)
     assert 0 < clock.now < 20 * 60
 
 
@@ -328,7 +394,7 @@ def test_the_wait_ends_when_the_time_is_up() -> None:
     """The runners may be busy for hours."""
     clock = _Clock()
     with pytest.raises(NotRunError, match="3 runners are still busy after 20"):
-        runners.wait_until_idle(lambda: 3, 20, lambda: clock.now, clock.sleep)
+        wait_until_idle(lambda: 3, 20, lambda: clock.now, clock.sleep)
     assert clock.now == 20 * 60
 
 
@@ -526,12 +592,12 @@ def test_the_tests_start_while_the_pc_is_busy(
     # Another name than that of a real run, which may be in progress on this PC.
     monkeypatch.setattr(ssh, "_LOCK", f"keyrein-test-{tmp_path.name}")
     monkeypatch.setattr(ssh.rdp_window, "shown", contextlib.nullcontext)
-    monkeypatch.setattr(runners, "count_busy", lambda _ask: 8)
+    monkeypatch.setattr(Runners, "count_busy", lambda _self: 8)
 
     def wait(*_arguments: object) -> None:
         pytest.fail("waited")
 
-    monkeypatch.setattr(runners, "wait_until_idle", wait)
+    monkeypatch.setattr(ssh, "wait_until_idle", wait)
     pc = _Pc()
     monkeypatch.setattr(ssh, "Connection", lambda *_arguments: pc)
     outcome = ssh.run(clone, "HEAD", "", shared_table | {"host": "my-pc"})

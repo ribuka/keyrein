@@ -1,48 +1,76 @@
 """Waits for the runners of GitHub Actions that share the PC of the desktop tests."""
 
+import re
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from functools import cached_property
 
+from devtools.desktop_tests.gh import gh
 from devtools.desktop_tests.outcome import NotRunError
 
 _POLL_SECONDS = 30
-#: Counts the process that a runner has only while it does a job, on Windows and in each WSL
-#: distribution that is running. A distribution that cannot be asked counts as idle: a PC
-#: without WSL, or without pgrep in it, would otherwise never be free.
-_COUNT = """
-$ProgressPreference = 'SilentlyContinue'
-# Names of distributions in any script; without the mark that UTF8 itself puts in front.
-[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-$env:WSL_UTF8 = 1
-$count = @(Get-Process -ErrorAction Stop | Where-Object Name -eq 'Runner.Worker').Count
-if (Get-Command wsl.exe -ErrorAction SilentlyContinue) {
-    $running = @(wsl.exe --list --running --quiet)
-    if ($LASTEXITCODE -ne 0) { $running = @() }
-    foreach ($name in $running | Where-Object { $_.Trim() }) {
-        $found = wsl.exe --distribution $name.Trim() --exec pgrep -x Runner.Worker
-        $count += @($found | Where-Object { $_ -match '^[0-9]+$' }).Count
-    }
-}
-"$count"
-"""
+#: How many repositories are asked at the same time.
+_AT_ONCE = 8
+#: GitHub tells only an administrator of a repository about its runners.
+_ADMINISTERED = ".[] | select(.permissions.admin and (.archived | not)) | .full_name"
+_NAME_AND_BUSY = r'.runners[] | "\(.busy) \(.name)"'
 
 
-def count_busy(ask: Callable[[str], str]) -> int:
-    """Ask the PC how many runners on it have a job, whichever repository they serve.
+class Runners:
+    """The runners on one PC, as GitHub knows them.
 
-    Args:
-        ask: Runs a PowerShell script on the PC and returns what it printed.
-
-    Returns:
-        The number.
-
-    Raises:
-        NotRunError: When the answer is not a number.
+    The PC itself is not asked: the user of the tests there may not see the processes of
+    the user whose WSL holds the runners.
     """
-    answer = ask(_COUNT).strip()
-    if not answer.isdecimal():
-        raise NotRunError(f"cannot count the busy runners: {answer!r}")
-    return int(answer)
+
+    def __init__(self, host: str, ask: Callable[..., str] = gh) -> None:
+        """Prepare to ask; nothing connects yet.
+
+        Args:
+            host: The computer name. A runner belongs to the PC when its name is this one,
+                alone or with something like ``-1`` after it.
+            ask: Runs the GitHub CLI.
+        """
+        self._on_the_pc = re.compile(rf"{re.escape(host)}(?![a-z0-9])", re.IGNORECASE)
+        self._ask = ask
+
+    def count_busy(self) -> int:
+        """Ask GitHub how many of them have a job.
+
+        The first time, this looks through every repository that the user administers;
+        after that, only through those that have a runner on the PC.
+
+        Returns:
+            The number.
+
+        Raises:
+            NotRunError: When GitHub does not say.
+        """
+        return sum(sum(self._busy(name)) for name in self._repositories)
+
+    @cached_property
+    def _repositories(self) -> list[str]:
+        """Find the repositories that have a runner on the PC."""
+        path = "user/repos?per_page=100"
+        names = self._ask("api", "--paginate", path, "--jq", _ADMINISTERED).split()
+        with ThreadPoolExecutor(_AT_ONCE) as pool:
+            found = pool.map(self._busy, names)
+            return [name for name, runners in zip(names, found, strict=True) if runners]
+
+    def _busy(self, repository: str) -> list[bool]:
+        """Ask for the runners on the PC that serve a repository.
+
+        Args:
+            repository: Its owner and name.
+
+        Returns:
+            For each of them, whether it has a job.
+        """
+        path = f"repos/{repository}/actions/runners?per_page=100"
+        lines = self._ask("api", "--paginate", path, "--jq", _NAME_AND_BUSY)
+        runners = (line.split(" ", 1) for line in lines.splitlines())
+        return [busy == "true" for busy, name in runners if self._on_the_pc.match(name)]
 
 
 def wait_until_idle(

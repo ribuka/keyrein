@@ -12,7 +12,18 @@ $run = $PSScriptRoot
 $root = Split-Path (Split-Path $run)
 $task = 'keyrein-desktop-tests'
 
-function Test-TaskBusy { (Get-ScheduledTask $task -ErrorAction SilentlyContinue).State -in 'Running', 'Queued' }
+# The cmdlets for scheduled tasks refuse a user without the rights of an administrator over SSH,
+# and Get-ScheduledTask hides the task of another user. This interface does neither.
+$service = New-Object -ComObject Schedule.Service
+$service.Connect()
+$tasks = $service.GetFolder('\')
+
+function Test-TaskBusy {
+    try { $state = $tasks.GetTask($task).State }
+    catch [IO.FileNotFoundException] { return $false }  # There is no such task.
+    catch { throw "cannot read the scheduled task $task, which another user may have made: $_" }
+    $state -in 2, 4  # queued, running
+}
 
 # One run at a time, from whichever PC. Windows closes the file however this process ends. The
 # task goes on when the connection breaks, so it is checked as well.
@@ -39,12 +50,19 @@ if (!$session) { "the session of $env:USERNAME is not connected"; exit 2 }
 Copy-Item "$run\session.ps1" "$root\session.ps1" -ErrorAction Stop
 Set-Content "$root\current.txt" (Split-Path $run -Leaf) -ErrorAction Stop
 Remove-Item "$run\result.txt", "$run\pytest.log" -ErrorAction SilentlyContinue
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$root\session.ps1`""
-$principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -MultipleInstances IgnoreNew
-Register-ScheduledTask $task -Action $action -Principal $principal -Settings $settings -Force -ErrorAction Stop `
-    -Description 'Desktop tests of keyrein. No trigger: started over SSH by devtools/desktop_tests.' | Out-Null
-Start-ScheduledTask $task -ErrorAction Stop
+$definition = $service.NewTask(0)
+$definition.RegistrationInfo.Description = 'Desktop tests of keyrein. No trigger: started over SSH by devtools/desktop_tests.'
+$interactive = 3  # in the signed-in session of the user
+$definition.Principal.LogonType = $interactive
+$definition.Principal.RunLevel = 0  # without the rights of an administrator
+$definition.Settings.ExecutionTimeLimit = 'PT20M'
+$definition.Settings.MultipleInstances = 2  # ignore a new one
+$action = $definition.Actions.Create(0)  # start a program
+$action.Path = 'powershell.exe'
+$action.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$root\session.ps1`""
+$createOrUpdate = 6
+[void]$tasks.RegisterTaskDefinition($task, $definition, $createOrUpdate, $null, $null, $interactive)
+[void]$tasks.GetTask($task).Run($null)
 
 $end = (Get-Date).AddMinutes(8)
 while (!(Test-Path "$run\result.txt") -and (Get-Date) -lt $end) { Start-Sleep 1 }
