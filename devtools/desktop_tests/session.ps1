@@ -13,6 +13,9 @@ Add-Type -Namespace Win -Name Input -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
 '@
 Add-Type -AssemblyName System.Windows.Forms
+# Only that of this session: another user may be signed in too, and theirs cannot be stopped.
+$session = (Get-Process -Id $PID).SessionId
+function Get-Rdpclip { Get-Process rdpclip -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session }
 $behind = New-Object Windows.Forms.Form -Property @{ Text = 'keyrein desktop tests'; Width = 400; Height = 100 }
 $clip = $false
 try {
@@ -28,11 +31,12 @@ try {
     [Windows.Forms.Application]::DoEvents()
     if (![Win.Input]::SetCursorPos($point -band 0xffffffffL, $point -shr 32)) { throw 'the pointer cannot be moved: a window of an administrator is in front' }
     # rdpclip shares the clipboard with the PC at the other end of Remote Desktop; the tests replace it.
-    if (Get-Process rdpclip -ErrorAction SilentlyContinue) {
+    $running = Get-Rdpclip
+    if ($running) {
         $clip = $true
-        Stop-Process -Name rdpclip -Force -ErrorAction Stop
-        Wait-Process -Name rdpclip -Timeout 10 -ErrorAction SilentlyContinue
-        if (Get-Process rdpclip -ErrorAction SilentlyContinue) { throw 'rdpclip does not stop' }
+        $running | Stop-Process -Force -ErrorAction Stop
+        $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+        if (Get-Rdpclip) { throw 'rdpclip does not stop' }
     }
     $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
     [void]$tests.Handle  # ExitCode stays empty without it

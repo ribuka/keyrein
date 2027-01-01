@@ -22,4 +22,6 @@ run_on = "github"
 host = ""
 # When the tests fail while GitHub Actions runs jobs on that PC, they run once more after the
 # jobs have ended. This is how long to wait for that at most.
+# GitHub is asked for the jobs, with the GitHub CLI (gh). It counts the runners whose name starts
+# with the computer name above, in the repositories that you administer.
 wait_minutes = 20
