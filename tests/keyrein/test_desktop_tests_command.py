@@ -439,9 +439,50 @@ def test_the_wait_ends_when_the_runners_are_idle() -> None:
 def test_the_wait_ends_when_the_time_is_up() -> None:
     """The runners may be busy for hours."""
     clock = _Clock()
-    with pytest.raises(NotRunError, match="3 runners are still busy after 20"):
+    with pytest.raises(NotRunError, match="still busy after 20"):
         wait_until_idle(lambda: 3, 20, lambda: clock.now, clock.sleep)
     assert clock.now == 20 * 60
+
+
+def _slow_answers(
+    clock: _Clock, *answers: int
+) -> tuple[Callable[[], int], list[float]]:
+    """Make a count of the busy runners that takes 20 seconds.
+
+    Args:
+        clock: Moves on with each count.
+        *answers: What the counts give.
+
+    Returns:
+        The function, and a list that gets the time at which each count starts.
+    """
+    starts: list[float] = []
+    answer = _sequence(*answers)
+
+    def busy() -> int:
+        starts.append(clock.now)
+        clock.now += 20
+        return answer()
+
+    return busy, starts
+
+
+def test_no_count_starts_after_the_time_is_up() -> None:
+    """The pause between two counts can end after it."""
+    clock = _Clock()
+    busy, starts = _slow_answers(clock, 1, 1)
+    with pytest.raises(NotRunError, match="still busy after 1 "):
+        wait_until_idle(busy, 1, lambda: clock.now, clock.sleep)
+    assert starts == [0, 50]
+
+
+def test_an_answer_that_comes_after_the_time_is_up_still_counts() -> None:
+    """The PC is idle, so there is no reason to give up."""
+    clock = _Clock()
+    busy, starts = _slow_answers(clock, 1, 0)
+    wait_until_idle(busy, 1, lambda: clock.now, clock.sleep)
+    assert starts == [0, 50]
+    assert clock.now == 70
 
 
 @pytest.mark.parametrize(

@@ -102,7 +102,7 @@ def wait_until_idle(
 
     Args:
         busy: Counts the runners that have one.
-        minutes: How long to wait at most.
+        minutes: How long to go on asking. An answer may come a little later.
         clock: Tells the time in seconds.
         sleep: Waits for some seconds.
 
@@ -110,8 +110,10 @@ def wait_until_idle(
         NotRunError: When some still have one after that time.
     """
     end = clock() + minutes * 60
-    while count := busy():
-        if clock() >= end:
-            raise NotRunError(f"{count} runners are still busy after {minutes} minutes")
+    while clock() < end:
+        count = busy()
+        if not count:
+            return
         print(f"waiting: {count} runners are busy", flush=True)
-        sleep(_POLL_SECONDS)
+        sleep(min(_POLL_SECONDS, max(0, end - clock())))
+    raise NotRunError(f"runners are still busy after {minutes} minutes")
