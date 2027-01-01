@@ -439,16 +439,18 @@ class TestUIAPatternsAgainstNotepad:
             # A Notepad just started can take longer than the product's
             # 250 ms UIA cap to answer, on a VM on a loaded host above all;
             # that is the host's load, not what this test is about, so the
-            # walk is tried again until Notepad answers.
+            # walk is tried again until Notepad answers. Its window can also be
+            # up before the editable element is in it.
             deadline = time.monotonic() + 15
             while True:
                 try:
                     found = walk(UIElement.from_hwnd(window.hwnd))
-                    break
+                    if found is not None or time.monotonic() > deadline:
+                        break
                 except Unresponsive:
                     if time.monotonic() > deadline:
                         raise
-                    time.sleep(0.5)
+                time.sleep(0.5)
             if found is None:
                 pytest.skip("no editable element found in Notepad")
             yield window, found

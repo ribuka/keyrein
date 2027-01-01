@@ -311,7 +311,6 @@ def run(repository: Path, ref: str, tests: str, settings: Mapping[str, Any]) -> 
     try:
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
-            wait()
             remote = RemoteRun(connection)
             try:
                 remote.send(repository, commit, tests, folder)

@@ -1,6 +1,7 @@
 """The command that runs the desktop tests elsewhere (``devtools/desktop_tests/``)."""
 
 import base64
+import contextlib
 import json
 import subprocess
 import sys
@@ -478,6 +479,67 @@ def test_nothing_is_sent_to_a_pc_without_an_entry(
     monkeypatch.setattr(ssh, "Connection", connect)
     with pytest.raises(NotRunError, match="no Host my-pc in"):
         ssh.run(clone, "HEAD", "", shared_table | {"host": "my-pc"})
+
+
+class _Pc:
+    """Stands in for the connection to a PC where the tests pass."""
+
+    def __init__(self, *_arguments: object) -> None:
+        """Connect to nothing."""
+        self.ran: list[str] = []
+
+    def ask(self, _script: str) -> str:
+        """Answer that uv is there.
+
+        Returns:
+            What the script would print.
+        """
+        return "uv=True"
+
+    def send(self, _files: list[Path], _folder: str) -> None:
+        """Take the files."""
+
+    def run_file(self, path: str) -> int:
+        """Note the file.
+
+        Args:
+            path: The file and its arguments.
+
+        Returns:
+            The exit code of tests that pass.
+        """
+        self.ran.append(path)
+        return 0
+
+
+def test_the_tests_start_while_the_pc_is_busy(
+    clone: Path,
+    shared_table: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Only a failure is worth waiting for the jobs to end."""
+    config = tmp_path / ".ssh" / "config"
+    config.parent.mkdir()
+    config.write_text("Host my-pc\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    # Another name than that of a real run, which may be in progress on this PC.
+    monkeypatch.setattr(ssh, "_LOCK", f"keyrein-test-{tmp_path.name}")
+    monkeypatch.setattr(ssh.rdp_window, "shown", contextlib.nullcontext)
+    monkeypatch.setattr(runners, "count_busy", lambda _ask: 8)
+
+    def wait(*_arguments: object) -> None:
+        pytest.fail("waited")
+
+    monkeypatch.setattr(runners, "wait_until_idle", wait)
+    pc = _Pc()
+    monkeypatch.setattr(ssh, "Connection", lambda *_arguments: pc)
+    outcome = ssh.run(clone, "HEAD", "", shared_table | {"host": "my-pc"})
+    assert outcome == Outcome.PASSED
+    assert [path.split("/")[-1] for path in pc.ran] == [
+        "remote.ps1",
+        "remote.ps1 -Remove",
+    ]
 
 
 def test_only_the_name_of_the_pc_is_given_and_its_key_has_to_be_known(
