@@ -20,5 +20,6 @@ run_on = "github"
 # Its SSH host key has to be in ~/.ssh/known_hosts. To put it there, connect once by hand:
 #   ssh <computer name>
 host = ""
-# The tests wait until no job of GitHub Actions runs on that PC, for at most this long.
+# When the tests fail while GitHub Actions runs jobs on that PC, they run once more after the
+# jobs have ended. This is how long to wait for that at most.
 wait_minutes = 20
