@@ -7,14 +7,17 @@ from types import SimpleNamespace
 
 import pytest
 
+from keyhac import __version__
 from keyhac import main as main_module
 from keyhac.core.keymap import Keymap
 from keyhac.platform.fake import FakeFocusProvider, FakeInputHook
 from keyhac.platform.win.instance import acquire_instance_lock
 from keyhac.ui.console import ConsoleWindow
-from keyrein.identity import DEV, EVERYDAY
+from keyrein.identity import DEV, EVERYDAY, Edition
 from keyrein.stand_aside import StandAside, mutex_exists
 from tests.keyrein.conftest import MutexHolder, UnchangedClipboard
+
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG = """
 def configure(keymap):
@@ -357,3 +360,26 @@ def test_the_dev_keyrein_looks_different_from_the_everyday_one(
     assert seen["keyrein"][1] != seen["keyrein (dev)"][1]
     assert seen["keyrein"][2] == "Quit keyrein"
     assert seen["keyrein (dev)"][2] == "Quit keyrein (dev)"
+
+
+@pytest.mark.parametrize(
+    ("edition", "name"), [(EVERYDAY, "keyrein"), (DEV, "keyrein (dev)")]
+)
+def test_the_tray_menu_tells_the_version_above_quit(
+    everyday: Everyday, run_console: Callable[..., None], edition: Edition, name: str
+) -> None:
+    """The console's first line tells it too, but a long log pushes that line out."""
+    seen: list[tuple[str, bool]] = []
+
+    def look(console: ConsoleWindow) -> None:
+        """Note the last two items, and whether each can be chosen."""
+        console._on_pump_tick()
+        _title, menu, _tooltip, _image = console.backend.tray_calls[-1]
+        seen.extend((item.label, item.is_enabled()) for item in menu.items[-2:])
+
+    run_console(everyday, look, edition)
+    own = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    assert seen == [
+        (f"{name} {own} (Keyhac {__version__})", False),
+        (f"Quit {name}", True),
+    ]

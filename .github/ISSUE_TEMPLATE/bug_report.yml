@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: keyrein の版
-      description: コンソールの 1 行目（トレイのメニューの Open Console で開く）
+      description: トレイのメニューの、Quit のすぐ上の行
       placeholder: "keyrein 0.1.0 (Keyhac 2.10.1)"
     validations:
       required: true

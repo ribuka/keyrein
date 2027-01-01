@@ -7,11 +7,13 @@ import pytest
 from puikit import THEME_GUI, Panel
 from puikit.backends.memory_backend import MemoryBackend
 
+from keyhac import __version__
 from keyhac.core import log
 from keyhac.core.settings import Settings
 from keyhac.ui import appearance, console as console_module, tray
 from keyhac.ui.appearance import Appearance
 from keyhac.ui.console import ConsoleWindow
+from keyrein.identity import version_text
 
 
 class _Backend(MemoryBackend):
@@ -188,7 +190,8 @@ def test_the_tray_menu_chooses_and_ticks(console, monkeypatch):
     top = [getattr(item, "label", "-") for item in menu.items]
     assert top == ["Open Console", "Edit Config", "Reload Config", "-",
                    "Keyboard Hook", "-",
-                   "Appearance", "Advanced", "-", "Quit keyrein"]
+                   "Appearance", "Advanced", "-",
+                   version_text(__version__), "Quit keyrein"]
     entries = {getattr(item, "label", "-"): item for item in menu.items}
 
     rows = entries["Appearance"].submenu.items

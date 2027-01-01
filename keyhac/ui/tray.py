@@ -9,10 +9,11 @@ from pathlib import Path
 
 from puikit import Menu, MenuItem, SEPARATOR
 
+from keyhac import __version__
 from keyhac.core import log
 from keyhac.ui.appearance import FONT_SIZES, THEMES
 from keyrein.features import AI_INTEGRATION
-from keyrein.identity import APP_NAME, DEV, EVERYDAY, REPOSITORY_URL
+from keyrein.identity import APP_NAME, DEV, EVERYDAY, REPOSITORY_URL, version_text
 
 logger = log.getLogger("Tray")
 
@@ -155,6 +156,9 @@ def install_tray(console, keymap, hook, edition=EVERYDAY,
                      checked=lambda: memory_reports.tracking),
         )),
         SEPARATOR,
+        # The console heads its log with the same line, which scrolls out of
+        # the buffer in a long run; here it can always be read.
+        MenuItem(version_text(__version__, edition.name), enabled=False),
         MenuItem(f"Quit {edition.name}", on_select=console.backend.quit),
     )
     indicator = _TrayIndicator(console, items, edition, stands_aside)
