@@ -36,9 +36,7 @@ def gh(*arguments: str, seconds: float | None = None) -> str:
         output, error = process.communicate(timeout=seconds)
     except subprocess.TimeoutExpired as expired:
         _end(process)
-        raise NotRunError(
-            f"{called}: no answer within {seconds:.0f} seconds"
-        ) from expired
+        raise NotRunError(f"{called}: no answer within {seconds} seconds") from expired
     if process.returncode:
         raise NotRunError(f"{called}: {error.strip()}")
     return output.strip()

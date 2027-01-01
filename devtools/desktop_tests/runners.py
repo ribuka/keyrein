@@ -1,6 +1,5 @@
 """Waits for the runners of GitHub Actions that share the PC of the desktop tests."""
 
-import math
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -38,28 +37,19 @@ class Runners:
         self._host = host.lower()
         self._ask = ask
 
-    def count_busy(self, seconds: float = math.inf) -> int:
+    def count_busy(self) -> int:
         """Ask GitHub how many of them have a job.
 
         The first time, this looks through every repository that the user administers;
         after that, only through those that have a runner on the PC.
 
-        Args:
-            seconds: How long the answers may take together, apart from the search of the
-                first time.
-
         Returns:
             The number.
 
         Raises:
-            NotRunError: When GitHub does not say, or not in time.
+            NotRunError: When GitHub does not say.
         """
-        repositories = self._repositories
-        end = time.monotonic() + seconds
-        return sum(
-            sum(self._busy(name, max(0, end - time.monotonic())))
-            for name in repositories
-        )
+        return sum(sum(self._busy(name)) for name in self._repositories)
 
     @cached_property
     def _repositories(self) -> list[str]:
@@ -69,46 +59,41 @@ class Runners:
             found = pool.map(self._busy, names)
             return [name for name, runners in zip(names, found, strict=True) if runners]
 
-    def _busy(self, repository: str, seconds: float = math.inf) -> list[bool]:
+    def _busy(self, repository: str) -> list[bool]:
         """Ask for the runners on the PC that serve a repository.
 
         Args:
             repository: Its owner and name.
-            seconds: How long the answer may take, if that is less than usual.
 
         Returns:
             For each of them, whether it has a job.
         """
         path = f"repos/{repository}/actions/runners?per_page=100"
-        runners = (
-            line.split(" ", 1) for line in self._lines(path, _NAME_AND_BUSY, seconds)
-        )
+        runners = (line.split(" ", 1) for line in self._lines(path, _NAME_AND_BUSY))
         return [
             busy == "true"
             for busy, name in runners
             if name.lower().startswith(self._host)
         ]
 
-    def _lines(self, path: str, query: str, seconds: float = math.inf) -> list[str]:
+    def _lines(self, path: str, query: str) -> list[str]:
         """Ask GitHub for all pages of something.
 
         Args:
             path: What to ask for.
             query: Turns the answer into lines, in the language of jq.
-            seconds: How long the answer may take, if that is less than usual.
 
         Returns:
             The lines.
         """
         answer = self._ask(
-            *("api", "--paginate", path, "--jq", query),
-            seconds=min(seconds, _ASK_SECONDS),
+            *("api", "--paginate", path, "--jq", query), seconds=_ASK_SECONDS
         )
         return answer.splitlines()
 
 
 def wait_until_idle(
-    busy: Callable[[float], int],
+    busy: Callable[[], int],
     minutes: int,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
@@ -116,7 +101,7 @@ def wait_until_idle(
     """Return once no runner has a job.
 
     Args:
-        busy: Counts the runners that have one, within the seconds it is given.
+        busy: Counts the runners that have one.
         minutes: How long to wait at most.
         clock: Tells the time in seconds.
         sleep: Waits for some seconds.
@@ -125,10 +110,8 @@ def wait_until_idle(
         NotRunError: When some still have one after that time.
     """
     end = clock() + minutes * 60
-    while (left := end - clock()) > 0:
-        count = busy(left)
-        if not count:
-            return
+    while count := busy():
+        if clock() >= end:
+            raise NotRunError(f"{count} runners are still busy after {minutes} minutes")
         print(f"waiting: {count} runners are busy", flush=True)
-        sleep(min(_POLL_SECONDS, max(0, end - clock())))
-    raise NotRunError(f"runners are still busy after {minutes} minutes")
+        sleep(_POLL_SECONDS)

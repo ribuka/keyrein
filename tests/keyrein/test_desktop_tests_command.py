@@ -432,46 +432,16 @@ def test_the_wait_ends_when_the_runners_are_idle() -> None:
     """It asks again until none of them has a job."""
     clock = _Clock()
     busy = _sequence(8, 1, 0)
-    wait_until_idle(lambda _seconds: busy(), 20, lambda: clock.now, clock.sleep)
+    wait_until_idle(busy, 20, lambda: clock.now, clock.sleep)
     assert 0 < clock.now < 20 * 60
 
 
 def test_the_wait_ends_when_the_time_is_up() -> None:
     """The runners may be busy for hours."""
     clock = _Clock()
-    with pytest.raises(NotRunError, match="still busy after 20"):
-        wait_until_idle(lambda _seconds: 3, 20, lambda: clock.now, clock.sleep)
+    with pytest.raises(NotRunError, match="3 runners are still busy after 20"):
+        wait_until_idle(lambda: 3, 20, lambda: clock.now, clock.sleep)
     assert clock.now == 20 * 60
-
-
-def test_an_answer_may_take_only_the_time_that_is_left() -> None:
-    """An idle PC after the time is up would start the tests once more."""
-    clock = _Clock()
-    left: list[float] = []
-
-    def busy(seconds: float) -> int:
-        left.append(seconds)
-        clock.now += 20
-        return 1
-
-    with pytest.raises(NotRunError, match="still busy after 1 "):
-        wait_until_idle(busy, 1, lambda: clock.now, clock.sleep)
-    assert left == [60, 10]
-
-
-def test_the_time_that_is_left_reaches_the_github_cli() -> None:
-    """Without a limit from the caller, each answer has one of its own."""
-    limits: list[float] = []
-
-    def ask(*arguments: str, seconds: float) -> str:
-        limits.append(seconds)
-        return "me/one" if arguments[2].startswith("user/") else "true my-pc"
-
-    runners = Runners("my-pc", ask)
-    runners.count_busy()
-    usual = limits[-1]
-    runners.count_busy(5)
-    assert 0 < limits[-1] <= 5 < usual < 60
 
 
 @pytest.mark.parametrize(
