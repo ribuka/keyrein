@@ -1,6 +1,5 @@
 """Waits for the runners of GitHub Actions that share the PC of the desktop tests."""
 
-import re
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +11,9 @@ from devtools.desktop_tests.outcome import NotRunError
 _POLL_SECONDS = 30
 #: How many repositories are asked at the same time.
 _AT_ONCE = 8
+#: How long one answer of GitHub may take. Without a limit, a connection that broke would keep
+#: the command waiting past wait_minutes.
+_ASK_SECONDS = 30
 #: GitHub tells only an administrator of a repository about its runners.
 _ADMINISTERED = ".[] | select(.permissions.admin and (.archived | not)) | .full_name"
 _NAME_AND_BUSY = r'.runners[] | "\(.busy) \(.name)"'
@@ -28,11 +30,11 @@ class Runners:
         """Prepare to ask; nothing connects yet.
 
         Args:
-            host: The computer name. A runner belongs to the PC when its name is this one,
-                alone or with something like ``-1`` after it.
+            host: The computer name. A runner belongs to the PC when its name starts with
+                this one.
             ask: Runs the GitHub CLI.
         """
-        self._on_the_pc = re.compile(rf"{re.escape(host)}(?![a-z0-9])", re.IGNORECASE)
+        self._host = host.lower()
         self._ask = ask
 
     def count_busy(self) -> int:
@@ -52,8 +54,7 @@ class Runners:
     @cached_property
     def _repositories(self) -> list[str]:
         """Find the repositories that have a runner on the PC."""
-        path = "user/repos?per_page=100"
-        names = self._ask("api", "--paginate", path, "--jq", _ADMINISTERED).split()
+        names = self._lines("user/repos?per_page=100", _ADMINISTERED)
         with ThreadPoolExecutor(_AT_ONCE) as pool:
             found = pool.map(self._busy, names)
             return [name for name, runners in zip(names, found, strict=True) if runners]
@@ -68,9 +69,27 @@ class Runners:
             For each of them, whether it has a job.
         """
         path = f"repos/{repository}/actions/runners?per_page=100"
-        lines = self._ask("api", "--paginate", path, "--jq", _NAME_AND_BUSY)
-        runners = (line.split(" ", 1) for line in lines.splitlines())
-        return [busy == "true" for busy, name in runners if self._on_the_pc.match(name)]
+        runners = (line.split(" ", 1) for line in self._lines(path, _NAME_AND_BUSY))
+        return [
+            busy == "true"
+            for busy, name in runners
+            if name.lower().startswith(self._host)
+        ]
+
+    def _lines(self, path: str, query: str) -> list[str]:
+        """Ask GitHub for all pages of something.
+
+        Args:
+            path: What to ask for.
+            query: Turns the answer into lines, in the language of jq.
+
+        Returns:
+            The lines.
+        """
+        answer = self._ask(
+            *("api", "--paginate", path, "--jq", query), seconds=_ASK_SECONDS
+        )
+        return answer.splitlines()
 
 
 def wait_until_idle(

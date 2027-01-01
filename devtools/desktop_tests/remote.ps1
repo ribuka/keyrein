@@ -25,10 +25,12 @@ function Test-TaskBusy {
     $state -in 2, 4  # queued, running
 }
 
-# One run at a time, from whichever PC. Windows closes the file however this process ends. The
-# task goes on when the connection breaks, so it is checked as well.
-try { $lock = [IO.File]::Open("$root\lock", 'OpenOrCreate', 'ReadWrite', 'None') } catch { $lock = $null }
-if (!$lock -or (Test-TaskBusy)) { "another run is in progress on $env:COMPUTERNAME"; exit 2 }
+# One run at a time, from whichever PC and as whichever user. Windows drops the mutex however this
+# process ends. The task goes on when the connection breaks, so it is checked as well.
+$first = $false
+try { $lock = [Threading.Mutex]::new($false, "Global\$task", [ref]$first) }
+catch [UnauthorizedAccessException] { }  # It is there, and belongs to another user.
+if (!$first -or (Test-TaskBusy)) { "another run is in progress on $env:COMPUTERNAME"; exit 2 }
 if ($Remove) { Remove-Item $run -Recurse -Force; exit 0 }
 
 # Left behind by runs whose connection broke.

@@ -3,11 +3,13 @@
 import base64
 import contextlib
 import json
-import shutil
+import os
 import subprocess
 import sys
 import tarfile
+import time
 import tomllib
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,7 @@ from typing import Any
 import pytest
 
 from devtools.desktop_tests import commit, github, ssh
+from devtools.desktop_tests.gh import gh
 from devtools.desktop_tests.outcome import NotRunError, Outcome
 from devtools.desktop_tests.runners import Runners, wait_until_idle
 
@@ -251,7 +254,7 @@ def _github(runners: dict[str, list[str]]) -> Callable[..., str]:
         Takes the arguments of ``gh`` and returns what it printed.
     """
 
-    def ask(*arguments: str) -> str:
+    def ask(*arguments: str, **_options: object) -> str:
         path = next(x for x in arguments if x.startswith(("user/", "repos/")))
         if path.startswith("user/repos"):
             return "\n".join(runners)
@@ -270,7 +273,8 @@ def _github(runners: dict[str, list[str]]) -> Callable[..., str]:
         ({"me/one": ["true my-pc"]}, 1),
         ({"me/one": ["true MY-PC-1", "false my-pc-2", "true my-pc-3"]}, 2),
         ({"me/one": ["true my-pc-1"], "me/none": [], "org/two": ["true my-pc_b"]}, 2),
-        ({"me/one": ["true my-pc2", "true other", "true not-my-pc"]}, 0),
+        ({"me/one": ["true my-pc01"]}, 1),
+        ({"me/one": ["true other", "true not-my-pc", "true my-p"]}, 0),
         ({"me/one": ["true my-pc の 1 番"]}, 1),
     ],
 )
@@ -293,11 +297,24 @@ def test_each_count_is_a_new_one() -> None:
 def test_no_answer_of_github_is_not_taken_for_idle() -> None:
     """A failure on a busy PC would pass for a bug."""
 
-    def ask(*_arguments: str) -> str:
+    def ask(*_arguments: str, **_options: object) -> str:
         raise NotRunError("gh api: offline")
 
     with pytest.raises(NotRunError, match="offline"):
         Runners("my-pc", ask).count_busy()
+
+
+def test_a_github_cli_that_does_not_answer_is_ended(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It can be a gh.cmd, whose child would keep the output open."""
+    sleep = f'@"{sys.executable}" -c "import time; time.sleep(60)"\n'
+    (tmp_path / "gh.cmd").write_text(sleep, encoding="utf-8")
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    start = time.monotonic()
+    with pytest.raises(NotRunError, match="gh api user: no answer within 1 seconds"):
+        gh("api", "user", seconds=1)
+    assert time.monotonic() - start < 30
 
 
 #: Stands in for the scheduled tasks of Windows, with GetTask as the body of a method in C#.
@@ -311,19 +328,22 @@ public class Tasks {{
 }}
 '@
 function New-Object {{ [Tasks]::new() }}
+{before}
 & '{script}' -Remove
 exit $LASTEXITCODE
 """
 
 
 def _remove_a_run(
-    top: Path, body: str
+    top: Path, body: str, before: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     """Let remote.ps1 delete the folder of a run, on a PC with other scheduled tasks.
 
     Args:
         top: Where to put what the other PC has in the home of the user.
         body: What GetTask does, in C#.
+        before: What happens on that PC before, in PowerShell. ``{name}`` is the name of
+            the task.
 
     Returns:
         How remote.ps1 ended, and the folder.
@@ -331,8 +351,13 @@ def _remove_a_run(
     folder = top / "runs" / "1"
     folder.mkdir(parents=True)
     script = folder / "remote.ps1"
-    shutil.copy(ROOT / "devtools" / "desktop_tests" / "remote.ps1", script)
-    command = _TASKS.format(body=body, script=script)
+    source = ROOT / "devtools" / "desktop_tests" / "remote.ps1"
+    # Another name than that of a real run, which may be in progress on this PC.
+    name = f"keyrein-test-{uuid.uuid4().hex}"
+    text = source.read_text(encoding="utf-8").replace("keyrein-desktop-tests", name)
+    script.write_text(text, encoding="utf-8")
+    before = before.replace("{name}", name)
+    command = _TASKS.format(body=body, script=script, before=before)
     encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
     powershell = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass"]
     result = subprocess.run(
@@ -367,6 +392,27 @@ def test_the_folder_of_a_run_in_progress_stays(tmp_path: Path, state: int) -> No
     """The task goes on when the connection breaks."""
     body = f"return new Tasks {{ State = {state} }};"
     result, folder = _remove_a_run(tmp_path, body)
+    assert result.returncode == 2
+    assert "another run is in progress" in result.stdout
+    assert folder.exists()
+
+
+@pytest.mark.parametrize("access", ["Allow", "Deny"])
+def test_one_run_at_a_time_whoever_started_the_other(
+    tmp_path: Path, access: str
+) -> None:
+    """The mutex of another user refuses this one."""
+    hold = f"""
+    $rights = [Security.AccessControl.MutexSecurity]::new()
+    $everyone = [Security.Principal.SecurityIdentifier]::new('S-1-1-0')
+    $rights.AddAccessRule([Security.AccessControl.MutexAccessRule]::new(
+        $everyone, 'FullControl', '{access}'))
+    $new = $false
+    $other = [Threading.Mutex]::new($false, 'Global\\{{name}}', [ref]$new, $rights)
+    if (!$new) {{ throw 'the mutex was there before' }}
+    """
+    body = "throw new System.IO.FileNotFoundException();"
+    result, folder = _remove_a_run(tmp_path, body, hold)
     assert result.returncode == 2
     assert "another run is in progress" in result.stdout
     assert folder.exists()
