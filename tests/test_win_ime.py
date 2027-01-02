@@ -100,13 +100,18 @@ def _layouts_with_and_without_ime():
     return with_ime, without
 
 
+#: Lives as long as the window class, which keeps the procedure it was first
+#: registered with. One per probe would be freed with the first probe, and the
+#: window of a later one would call whatever took its place.
+_DEF_WINDOW_PROC = WNDPROC(user32.DefWindowProcW)
+
+
 class ImeProbe:
     """A frame with one EDIT child - a focused control distinct from its frame."""
 
     def __init__(self):
-        self._proc = WNDPROC(user32.DefWindowProcW)  # must outlive the window
         wc = WNDCLASSW()
-        wc.lpfnWndProc = self._proc
+        wc.lpfnWndProc = _DEF_WINDOW_PROC
         wc.hInstance = kernel32.GetModuleHandleW(None)
         wc.lpszClassName = "KeyhacImeProbe"
         user32.RegisterClassW(ctypes.byref(wc))  # repeat registration: benign
