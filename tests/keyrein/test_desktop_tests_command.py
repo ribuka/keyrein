@@ -435,7 +435,9 @@ def test_an_environment_that_cannot_be_made_is_reported(tmp_path: Path) -> None:
     run.mkdir(parents=True)
     (run / "tests.txt").write_text("", encoding="utf-8")
     (tmp_path / "current.txt").write_text("1", encoding="utf-8")
-    (tmp_path / "src").mkdir()  # without a project, which uv refuses
+    (tmp_path / "src").mkdir()
+    # Without this file, uv would look for a project in the folders above.
+    (tmp_path / "src" / "pyproject.toml").write_text("broken", encoding="utf-8")
     (tmp_path / "bin").mkdir()
     uv = shutil.which("uv")
     assert uv
@@ -451,7 +453,7 @@ def test_an_environment_that_cannot_be_made_is_reported(tmp_path: Path) -> None:
     )
     result = (run / "result.txt").read_text(encoding="utf-8").strip()
     assert result == "uv sync failed"
-    assert "pyproject.toml" in (run / "output.log").read_text(encoding="utf-8")
+    assert "TOML parse error" in (run / "output.log").read_text(encoding="utf-8")
 
 
 def test_the_wait_ends_when_the_runners_are_idle() -> None:
