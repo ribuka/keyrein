@@ -1,6 +1,6 @@
 # Runs on the desktop of the signed-in user of the other PC, started by the scheduled task
-# keyrein-desktop-tests. Writes pytest.log to the folder of the run, and
-# result.txt last of all.
+# keyrein-desktop-tests. Writes output.log, what pytest or a failed uv sync printed, to the
+# folder of the run, and result.txt last of all.
 $root = $PSScriptRoot
 $run = "$root\runs\$((Get-Content "$root\current.txt" -Raw).Trim())"
 $env:UV_PYTHON_INSTALL_DIR = "$root\python"; $env:UV_CACHE_DIR = "$root\cache"; $env:UV_PROJECT_ENVIRONMENT = "$root\venv"
@@ -16,9 +16,22 @@ Add-Type -AssemblyName System.Windows.Forms
 # Only that of this session: another user may be signed in too, and theirs cannot be stopped.
 $session = (Get-Process -Id $PID).SessionId
 function Get-Rdpclip { Get-Process rdpclip -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session }
+function Invoke-Uv([string]$arguments, [int]$minutes) {
+    $uv = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" $arguments > `"$run\output.log`" 2>&1`""
+    [void]$uv.Handle  # ExitCode stays empty without it
+    $end = (Get-Date).AddMinutes($minutes)
+    while (!$uv.WaitForExit(100) -and (Get-Date) -lt $end) { [Windows.Forms.Application]::DoEvents() }
+    if ($uv.HasExited) { return $uv.ExitCode }
+    taskkill.exe /pid $uv.Id /t /f | Out-Null
+    throw "stopped after $minutes minutes: uv $arguments"
+}
 $behind = New-Object Windows.Forms.Form -Property @{ Text = 'keyrein desktop tests'; Width = 400; Height = 100 }
 $clip = $false
 try {
+    # Here and not in remote.ps1: over SSH, Windows does not let a user without the rights of an
+    # administrator through the junction that uv makes for its Python (error 448).
+    if (Invoke-Uv 'sync --locked' 5) { throw 'uv sync failed' }
+    Remove-Item "$run\output.log"
     # Refused while the session is locked or its Remote Desktop window is minimized. Without this
     # check about 25 tests fail, and one of them waits for more than 5 minutes.
     $point = 0L
@@ -38,12 +51,8 @@ try {
         $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
         if (Get-Rdpclip) { throw 'rdpclip does not stop' }
     }
-    $tests = Start-Process cmd.exe -PassThru -WindowStyle Hidden -ArgumentList "/d /c `"`"$root\bin\uv.exe`" run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5 > `"$run\pytest.log`" 2>&1`""
-    [void]$tests.Handle  # ExitCode stays empty without it
-    $end = (Get-Date).AddMinutes(6)
-    while (!$tests.WaitForExit(100) -and (Get-Date) -lt $end) { [Windows.Forms.Application]::DoEvents() }
-    if ($tests.HasExited) { $result = "exit=$($tests.ExitCode)" }
-    else { taskkill.exe /pid $tests.Id /t /f | Out-Null; $result = 'stopped after 6 minutes' }
+    $code = Invoke-Uv "run --locked --no-sync -m pytest $only --desktop -m desktop --tb=short -q -rfEs --durations=5" 6
+    $result = "exit=$code"
 } catch {
     $result = "$_"
 } finally {

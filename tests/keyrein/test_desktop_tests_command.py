@@ -4,6 +4,7 @@ import base64
 import contextlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -426,6 +427,31 @@ def test_a_task_that_cannot_be_read_is_not_taken_for_none(tmp_path: Path) -> Non
     assert "another user may have made" in result.stdout
     assert "refused" in result.stdout
     assert folder.exists()
+
+
+def test_an_environment_that_cannot_be_made_is_reported(tmp_path: Path) -> None:
+    """session.ps1 ends before it touches the desktop, and keeps what uv printed."""
+    run = tmp_path / "runs" / "1"
+    run.mkdir(parents=True)
+    (run / "tests.txt").write_text("", encoding="utf-8")
+    (tmp_path / "current.txt").write_text("1", encoding="utf-8")
+    (tmp_path / "src").mkdir()  # without a project, which uv refuses
+    (tmp_path / "bin").mkdir()
+    uv = shutil.which("uv")
+    assert uv
+    shutil.copy(uv, tmp_path / "bin" / "uv.exe")
+    source = ROOT / "devtools" / "desktop_tests" / "session.ps1"
+    script = shutil.copy(source, tmp_path)
+    powershell = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass"]
+    subprocess.run(
+        [*powershell, "-File", str(script)],
+        check=True,
+        capture_output=True,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    result = (run / "result.txt").read_text(encoding="utf-8").strip()
+    assert result == "uv sync failed"
+    assert "pyproject.toml" in (run / "output.log").read_text(encoding="utf-8")
 
 
 def test_the_wait_ends_when_the_runners_are_idle() -> None:

@@ -37,21 +37,17 @@ if ($Remove) { Remove-Item $run -Recurse -Force; exit 0 }
 Get-ChildItem "$root\runs" -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
-$env:UV_PYTHON_INSTALL_DIR = "$root\python"; $env:UV_CACHE_DIR = "$root\cache"; $env:UV_PROJECT_ENVIRONMENT = "$root\venv"
 New-Item -ItemType Directory -Force "$root\src", "$root\bin" | Out-Null
 if (Test-Path "$run\uv.exe") { Move-Item "$run\uv.exe" "$root\bin\uv.exe" -Force -ErrorAction Stop }
 Get-ChildItem "$root\src" -Force | Remove-Item -Recurse -Force -ErrorAction Stop
 tar.exe -xf "$run\src.tar" -C "$root\src"
 if ($LASTEXITCODE) { 'tar failed'; exit 2 }
-Set-Location "$root\src"
-$log = cmd /d /c "`"$root\bin\uv.exe`" sync --locked 2>&1"
-if ($LASTEXITCODE) { $log; exit 2 }
 
 $session = (qwinsta $env:USERNAME) -match '\sActive\s'
 if (!$session) { "the session of $env:USERNAME is not connected"; exit 2 }
 Copy-Item "$run\session.ps1" "$root\session.ps1" -ErrorAction Stop
 Set-Content "$root\current.txt" (Split-Path $run -Leaf) -ErrorAction Stop
-Remove-Item "$run\result.txt", "$run\pytest.log" -ErrorAction SilentlyContinue
+Remove-Item "$run\result.txt", "$run\output.log" -ErrorAction SilentlyContinue
 $definition = $service.NewTask(0)
 $definition.RegistrationInfo.Description = 'Desktop tests of keyrein. No trigger: started over SSH by devtools/desktop_tests.'
 $interactive = 3  # in the signed-in session of the user
@@ -66,14 +62,15 @@ $createOrUpdate = 6
 [void]$tasks.RegisterTaskDefinition($task, $definition, $createOrUpdate, $null, $null, $interactive)
 [void]$tasks.GetTask($task).Run($null)
 
-$end = (Get-Date).AddMinutes(8)
+# Longer than the limits of session.ps1 together, and shorter than that of the task.
+$end = (Get-Date).AddMinutes(13)
 while (!(Test-Path "$run\result.txt") -and (Get-Date) -lt $end) { Start-Sleep 1 }
-if (!(Test-Path "$run\result.txt")) { 'no result after 8 minutes'; exit 2 }
+if (!(Test-Path "$run\result.txt")) { 'no result after 13 minutes'; exit 2 }
 # The task ends a moment after it wrote the result. The next run has to find it ended.
 $end = (Get-Date).AddSeconds(30)
 while ((Test-TaskBusy) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
 $result = (Get-Content "$run\result.txt" -Raw).Trim()
-if (Test-Path "$run\pytest.log") { Get-Content "$run\pytest.log" -Encoding UTF8 }
+if (Test-Path "$run\output.log") { Get-Content "$run\output.log" -Encoding UTF8 }
 # test_win_start_menu.py sometimes cannot delete its own shortcut, which can hide the one of the
 # next run from the Start menu. Only a person can tell whose it is, so nothing here deletes it.
 Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Keyhac test *.lnk" |
