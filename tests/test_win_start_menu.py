@@ -240,7 +240,9 @@ class TestLive:
 def _pids(image):
     output = subprocess.run(
         ["tasklist", "/FI", f"IMAGENAME eq {image}", "/FO", "CSV", "/NH"],
-        capture_output=True, text=True).stdout
+        # With no match it prints a message, in the language of Windows and not
+        # in UTF-8.
+        capture_output=True, encoding="utf-8", errors="replace").stdout
     return {int(line.split('","')[1]) for line in output.splitlines()
             if line.lower().startswith(f'"{image.lower()}"')}
 
